@@ -408,7 +408,7 @@ def fit_weights(conn: Connection, lang: str, rows: list[tuple[dict[str, float], 
         return stored
     if len(rows) < MIN_IMPRESSIONS or len({opened for _, opened in rows}) < 2:
         out = {"fitted_at": to_iso(utc_now()), "weights": dict(WEIGHTS), "impressions": len(rows), "fitted": False}
-        settings_store.put(conn, key, out)
+        settings_store.put_now(conn, key, out)
         return out
     names = list(LEARNED)
     x = np.array([[1.0] + [p.get(n, 0.0) for n in names] for p, _ in rows])
@@ -437,7 +437,7 @@ def fit_weights(conn: Connection, lang: str, rows: list[tuple[dict[str, float], 
         "opened": int(y.sum()),
         "fitted": True,
     }
-    settings_store.put(conn, key, out)
+    settings_store.put_now(conn, key, out)
     return out
 
 

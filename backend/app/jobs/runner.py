@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import traceback
 from collections.abc import Callable
@@ -110,11 +111,14 @@ class Runner(threading.Thread):
         with self.engine.begin() as conn:  # this lane's jobs left 'running' by a crash start over
             conn.execute(text("UPDATE jobs SET status = 'queued' WHERE status = 'running' AND lane = :lane"), {"lane": self.lane})
         while not self.stopping.is_set():
-            job = self._claim()
-            if job is None:
-                self.stopping.wait(self.poll)
-                continue
-            self._run(*job)
+            try:
+                job = self._claim()
+                if job is not None:
+                    self._run(*job)
+                    continue
+            except OperationalError:  # "database is locked": try again next round instead of losing this lane
+                logging.getLogger(__name__).warning("jobs (%s lane): the database was busy, trying again", self.lane)
+            self.stopping.wait(self.poll)
 
     def _claim(self) -> tuple[int, str, dict[str, Any]] | None:
         with self.engine.begin() as conn:

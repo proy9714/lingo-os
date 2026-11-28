@@ -57,6 +57,7 @@ def test_weights_follow_what_you_open(monkeypatch) -> None:
     stored: dict = {}
     monkeypatch.setattr(settings_store, "get", lambda conn, key, default=None: stored.get(key, default))
     monkeypatch.setattr(settings_store, "put", lambda conn, key, value: stored.__setitem__(key, value))
+    monkeypatch.setattr(settings_store, "put_now", lambda conn, key, value: stored.__setitem__(key, value))
     rows = []
     for n in range(200):  # cards that teach more get opened far more often
         learn = (n % 10) / 10 - 0.5

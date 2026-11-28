@@ -25,6 +25,18 @@ def put(conn: Connection, key: str, value: Any) -> None:
     )
 
 
+def put_now(conn: Connection, key: str, value: Any) -> None:
+    """put(), committed at once in its own short transaction when `conn` holds no write lock yet.
+
+    For values a long read saves on the way (fitted ranking weights): written on `conn`, the write would keep SQLite's
+    lock until that whole read finishes, and the job lanes and other requests would time out waiting for it."""
+    if conn.connection.dbapi_connection.in_transaction:  # already writing: a second connection would wait on it
+        put(conn, key, value)
+        return
+    with conn.engine.begin() as own:
+        put(own, key, value)
+
+
 def setdefault(conn: Connection, key: str, value: Any) -> None:
     conn.execute(
         text("INSERT OR IGNORE INTO app_settings (key, value_json) VALUES (:k, :v)"),
