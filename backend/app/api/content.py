@@ -13,7 +13,7 @@ from app.engine.evidence import content_evidence
 from app.ingest import documents
 from app.ingest.youtube import YouTubeError, fetch_captions, fetch_info, parse_video_id
 from app.jobs import analysis, history, transcribe  # noqa: F401 - registers the job handlers
-from app.jobs.runner import enqueue, get_job, latest_job
+from app.jobs.runner import ASKED, enqueue, get_job, latest_job
 from app.services import calibration, content, reading, taste
 from app.services import recommend as ranking
 from app.services.recommend import feed, up_next
@@ -245,7 +245,7 @@ def refetch_captions(item_id: int, conn: Connection = Depends(get_conn)) -> dict
 
 
 @router.post("/content/{item_id}/transcribe", status_code=202)
-def start_transcription(item_id: int, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+def start_transcription(item_id: int, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
     """Make a transcript with Whisper on this laptop (videos without captions in the language, your own media)."""
     from app.db import settings_store
     from app.ingest import whisper
@@ -254,8 +254,11 @@ def start_transcription(item_id: int, conn: Connection = Depends(get_conn)) -> d
         item = content.get_item(conn, item_id)
     except content.ContentError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if settings_store.get(conn, whisper.SETTING) not in whisper.MODELS:
+    size = settings_store.get(conn, whisper.SETTING)
+    if size not in whisper.MODELS:
         raise HTTPException(status_code=409, detail="Transcription is off: choose a model in Settings → Transcription.")
+    if not whisper.model_ready(cfg, size):
+        raise HTTPException(status_code=409, detail=whisper.NOT_DOWNLOADED)
     if item["type"] not in content.WATCH_TYPES:
         raise HTTPException(status_code=422, detail="Only videos and audio can be transcribed.")
     running = conn.execute(
@@ -263,9 +266,11 @@ def start_transcription(item_id: int, conn: Connection = Depends(get_conn)) -> d
              "AND json_extract(payload_json, '$.item_id') = :i ORDER BY id DESC LIMIT 1"),
         {"i": item_id},
     ).scalar()
-    if running:
+    if running:  # e.g. a podcast episode queued in the background: you're waiting on it now, so it goes first
+        conn.execute(text("UPDATE jobs SET priority = :p WHERE id = :id AND status = 'queued'"), {"p": ASKED, "id": running})
         return {"job_id": running}
-    return {"job_id": enqueue(conn, "transcribe", {"item_id": item_id}, lane="gpu", dedupe=False)}
+    # ahead of the podcast episodes transcribed in the background, which share the lane
+    return {"job_id": enqueue(conn, "transcribe", {"item_id": item_id}, lane="gpu", dedupe=False, priority=ASKED)}
 
 
 @router.get("/whisper")
@@ -274,14 +279,42 @@ def whisper_settings(conn: Connection = Depends(get_conn), cfg: AppConfig = Depe
     from app.ingest import whisper
 
     chosen = settings_store.get(conn, whisper.SETTING)
+    row = conn.execute(  # the latest model download, for its progress bar (or why it failed)
+        text("SELECT id, json_extract(payload_json, '$.model'), status, progress, error FROM jobs "
+             "WHERE kind = 'download_model' ORDER BY id DESC LIMIT 1")
+    ).first()
+    download = dict(zip(("job_id", "model", "status", "progress", "error"), row)) if row else None
     return {
         "model": chosen if chosen in whisper.MODELS else None,
         "models": [{"id": k, **v, "downloaded": whisper.model_ready(cfg, k)} for k, v in whisper.MODELS.items()],
+        "download": download,
     }
 
 
 class WhisperChoice(BaseModel):
     model: str | None = Field(default=None, pattern="^(base|small)$")
+
+
+class WhisperDownload(BaseModel):
+    model: str = Field(pattern="^(base|small)$")
+
+
+@router.post("/whisper/download", status_code=202)
+def download_whisper(body: WhisperDownload, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+    """Download a speech model (and choose it): transcription is possible once it's here."""
+    from app.db import settings_store
+    from app.ingest import whisper
+
+    settings_store.put(conn, whisper.SETTING, body.model)
+    if not whisper.model_ready(cfg, body.model):
+        busy = conn.execute(
+            text("SELECT id FROM jobs WHERE kind = 'download_model' AND status IN ('queued', 'running') "
+                 "AND json_extract(payload_json, '$.model') = :m LIMIT 1"),
+            {"m": body.model},
+        ).scalar()
+        if not busy:
+            enqueue(conn, "download_model", {"model": body.model}, dedupe=False, priority=ASKED)
+    return whisper_settings(conn, cfg)
 
 
 @router.put("/whisper")

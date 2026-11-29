@@ -104,7 +104,7 @@ def _flat(url: str, limit: int, start: int = 1, lang: str | None = None) -> list
         with _ydl(extract_flat="in_playlist", playliststart=start, playlistend=start + limit - 1, noplaylist=False, **extra) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as exc:
-        raise YouTubeError(_short(exc)) from exc
+        raise YouTubeError(short_error(exc)) from exc
     out = []
     for entry in (info or {}).get("entries") or []:
         video_id = entry.get("id")
@@ -141,7 +141,7 @@ def fetch_info(video_id: str) -> VideoInfo:
         with _ydl() as ydl:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
     except Exception as exc:  # yt-dlp raises many error types
-        raise YouTubeError(_short(exc)) from exc
+        raise YouTubeError(short_error(exc)) from exc
     return VideoInfo(
         video_id=video_id,
         title=info.get("title") or video_id,
@@ -197,7 +197,7 @@ def fetch_captions(video_id: str, lang: str, info: VideoInfo | None = None, stri
         with _ydl() as ydl:
             raw = ydl.urlopen(fmt["url"]).read().decode("utf-8", errors="replace")
     except Exception as exc:
-        raise YouTubeError(_short(exc)) from exc
+        raise YouTubeError(short_error(exc)) from exc
     cues = parse_json3(raw) if fmt["ext"] == "json3" else parse_vtt(raw)
     return Captions(kind=kind, track_lang=track_lang, fmt=fmt["ext"], cues=cues) if cues else None
 
@@ -217,10 +217,20 @@ def fetch_translation(video_id: str, to: str = "en") -> list[Cue]:
         with _ydl() as ydl:
             raw = ydl.urlopen(fmt["url"]).read().decode("utf-8", errors="replace")
     except Exception as exc:
-        raise YouTubeError(_short(exc)) from exc
+        raise YouTubeError(short_error(exc)) from exc
     return parse_json3(raw) if fmt["ext"] == "json3" else parse_vtt(raw)
 
 
-def _short(exc: Exception) -> str:
-    message = str(exc).replace("ERROR: ", "").strip()
-    return message.splitlines()[0][:300] if message else exc.__class__.__name__
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+UNAVAILABLE = re.compile(r"video (?:is )?(?:not available|unavailable)", re.IGNORECASE)
+
+
+def short_error(exc: BaseException) -> str:
+    """yt-dlp's error as one plain line: no terminal colours, no "ERROR: [youtube] <id>:" prefix, no traceback."""
+    lines = ANSI.sub("", str(exc)).strip().splitlines()
+    message = lines[0].strip() if lines else ""
+    message = re.sub(r"^ERROR:\s*", "", message)
+    message = re.sub(r"^\[[^\]]+\]\s*(?:[A-Za-z0-9_-]{11}:\s*)?", "", message)
+    if UNAVAILABLE.search(message):
+        return "this video isn't available (it may be private, removed, or blocked in your country)"
+    return message[:300] or exc.__class__.__name__
