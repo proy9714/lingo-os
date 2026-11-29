@@ -59,6 +59,22 @@ def network_options() -> dict[str, Any]:
     return out
 
 
+class Warnings:
+    """yt-dlp's logger: prints nothing, but keeps the warnings, which say why a video came back without formats."""
+
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    def debug(self, msg: str) -> None: ...
+    def info(self, msg: str) -> None: ...
+
+    def warning(self, msg: str) -> None:
+        self.messages.append(msg)
+
+    def error(self, msg: str) -> None:
+        self.messages.append(msg)
+
+
 def _ydl(**extra: Any):  # imported lazily: yt-dlp is slow to import
     from yt_dlp import YoutubeDL
 
@@ -70,6 +86,7 @@ def _ydl(**extra: Any):  # imported lazily: yt-dlp is slow to import
             "noplaylist": True,
             "js_runtimes": {"node": {}},
             "socket_timeout": 20,
+            "logger": Warnings(),
             **network_options(),
             **extra,
         }
@@ -137,11 +154,19 @@ def channel_uploads(channel_url: str, limit: int = 10, start: int = 1, lang: str
 
 
 def fetch_info(video_id: str) -> VideoInfo:
+    """Title, channel and caption tracks. The audio and video formats aren't needed for any of that, so a video
+    whose formats yt-dlp can't read (YouTube changed its player again) still gets its captions (issue #9)."""
+    log = Warnings()
     try:
-        with _ydl() as ydl:
+        with _ydl(ignore_no_formats_error=True, logger=log) as ydl:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
     except Exception as exc:  # yt-dlp raises many error types
-        raise YouTubeError(short_error(exc)) from exc
+        raise YouTubeError(short_error(exc, log.messages)) from exc
+    info = info or {}
+    if not info.get("formats") and not info.get("subtitles") and not info.get("automatic_captions"):
+        # nothing at all: a private, removed or blocked video, or yt-dlp out of date. The warnings say which.
+        reason = next((m for m in log.messages if not _SOLVER.search(m) and not _GENERIC.search(m)), "")
+        raise YouTubeError(short_error(RuntimeError(reason or "This video is not available"), log.messages))
     return VideoInfo(
         video_id=video_id,
         title=info.get("title") or video_id,
@@ -223,14 +248,26 @@ def fetch_translation(video_id: str, to: str = "en") -> list[Cue]:
 
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 UNAVAILABLE = re.compile(r"video (?:is )?(?:not available|unavailable)", re.IGNORECASE)
+# yt-dlp couldn't solve the JavaScript challenge in YouTube's player. Every format is then dropped, and yt-dlp blames
+# the video ("This video is not available") although it plays fine in a browser. A newer yt-dlp is the fix.
+_SOLVER = re.compile(r"challenge solving failed|Error solving \w+ challenge|missing a URL", re.IGNORECASE)
+_GENERIC = re.compile(r"No video formats found|Requested format is not available", re.IGNORECASE)  # follow the reason
+OUTDATED = ("the video is fine, but YouTube changed its player and the app's YouTube downloader (yt-dlp) can't read "
+            "it yet. Updating Lingo OS fixes this: git pull, then npm run setup")
 
 
-def short_error(exc: BaseException) -> str:
-    """yt-dlp's error as one plain line: no terminal colours, no "ERROR: [youtube] <id>:" prefix, no traceback."""
+def short_error(exc: BaseException, warnings: list[str] | None = None) -> str:
+    """yt-dlp's error as one plain line: no terminal colours, no "ERROR: [youtube] <id>:" prefix, no traceback.
+
+    `warnings` are the ones yt-dlp logged on the way (Warnings): they tell a video YouTube really won't serve apart
+    from one yt-dlp couldn't read.
+    """
     lines = ANSI.sub("", str(exc)).strip().splitlines()
     message = lines[0].strip() if lines else ""
     message = re.sub(r"^ERROR:\s*", "", message)
     message = re.sub(r"^\[[^\]]+\]\s*(?:[A-Za-z0-9_-]{11}:\s*)?", "", message)
     if UNAVAILABLE.search(message):
+        if any(_SOLVER.search(w) for w in warnings or []):
+            return OUTDATED
         return "this video isn't available (it may be private, removed, or blocked in your country)"
     return message[:300] or exc.__class__.__name__

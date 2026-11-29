@@ -97,6 +97,84 @@ def test_an_unavailable_video_fails_at_once_with_a_plain_message(client, monkeyp
                             "(it may be private, removed, or blocked in your country)")  # no traceback, no colour codes
 
 
+# Issue #9, again: the video played, but yt-dlp couldn't solve the JavaScript challenge in YouTube's new player, so
+# every format was dropped and yt-dlp reported "This video is not available". These are the warnings it logged first.
+SOLVER_FAILED = [
+    '[youtube] [jsc] Error solving n challenge request using "node" provider: TypeError: a.addOnDisposeCallback is not a function',
+    "[youtube] Q5AWnEJLGg4: n challenge solving failed: Some formats may be missing.",
+    "[youtube] Q5AWnEJLGg4: Some web client https formats have been skipped as they are missing a URL.",
+]
+
+
+def _fake_ydl(info=None, warnings=(), error=None):
+    class FakeYDL:
+        def __init__(self, options) -> None:
+            self.log = options["logger"]
+            self.ignore = options.get("ignore_no_formats_error", False)
+        def __enter__(self): return self
+        def __exit__(self, *exc) -> None: ...
+        def extract_info(self, url, download):
+            for w in warnings:
+                self.log.warning(w)
+            if error and not self.ignore:
+                raise RuntimeError(error)
+            return info
+        def prepare_filename(self, info): return "nowhere.m4a"
+    return FakeYDL
+
+
+def test_a_player_yt_dlp_cant_read_is_not_blamed_on_the_video(tmp_path, monkeypatch) -> None:
+    import yt_dlp
+
+    from app.ingest import whisper
+    from app.ingest.youtube import OUTDATED, short_error
+
+    assert short_error(RuntimeError(UNAVAILABLE), SOLVER_FAILED) == OUTDATED
+    assert "fine" in OUTDATED and "npm run setup" in OUTDATED
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _fake_ydl(warnings=SOLVER_FAILED, error=UNAVAILABLE))
+    try:
+        whisper.youtube_audio("Q5AWnEJLGg4", tmp_path)
+    except whisper.WhisperError as exc:
+        assert str(exc) == f"the audio couldn't be fetched: {OUTDATED}"
+    else:
+        raise AssertionError("expected the audio to fail")
+
+
+def test_captions_come_through_when_the_formats_dont(monkeypatch) -> None:
+    import yt_dlp
+
+    from app.ingest import youtube
+
+    info = {"title": "Phineas și Ferb", "language": "ro", "formats": [],
+            "automatic_captions": {"ro-orig": [{"ext": "json3", "url": "https://example.invalid/captions"}]}}
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _fake_ydl(info=info, warnings=SOLVER_FAILED, error=UNAVAILABLE))
+    got = youtube.fetch_info("Q5AWnEJLGg4")  # formats aren't needed for the title or the captions
+    assert got.title == "Phineas și Ferb"
+    assert youtube.choose_track(got.raw, "ro")[:2] == ("auto_caption", "ro-orig")
+
+
+def test_a_video_with_nothing_at_all_still_says_why(monkeypatch) -> None:
+    import yt_dlp
+
+    from app.ingest import youtube
+
+    removed = ["[youtube] This video is unavailable", "No video formats found!", "Requested format is not available"]
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _fake_ydl(info={"formats": []}, warnings=removed))
+    try:
+        youtube.fetch_info("aaaaaaaaaaa")
+    except youtube.YouTubeError as exc:
+        assert str(exc) == "this video isn't available (it may be private, removed, or blocked in your country)"
+    else:
+        raise AssertionError("expected an error")
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _fake_ydl(info={"formats": []}, warnings=SOLVER_FAILED + removed[1:]))
+    try:
+        youtube.fetch_info("Q5AWnEJLGg4")
+    except youtube.YouTubeError as exc:
+        assert str(exc) == youtube.OUTDATED
+    else:
+        raise AssertionError("expected an error")
+
+
 def test_the_transcription_you_ask_for_goes_ahead_of_background_episodes(client) -> None:
     from app.jobs.runner import Runner, enqueue
 

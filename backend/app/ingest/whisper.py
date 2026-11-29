@@ -75,12 +75,13 @@ def youtube_audio(video_id: str, folder: Path) -> Path:
     """The audio track only (no video, no conversion: whisper reads m4a and webm itself)."""
     from yt_dlp import YoutubeDL
 
-    from app.ingest.youtube import network_options, short_error
+    from app.ingest.youtube import Warnings, network_options, short_error
 
     folder.mkdir(parents=True, exist_ok=True)
+    log = Warnings()  # why the formats were missing, if they are: yt-dlp's own error then blames the video
     options = {
         "format": "bestaudio[ext=m4a]/bestaudio", "outtmpl": str(folder / f"{video_id}.%(ext)s"), "quiet": True,
-        "no_warnings": True, "noplaylist": True, "js_runtimes": {"node": {}}, "socket_timeout": 30,
+        "no_warnings": True, "noplaylist": True, "js_runtimes": {"node": {}}, "socket_timeout": 30, "logger": log,
         **network_options(),  # cookies / proxy for a server (ingest/youtube.py)
     }
     try:
@@ -88,7 +89,7 @@ def youtube_audio(video_id: str, folder: Path) -> Path:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
             path = Path(ydl.prepare_filename(info))
     except Exception as exc:  # noqa: BLE001
-        raise WhisperError(f"the audio couldn't be fetched: {short_error(exc)}") from exc
+        raise WhisperError(f"the audio couldn't be fetched: {short_error(exc, log.messages)}") from exc
     if not path.exists():
         raise WhisperError("the audio couldn't be fetched")
     return path
