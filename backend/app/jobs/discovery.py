@@ -35,7 +35,8 @@ def _podcasts(ctx: JobContext) -> dict[str, Any]:
         ctx.progress(0.95, "checking your podcasts")
         with ctx.engine.begin() as conn:
             out["added"] += podcasts.refresh(conn, lang)["added"]
-            if (settings_store.get(conn, whisper.SETTING) or "") in whisper.MODELS:
+            size = settings_store.get(conn, whisper.SETTING) or ""
+            if size in whisper.MODELS and whisper.model_ready(ctx.cfg, size):  # never a download in the background
                 for item_id in podcasts.to_transcribe(conn, lang, limit=int(settings_store.get(conn, "podcasts.auto_transcribe", 2) or 0)):
                     enqueue(conn, "transcribe", {"item_id": item_id}, lane="gpu", dedupe=False)
                     out["transcribing"] += 1

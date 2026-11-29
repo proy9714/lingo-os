@@ -502,6 +502,8 @@ export interface TranscriptData {
 export interface WhisperSettings {
   model: string | null;
   models: { id: string; label: string; size_mb: number; downloaded: boolean; repo: string }[];
+  /** The latest model download (Settings → Transcription → Download), for its progress or why it failed. */
+  download: { job_id: number; model: string; status: Job["status"]; progress: number; error: string | null } | null;
 }
 
 export interface Job {

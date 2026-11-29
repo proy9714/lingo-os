@@ -1,8 +1,8 @@
 """Speech to text on this laptop (faster-whisper), for videos with no captions in your language and your own media.
 
-Off until you choose a model in Settings → Transcription. The model downloads the first time it's needed (into
-data/models), runs on the CPU, and nothing is sent anywhere: YouTube audio is fetched like the video itself, kept only
-while it's being transcribed.
+Off until you choose a model in Settings → Transcription and download it there (into data/models): nothing is
+transcribed before then, so a transcription never waits for a download. It runs on the CPU, and nothing is sent
+anywhere: YouTube audio is fetched like the video itself, kept only while it's being transcribed.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ MODELS = {
     "small": {"repo": "Systran/faster-whisper-small", "size_mb": 484, "label": "Small: more accurate, about 3× slower"},
 }
 SETTING = "whisper.model"
+NOT_DOWNLOADED = "Transcription isn't possible yet: the Whisper model isn't downloaded. Download it in Settings → Transcription."
 
 
 class WhisperError(RuntimeError):
@@ -39,6 +40,17 @@ def model_dir(cfg: AppConfig, size: str) -> Path:
 
 def model_ready(cfg: AppConfig, size: str) -> bool:
     return (model_dir(cfg, size) / "model.bin").exists()
+
+
+def downloaded_bytes(cfg: AppConfig, size: str) -> int:
+    """How much of the model is on disk so far (a download in progress included), for its progress bar."""
+    total = 0
+    for path in model_dir(cfg, size).rglob("*"):
+        try:
+            total += path.stat().st_size if path.is_file() else 0
+        except OSError:  # a part file renamed while we looked
+            pass
+    return total
 
 
 def ensure_model(cfg: AppConfig, size: str) -> Path:
@@ -63,7 +75,7 @@ def youtube_audio(video_id: str, folder: Path) -> Path:
     """The audio track only (no video, no conversion: whisper reads m4a and webm itself)."""
     from yt_dlp import YoutubeDL
 
-    from app.ingest.youtube import network_options
+    from app.ingest.youtube import network_options, short_error
 
     folder.mkdir(parents=True, exist_ok=True)
     options = {
@@ -76,7 +88,7 @@ def youtube_audio(video_id: str, folder: Path) -> Path:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
             path = Path(ydl.prepare_filename(info))
     except Exception as exc:  # noqa: BLE001
-        raise WhisperError(f"the audio couldn't be fetched: {str(exc).splitlines()[0][:200]}") from exc
+        raise WhisperError(f"the audio couldn't be fetched: {short_error(exc)}") from exc
     if not path.exists():
         raise WhisperError("the audio couldn't be fetched")
     return path

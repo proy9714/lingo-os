@@ -63,12 +63,17 @@ DEFAULT_LANE = {
     "update_content": "net",
     "verify_candidates": "net",
     "fetch_history_captions": "net",
+    "download_model": "net",
     "transcribe": "gpu",
     "ocr_manga": "gpu",
 }
 
 
-def enqueue(conn: Connection, kind: str, payload: dict[str, Any], lane: str | None = None, dedupe: bool = True) -> int:
+BACKGROUND, ASKED = 5, 1  # job priorities (lower runs first): something you're waiting on goes ahead of background work
+
+
+def enqueue(conn: Connection, kind: str, payload: dict[str, Any], lane: str | None = None, dedupe: bool = True,
+            priority: int = BACKGROUND) -> int:
     lane = lane or DEFAULT_LANE.get(kind, "cpu")
     if dedupe:
         existing = conn.execute(
@@ -77,8 +82,8 @@ def enqueue(conn: Connection, kind: str, payload: dict[str, Any], lane: str | No
         if existing:
             return existing  # one job of a kind at a time
     return conn.execute(
-        text("INSERT INTO jobs (kind, lane, payload_json) VALUES (:k, :lane, :p)"),
-        {"k": kind, "lane": lane, "p": json.dumps(payload)},
+        text("INSERT INTO jobs (kind, lane, priority, payload_json) VALUES (:k, :lane, :prio, :p)"),
+        {"k": kind, "lane": lane, "prio": priority, "p": json.dumps(payload)},
     ).lastrowid
 
 
@@ -140,7 +145,12 @@ class Runner(threading.Thread):
             result = handler(JobContext(self.engine, self.cfg, job_id, payload))
             status, error = "done", None
         except Exception as exc:  # a failed job must not kill the worker
-            result, status, error = None, "failed", f"{exc}\n{traceback.format_exc(limit=3)}"[:2000]
+            # the app shows `error` to the learner as it is: one plain sentence. The traceback goes to the log.
+            logging.getLogger(__name__).warning("job %s (%s) failed:\n%s", job_id, kind, traceback.format_exc())
+            message = str(exc).strip()
+            if not message or not isinstance(exc, RuntimeError | ValueError):  # the app's own errors explain themselves
+                message = f"{exc.__class__.__name__}: {message}".rstrip(": ")
+            result, status, error = None, "failed", message[:2000]
         with self.engine.begin() as conn:
             current = conn.execute(text("SELECT status FROM jobs WHERE id = :id"), {"id": job_id}).scalar()
             conn.execute(

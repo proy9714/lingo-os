@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -20,19 +21,19 @@ def transcribe(ctx: JobContext) -> dict[str, Any]:
         size = settings_store.get(conn, whisper.SETTING) or "base"
     if size not in whisper.MODELS:
         raise whisper.WhisperError("Transcription is off: choose a model in Settings → Transcription.")
-    if not whisper.model_ready(ctx.cfg, size):
-        ctx.progress(0.02, f"downloading the speech model ({whisper.MODELS[size]['size_mb']} MB, once)")
-    model = whisper.ensure_model(ctx.cfg, size)
+    if not whisper.model_ready(ctx.cfg, size):  # downloaded from Settings (download_model below), never in passing
+        raise whisper.WhisperError(whisper.NOT_DOWNLOADED)
+    model = whisper.model_dir(ctx.cfg, size)
 
     work = ctx.cfg.data_dir / "cache" / "audio" / str(item_id)
     try:
         if item["source"] == "youtube" and item["external_id"]:
-            ctx.progress(0.1, "fetching the audio")
+            ctx.progress(0.05, "fetching the audio")
             audio = whisper.youtube_audio(item["external_id"], work)
         elif item["type"] == "podcast_episode":
             from app.services import podcasts
 
-            ctx.progress(0.1, "fetching the episode")
+            ctx.progress(0.05, "fetching the episode")
             with ctx.engine.connect() as conn:
                 audio = podcasts.ensure_local_audio(conn, ctx.cfg, item_id)  # kept: offline downloads use it too
         elif item["local_path"] and Path(item["local_path"]).exists():
@@ -53,3 +54,27 @@ def transcribe(ctx: JobContext) -> dict[str, Any]:
         content.set_metadata(conn, item_id, captions="whisper", whisper_model=size)
         content.analyze_item(conn, item_id)
     return {"item_id": item_id, "lines": len(result.cues), "model": size}
+
+
+@register("download_model")
+def download_model(ctx: JobContext) -> dict[str, Any]:
+    """Settings → Transcription → Download: the speech model, once, with progress from what's on disk so far."""
+    size = ctx.payload["model"]
+    if size not in whisper.MODELS:
+        raise whisper.WhisperError(f"unknown Whisper model '{size}'")
+    expected = whisper.MODELS[size]["size_mb"] * 1024 * 1024
+    finished = threading.Event()
+
+    def watch() -> None:  # snapshot_download reports nothing we can use, so measure the folder
+        while not finished.wait(1.0):
+            ctx.progress(min(0.99, whisper.downloaded_bytes(ctx.cfg, size) / expected), "downloading")
+
+    watcher = threading.Thread(target=watch, name="whisper-download-progress", daemon=True)
+    ctx.progress(0.0, "downloading")
+    watcher.start()
+    try:
+        whisper.ensure_model(ctx.cfg, size)
+    finally:
+        finished.set()
+        watcher.join()
+    return {"model": size}

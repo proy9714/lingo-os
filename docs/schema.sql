@@ -770,7 +770,7 @@ CREATE TABLE jobs (
                 ('analyze_content','fetch_subtitles','transcribe','ocr_manga','extract_text',
                  'extract_clip','import_dictionary','rescore','tutor_postprocess','backup',
                  'fetch_history_captions','update_content','evolve_profile','build_offline_pack',
-                 'verify_candidates','install_language')),
+                 'verify_candidates','install_language','download_model')),
   lane          TEXT NOT NULL DEFAULT 'cpu' CHECK (lane IN ('cpu','gpu','net')),   -- one worker per lane
   status        TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','failed','cancelled')),
   priority      INTEGER NOT NULL DEFAULT 5,              -- lower runs first

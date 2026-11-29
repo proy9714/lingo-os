@@ -374,6 +374,8 @@ export const api = {
   transcribe: (id: number) => request<{ job_id: number }>(`/api/content/${id}/transcribe`, { method: "POST" }),
   whisper: () => request<WhisperSettings>("/api/whisper"),
   chooseWhisper: (model: string | null) => request<WhisperSettings>("/api/whisper", { method: "PUT", body: json({ model }) }),
+  downloadWhisper: (model: string) =>
+    request<WhisperSettings>("/api/whisper/download", { method: "POST", body: json({ model }) }),
   recommendSeen: (ids: number[]) => request<{ counted: number }>("/api/recommend/seen", { method: "POST", body: json({ ids }) }),
   restoreBackup: async (file: File) => {
     const form = new FormData();
