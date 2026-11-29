@@ -19,7 +19,7 @@ dependencies = [
   "wordfreq>=3.1",
   "de-core-news-sm",
   "es-core-news-sm",
-  "yt-dlp[default]>=2026.10.26",
+  "yt-dlp[default]>=2026.11.23",
   "pypdf>=5",
   "trafilatura>=2",
   "python-multipart>=0.0.12",
