@@ -531,7 +531,7 @@ Open Gemini CLI, Claude Code or Codex in the project folder and type:
 
 ### `update-content`
 1. Load each language's profile: frontier, target bands, interests, modality comfort, active sources.
-2. **Generate queries:** interests × per-language templates. `content.query_gen` (LLM, optional) writes natural queries in the target language, for example *"Raumfahrt einfach erklärt Dokumentation"*. Without an LLM, templates are used.
+2. **Generate queries:** interests × per-language templates. Of every 3 template searches, 1 looks for learner content (`searches`) and 2 for content made for native speakers (`native_searches` × `native_topics` in `config/sources.yaml`, rotating each run). `content.query_gen` (LLM, optional) writes natural queries in the target language, mostly for native content and with one untried topic, for example *"Raumfahrt einfach erklärt Dokumentation"*. Without an LLM, templates are used.
 3. **Fetch candidates:**
    - YouTube via yt-dlp search plus recent uploads from subscribed channels. No API key is needed. Filters: has subtitles in the target language (manual preferred), duration range, embeddable.
    - Podcasts via the iTunes Search API → RSS feeds. Episodes are preferred when they carry a transcript; otherwise a Whisper job is queued when the episode is opened.
@@ -738,8 +738,10 @@ Downloads on the phone and the computer (texts, manga, podcast episodes, read-al
 reference bundled in the app, ETag revalidation, running on a free server ([DEPLOY.md](DEPLOY.md)), words moving
 learning → familiar → known (and back) with a memory model fitted to you ([WORD_PROMOTION.md](WORD_PROMOTION.md)),
 the recommender as Comprehensible Input Value with learned weights and exploring places
-([RECOMMENDATION.md](RECOMMENDATION.md)), and a Podcasts tab. These documents supersede §6.3's description of
-ranking and word statuses where they differ.
+([RECOMMENDATION.md](RECOMMENDATION.md)), and a Podcasts tab. Search asks its providers side by side and shows
+results as they arrive, every list scrolls the same way, and the suggestion lists mix learner and native content
+([SEARCH.md](SEARCH.md), with the providers' limits and before/after measurements). These documents supersede §6.3's
+description of ranking and word statuses where they differ.
 
 Still deferred: OCR for scanned PDFs and running mokuro on manga (both need large models); Gutenberg/Aozora book
 discovery (Gutenberg was unreachable when this was attempted); pitch

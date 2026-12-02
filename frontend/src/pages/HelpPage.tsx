@@ -328,8 +328,21 @@ const TOPICS: Topic[] = [
           ]}
         </Bullets>
         <p>
-          Then the list is mixed for variety: no run of the same channel, topic or length. On Today, when little of your daily goal is
-          left, things that fit the time left come first.
+          Then the list is mixed for variety: no run of the same channel, topic or length, and no channel or site takes more than 2
+          of any 8 neighbouring places while others are waiting. On Today, when little of your daily goal is left, things that fit
+          the time left come first.
+        </p>
+        <H3>Made for learners, and made for native speakers</H3>
+        <p>
+          Lessons and slow, clear videos for learners are mixed with things made for native speakers: documentaries,
+          interviews, the news, vlogs, podcasts about history or science. Neither kind fills the screen; each card says which it
+          is (<em>For learners</em> or <em>Native</em>) and, when it can tell, its format. Searches for new content look for
+          both, and most of them for native content on topics you like and on a few you haven't tried.
+        </p>
+        <p>
+          Your level decides what comes first, not what you're allowed to see: a few things above it are placed in the list on
+          purpose, marked <strong>Challenge</strong>, and now and then something easy (<strong>Easy practice</strong>). The level
+          filter (Easy · Just right · Hard) shows any of them on their own.
         </p>
         <H3>Your taste: learned from what you do</H3>
         <p>
@@ -412,11 +425,18 @@ const TOPICS: Topic[] = [
         </Bullets>
         <H3>Search YouTube</H3>
         <p>
-          The search bar at the top of Watch searches YouTube in the language you're learning. Results show at once, like on
-          YouTube, and each one's level fills in a few seconds later: the app fetches its captions and measures them against
-          what you know, so every result carries the same <em>% known</em> label as a suggestion. Videos without captions in
-          your language are marked as such (they can still be watched, but nothing in them is clickable). Results you've
-          already watched say so. <strong>← Back to suggestions</strong> closes the search.
+          The search bar at the top of Watch searches YouTube and your own library at the same time, in the language you're
+          learning. Each one's results show the moment it answers (your library in an instant, YouTube in a second or two), and
+          a row under the search bar says how each is doing. Each result's level fills in a few seconds later: the app fetches
+          its captions and measures them against what you know, so every result carries the same <em>% known</em> label as a
+          suggestion. Scroll down and the next page loads on its own.
+        </p>
+        <p>
+          Nothing found is left out. Results right for your level are marked <strong>★ Good pick</strong>, and{" "}
+          <strong>Best for you</strong> puts them first; <strong>Search order</strong> keeps the order they came in. Videos
+          without captions in your language, or in another language, stay where they are with a note (they can still be
+          watched, but nothing in them is clickable). If YouTube doesn't answer, your library's results still show, and
+          scrolling on (or <strong>Try again</strong>) asks it again. <strong>← Back to suggestions</strong> closes the search.
         </p>
         <H3>Adding videos</H3>
         <p>
@@ -446,9 +466,10 @@ const TOPICS: Topic[] = [
               <Code>.txt</Code> file (up to 80 MB), a link to a web article (its text is kept on this computer), or a pasted text.
             </>,
             <>
-              <strong className="text-ink">Search the news</strong>: the search bar at the top of Read finds recent articles in your
-              language. Each result is downloaded and measured against what you know, so it gets a level label like a suggestion.
-              Articles behind a paywall or a bot check can't be read here; they're listed at the end with a link to their site.
+              <strong className="text-ink">Search the news and Wikipedia</strong>: the search bar at the top of Read asks the news,
+              Wikipedia and your shelf at once and shows each one's results as they arrive, with more as you scroll. Each result
+              is then downloaded and measured against what you know, so it gets a level label like a suggestion. Articles behind a
+              paywall or a bot check can't be read here; they stay in the list, marked, and open on their own site.
             </>,
             "The reader shows one page at a time. Every word is clickable, and your place is remembered.",
             "Web articles keep their pictures: the lead picture on top, and the others where they were in the text.",

@@ -21,9 +21,10 @@ import { GRID, SuggestionGrid } from "../components/Suggestions";
 import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
 import { BackLink, displayTitle, useTabParam } from "../lib/nav";
-import { useInfiniteSentinel } from "../lib/useInfiniteSentinel";
+import { useInfiniteList } from "../lib/useInfiniteList";
 import * as audioPlayer from "../state/audio";
 import { useAudio } from "../state/audio";
+import { ListFooter } from "../components/ListFooter";
 
 type PodcastTab = "for-you" | "later" | "shows" | "listened";
 
@@ -176,15 +177,9 @@ export function PodcastShowPage() {
   const show = episodes.data?.pages[0]?.show;
   const items = useMemo(() => episodes.data?.pages.flatMap((p) => p.items) ?? [], [episodes.data]);
   const total = episodes.data?.pages[0]?.total ?? 0;
-  const sentinel = useInfiniteSentinel(
-    () => {
-      if (episodes.hasNextPage && !episodes.isFetchingNextPage) void episodes.fetchNextPage();
-    },
-    Boolean(episodes.hasNextPage),
-    items.length,
-  );
+  const scroll = useInfiniteList(episodes, items.length);
 
-  if (episodes.isError) {
+  if (episodes.isError && !episodes.data) {
     return (
       <div className="flex flex-col gap-4">
         <BackLink to="/listen" label="Podcasts" />
@@ -276,7 +271,8 @@ export function PodcastShowPage() {
               ))}
           </ul>
         )}
-        <div ref={sentinel} aria-hidden="true" />
+        <div ref={scroll.sentinel} aria-hidden="true" />
+        <ListFooter failed={scroll.failed} error={episodes.error?.message} onRetry={scroll.retry} />
       </section>
     </div>
   );
@@ -358,7 +354,10 @@ function FindShows({ lang }: { lang: string }) {
       {follow.isError && <p role="alert" className="text-sm text-red-200">{follow.error.message}</p>}
       {follow.data && <p className="text-sm text-good">Following “{follow.data.title}”: {follow.data.added} episodes added.</p>}
       <p className="text-xs text-ink-3">
-        {submitted ? `Results for “${submitted}”` : "Podcasts for learners"} from the Apple Podcasts directory (only your search words are sent).
+        {submitted
+          ? `Results for “${submitted}”`
+          : "Podcasts for learners, taking turns with ones made for native speakers (news, history, science, talk …: other topics each day)"}{" "}
+        from the Apple Podcasts directory (only your search words are sent).
       </p>
       {results.isPending ? (
         <div className={GRID}>
@@ -389,6 +388,11 @@ function SearchResult({ show, following, onFollow, busy }: { show: PodcastSearch
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 text-sm font-semibold">{show.title}</p>
         <p className="truncate text-xs text-ink-2">{[show.author, show.episodes ? `${show.episodes} episodes` : null].filter(Boolean).join(" · ")}</p>
+        <p className="truncate text-[11px] text-ink-3">
+          {[show.audience === "native" ? "For native speakers" : show.audience === "learner" ? "For learners" : null, show.genre]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
         <Button variant={following ? "ghost" : "secondary"} className="mt-2 min-h-8 px-3 text-xs" disabled={following || busy} onClick={onFollow}>
           {following ? "Following" : busy ? "Following…" : "Follow"}
         </Button>

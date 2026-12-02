@@ -139,9 +139,11 @@ def _flat(url: str, limit: int, start: int = 1, lang: str | None = None) -> list
     return out[:limit]
 
 
-def search(query: str, limit: int = 10, lang: str | None = None) -> list[Listing]:
-    """YouTube search results for `query` (yt-dlp's ytsearch, no API key), with titles as shown in `lang`."""
-    return _flat(f"ytsearch{limit}:{query}", limit, lang=lang)
+def search(query: str, limit: int = 10, lang: str | None = None, start: int = 1) -> list[Listing]:
+    """YouTube search results for `query` (yt-dlp's ytsearch, no API key), with titles as shown in `lang`: results
+    start … start + limit - 1. YouTube hands out results a page (about 20) at a time, each page asked for after the
+    one before it, so a later page costs the requests for the ones before it too."""
+    return _flat(f"ytsearch{start + limit - 1}:{query}", limit, start, lang=lang)
 
 
 def channel_uploads(channel_url: str, limit: int = 10, start: int = 1, lang: str | None = None) -> list[Listing]:

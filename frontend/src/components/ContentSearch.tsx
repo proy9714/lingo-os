@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { api } from "../api/client";
-import type { SearchResult, SearchState } from "../api/types";
+import type { SearchProvider, SearchResult, SearchState } from "../api/types";
 import { displayTitle } from "../lib/nav";
+import { useInfiniteList } from "../lib/useInfiniteList";
 import { LevelChip, readingMinutes, videoThumb } from "./cards";
+import { ListFooter } from "./ListFooter";
 import { GRID, Spinner } from "./Suggestions";
 import { Button, Skeleton, cx } from "./ui";
 
-const NOUN = { video: "videos", article: "articles" } as const;
 const RECENT_MAX = 6;
 
 const recentKey = (lang: string, kind: string) => `lingo.search.recent.${kind}.${lang}`;
@@ -41,9 +42,11 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /**
- * Search YouTube (Watch) or the news (Read) in the language you're learning. Suggestions appear as you type; results
- * are checked one by one in the search's own order, and only those really in your language are shown, each with its
- * level.
+ * Search YouTube and your library (Watch), or the news, Wikipedia and your library (Read), in the language you're
+ * learning. The places searched answer side by side and each one's results show the moment it answers, in the order
+ * they came; each result's level is then checked in the background and filled in on its card. Nothing found is left
+ * out: results that suit your level are marked, and "Best for you" puts them first. Scrolling on asks every place
+ * for its next page (backend services/search.py).
  */
 export function ContentSearch({
   lang,
@@ -72,7 +75,8 @@ export function ContentSearch({
     queryKey: ["search", searchId],
     queryFn: () => api.searchResults(searchId as string),
     enabled: Boolean(searchId),
-    refetchInterval: (q) => ((q.state.data?.pending ?? 0) > 0 ? 1500 : false),
+    // quickly while places are still answering, slower while levels are being checked, then not at all
+    refetchInterval: (q) => ((q.state.data?.running ?? 0) > 0 ? 600 : (q.state.data?.pending ?? 0) > 0 ? 1500 : false),
   });
   const run = (q: string) => {
     const clean = q.trim().replace(/\s+/g, " ");
@@ -114,7 +118,14 @@ export function ContentSearch({
         </p>
       )}
       {start.isPending && <SkeletonGrid count={6} label="Searching" />}
-      {results.data && !start.isPending && <Results state={results.data} languageName={languageName} onClear={clear} />}
+      {results.isError && !results.data && (
+        <p role="alert" className="text-sm text-red-200">
+          {results.error.message}
+        </p>
+      )}
+      {results.data && !start.isPending && (
+        <Results key={results.data.id} lang={lang} state={results.data} languageName={languageName} onClear={clear} />
+      )}
     </div>
   );
 }
@@ -179,7 +190,7 @@ function SearchBox({
     input.current?.blur();
     onSearch(text);
   };
-  const where = kind === "video" ? "YouTube" : "the news";
+  const where = kind === "video" ? "YouTube" : "the news and Wikipedia";
 
   return (
     <form
@@ -248,7 +259,7 @@ function SearchBox({
               else onClear();
             }
           }}
-          placeholder={kind === "video" ? `Search YouTube in ${languageName}…` : `Search the news in ${languageName}…`}
+          placeholder={kind === "video" ? `Search YouTube in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`}
           className="focus-in-frame min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
           enterKeyHint="search"
         />
@@ -352,90 +363,224 @@ function SkeletonGrid({ count, label }: { count: number; label?: string }) {
   );
 }
 
+const STATE_NOTE: Record<SearchResult["state"], string | null> = {
+  measuring: null,
+  ready: null,
+  unchecked: "Level not checked",
+  no_captions: "No captions in the language",
+  other_language: "Seems to be in another language",
+  failed: "Couldn't be read here",
+};
+
+/** "Best for you": checked and right for your level first, then by fit and taste, still-measuring ones last. */
+function bestFirst(a: SearchResult, b: SearchResult): number {
+  const rank = (r: SearchResult) => (r.rank ?? -1) + (r.pick ? 1 : 0);
+  return rank(b) - rank(a) || a.position - b.position;
+}
+
 /**
- * Results in the search's own order, never reshuffled: they are checked from the first one down, and each is shown
- * once it (and everything above it) has been checked. Results that turn out not to be in your language, or have no
- * captions in it, are left out, so nothing already on screen moves or disappears.
+ * Every result, in the order it arrived, never reshuffled under you: a result whose level is still being checked shows
+ * at once and has its level filled in later; one that turns out to be off your level, in another language or without
+ * captions stays where it is, marked, so nothing on screen jumps or disappears. "Best for you" sorts what's there now
+ * by fit and taste; results that arrive later join at the end.
  */
-function Results({ state, languageName, onClear }: { state: SearchState; languageName: string; onClear: () => void }) {
-  const shown: SearchResult[] = [];
-  const unreadable: SearchResult[] = [];
-  let waiting = 0;
-  for (const result of state.results) {
-    if (waiting > 0 || result.state === "measuring") {
-      waiting += 1;
-    } else if (result.state === "ready") {
-      shown.push(result);
-    } else if (result.state === "failed" && state.kind === "article") {
-      unreadable.push(result);
-    }
-  }
+function Results({
+  lang,
+  state,
+  languageName,
+  onClear,
+}: {
+  lang: string;
+  state: SearchState;
+  languageName: string;
+  onClear: () => void;
+}) {
+  const qc = useQueryClient();
+  const [sorted, setSorted] = useState<string[] | null>(null);
+  const more = useMutation({
+    mutationFn: () => api.searchMore(state.id),
+    onSuccess: (next) => qc.setQueryData(["search", next.id], next),
+  });
+  const withMore = state.providers.filter((p) => p.more);
+  // when only places that just failed have more, wait for Retry instead of asking them again and again
+  const onlyFailed = withMore.length > 0 && withMore.every((p) => p.state === "failed");
+  const pager = {
+    hasNextPage: !state.exhausted,
+    isFetchingNextPage: more.isPending || state.running > 0,
+    isFetchNextPageError: more.isError || onlyFailed,
+    fetchNextPage: () => more.mutateAsync(),
+  };
+  // re-armed whenever results arrive or a place finishes answering, so a short page loads the next one
+  const scroll = useInfiniteList(pager, state.results.length * 16 + state.running);
+
+  const shown = useMemo(() => {
+    if (!sorted) return state.results;
+    const byKey = new Map(state.results.map((r) => [r.key, r]));
+    const first = sorted.map((key) => byKey.get(key)).filter((r): r is SearchResult => Boolean(r));
+    const placed = new Set(sorted);
+    return [...first, ...state.results.filter((r) => !placed.has(r.key))];
+  }, [state.results, sorted]);
+
+  const picks = state.results.filter((r) => r.pick).length;
   const checked = state.results.length - state.pending;
+  const searching = state.running > 0;
+  const failedProviders = state.providers.filter((p) => p.state === "failed");
+  const nothing = state.results.length === 0 && !searching;
   return (
     <section aria-label={`Results for ${state.query}`} className="anim-fade flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <p className="text-sm text-ink-2" aria-live="polite">
-          {shown.length} {NOUN[state.kind]} in {languageName} for <strong className="text-ink">“{state.query}”</strong>
+          {state.results.length} {state.results.length === 1 ? "result" : "results"} for{" "}
+          <strong className="text-ink">“{state.query}”</strong>
+          {picks > 0 && <span className="text-emerald-200"> · {picks} right for your level</span>}
           {state.pending > 0 ? (
             <span className="ml-2 inline-flex items-center gap-1.5 text-accent">
-              <Spinner /> checking language and level… {checked} of {state.results.length}
+              <Spinner /> checking levels… {checked} of {state.results.length}
             </span>
           ) : (
-            <span className="text-ink-3"> · each rated for your level</span>
+            state.results.length > 0 && <span className="text-ink-3"> · each rated for your level</span>
           )}
         </p>
-        <Button variant="ghost" className="min-h-9 px-3" onClick={onClear}>
-          ← Back to suggestions
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {state.results.length > 1 && (
+            <div role="group" aria-label="Order" className="flex gap-1">
+              <SortButton pressed={!sorted} onClick={() => setSorted(null)} hint="In the order the results arrived">
+                Search order
+              </SortButton>
+              <SortButton
+                pressed={Boolean(sorted)}
+                onClick={() => setSorted([...state.results].sort(bestFirst).map((r) => r.key))}
+                hint="Right for your level and your taste first; sorted now, later results join at the end"
+              >
+                Best for you
+              </SortButton>
+            </div>
+          )}
+          <Button variant="ghost" className="min-h-9 px-3" onClick={onClear}>
+            ← Back to suggestions
+          </Button>
+        </div>
       </div>
-      {shown.length === 0 && state.pending === 0 ? (
-        <p className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 text-sm text-ink-2">
-          Nothing in {languageName} found. Try other words, or words in {languageName}.
-        </p>
+      <ProviderBar providers={state.providers} />
+      {nothing ? (
+        failedProviders.length === state.providers.length ? (
+          <p role="alert" className="rounded-2xl border border-red-400/25 bg-red-500/[0.07] p-5 text-sm text-red-100">
+            The search couldn't reach {failedProviders.map((p) => p.label).join(" or ")}. Check your connection, then try again.
+          </p>
+        ) : (
+          <p className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 text-sm text-ink-2">
+            Nothing found. Try other words, or words in {languageName}.
+          </p>
+        )
       ) : (
         <ul className={GRID}>
-          {shown.map((result) => (
-            <li key={result.item?.id ?? result.url ?? result.title} className="anim-in">
-              <ResultCard result={result} kind={state.kind} />
+          {shown.map((result, n) => (
+            <li key={result.key} className="anim-in" style={{ "--i": n % 18 } as React.CSSProperties}>
+              <ResultCard lang={lang} result={result} kind={state.kind} />
             </li>
           ))}
-          {Array.from({ length: Math.min(waiting, shown.length === 0 ? 6 : 3) }, (_, n) => (
-            <li key={`wait-${n}`} aria-hidden="true">
-              <Skeleton className="aspect-[4/3.6] rounded-2xl" />
-            </li>
-          ))}
-        </ul>
-      )}
-      {unreadable.length > 0 && state.pending === 0 && (
-        <details className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-ink-2">
-          <summary className="cursor-pointer">
-            {unreadable.length} more {unreadable.length === 1 ? "article" : "articles"} that couldn't be read here (paywall or bot
-            check): open on their site
-          </summary>
-          <ul className="mt-2 flex flex-col gap-1">
-            {unreadable.map((r) => (
-              <li key={r.url ?? r.title}>
-                <a href={r.url ?? undefined} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
-                  {r.title}
-                </a>
-                {r.site && <span className="text-ink-3"> · {r.site}</span>}
+          {searching &&
+            Array.from({ length: state.results.length === 0 ? 6 : 3 }, (_, n) => (
+              <li key={`wait-${n}`} aria-hidden="true">
+                <Skeleton className="aspect-[4/3.6] rounded-2xl" />
               </li>
             ))}
-          </ul>
-        </details>
+        </ul>
+      )}
+      <div ref={scroll.sentinel} aria-hidden="true" />
+      {!nothing && (
+        <ListFooter
+          failed={scroll.failed}
+          error={more.error?.message ?? failedProviders.map((p) => `${p.label}: ${p.error ?? "no answer"}`).join(" · ")}
+          onRetry={() => {
+            more.reset();
+            void more.mutateAsync().catch(() => undefined);
+          }}
+          atEnd={state.exhausted}
+          end={`That's everything found for “${state.query}” (${state.results.length}).`}
+        />
       )}
     </section>
   );
 }
 
-function ResultCard({ result, kind }: { result: SearchResult; kind: "video" | "article" }) {
+function SortButton({ pressed, onClick, hint, children }: { pressed: boolean; onClick: () => void; hint: string; children: string }) {
+  return (
+    <button
+      type="button"
+      title={hint}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cx(
+        "min-h-8 rounded-full border px-3 text-xs font-semibold transition",
+        pressed ? "border-accent/60 bg-accent/18 text-accent" : "border-white/12 text-ink-2 hover:bg-white/8",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Where the search is asking, and how each place is doing: still answering, slow, done (how many, how fast), failed. */
+function ProviderBar({ providers }: { providers: SearchProvider[] }) {
+  return (
+    <ul aria-label="Searched" className="flex flex-wrap gap-1.5 px-1">
+      {providers.map((p) => (
+        <li
+          key={p.name}
+          title={
+            p.state === "failed"
+              ? `${p.label} didn't answer: ${p.error ?? ""}. It's asked again when you scroll on or press Try again.`
+              : undefined
+          }
+          className={cx(
+            "inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs",
+            p.state === "failed" ? "border-red-400/30 bg-red-500/10 text-red-200" : "border-white/10 bg-white/[0.04] text-ink-2",
+          )}
+        >
+          {p.state === "running" && <Spinner />}
+          <span className="font-semibold text-ink">{p.label}</span>
+          {p.state === "running" && <span>{p.slow ? "slow to answer…" : "searching…"}</span>}
+          {p.state === "done" && (
+            <span className="tabular-nums">
+              {p.count}
+              {p.ms !== null && <span className="text-ink-3"> · {(p.ms / 1000).toFixed(1)} s</span>}
+            </span>
+          )}
+          {p.state === "failed" && <span>didn't answer{p.count > 0 ? ` (${p.count} shown)` : ""}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const PROVIDER_SHORT: Record<string, string> = { library: "Your library", youtube: "YouTube", news: "News", wikipedia: "Wikipedia" };
+
+function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult; kind: "video" | "article" }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
   const item = result.item;
-  const picture =
-    kind === "video" && item?.external_id ? videoThumb({ source: "youtube", external_id: item.external_id }) : (item?.image ?? result.image);
-  const minutes = kind === "video" ? (item?.duration_sec ? Math.round(item.duration_sec / 60) : null) : readingMinutes(item?.word_count ?? null);
+  const open = useMutation({
+    // a result not saved yet (an article whose level is still being checked) is added when you open it
+    mutationFn: () =>
+      kind === "video"
+        ? api.addYouTube(lang, result.url ?? `https://www.youtube.com/watch?v=${result.video_id}`)
+        : api.addArticle(lang, result.url ?? ""),
+    onSuccess: (added) => {
+      void qc.invalidateQueries({ queryKey: ["search"] });
+      void navigate({ to: kind === "video" ? "/watch/$itemId" : "/read/$itemId", params: { itemId: String(added.id) } });
+    },
+  });
+  const externalId = item?.external_id ?? result.video_id;
+  const picture = kind === "video" && externalId ? videoThumb({ source: "youtube", external_id: externalId }) : (item?.image ?? result.image);
+  const seconds = item?.duration_sec ?? result.duration_sec;
+  const minutes = kind === "video" ? (seconds ? Math.round(seconds / 60) : null) : readingMinutes(item?.word_count ?? null);
   const length = minutes ? (kind === "video" ? `${minutes} min` : `${minutes} min read`) : null;
   const title = displayTitle(item?.title ?? result.title);
-  const sub = item?.creator ?? item?.site ?? result.site ?? "";
+  const sub = item?.creator ?? result.channel ?? item?.site ?? result.site ?? "";
+  const note = STATE_NOTE[result.state];
+  const off = result.state === "other_language" || result.state === "no_captions" || result.state === "failed";
+  const from = [result.provider, ...result.also].map((p) => PROVIDER_SHORT[p] ?? p);
   const body = (
     <>
       <div className="relative aspect-video overflow-hidden bg-black/40">
@@ -445,16 +590,30 @@ function ResultCard({ result, kind }: { result: SearchResult; kind: "video" | "a
             alt=""
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+            className={cx("h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]", off && "opacity-60")}
           />
         ) : (
           <div className="flex h-full items-center justify-center px-3 text-center text-xs text-ink-3">{sub}</div>
         )}
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/45 to-transparent" />
-        <div className="absolute top-2 left-2">
-          <LevelChip band={item?.band ?? null} coverage={item?.coverage ?? null} estimated={Boolean(item?.estimated)} className="bg-black/55" />
+        <div className="absolute top-2 left-2 flex flex-wrap gap-1">
+          {result.state === "measuring" ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-ink-2 backdrop-blur-md">
+              <Spinner className="size-3" /> checking level…
+            </span>
+          ) : (
+            <LevelChip band={item?.band ?? null} coverage={item?.coverage ?? null} estimated={Boolean(item?.estimated)} className="bg-black/55" />
+          )}
         </div>
-        {item?.watched && (
+        {result.pick && (
+          <span
+            title={result.reasons.join(" · ") || "Right for your level"}
+            className="absolute top-2 right-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-ink shadow"
+          >
+            ★ Good pick
+          </span>
+        )}
+        {item?.watched && !result.pick && (
           <span className="absolute top-2 right-2 rounded-full bg-emerald-400/85 px-2 py-0.5 text-[11px] font-bold text-emerald-950">
             {kind === "video" ? "watched" : "read"}
           </span>
@@ -462,16 +621,29 @@ function ResultCard({ result, kind }: { result: SearchResult; kind: "video" | "a
         {length && <span className="absolute right-2 bottom-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold">{length}</span>}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3">
-        <span className="line-clamp-2 text-[15px] leading-snug font-semibold">{title}</span>
+        <span className={cx("line-clamp-2 text-[15px] leading-snug font-semibold", off && "text-ink-2")}>{title}</span>
         <span className="truncate text-xs text-ink-3">{sub}</span>
-        {item?.expected_unknown != null && (
-          <span className="mt-auto pt-1 text-xs text-ink-2">≈ {Math.round(item.expected_unknown)} new words</span>
+        {kind === "article" && result.snippet && !item && <span className="line-clamp-2 text-xs text-ink-3">{result.snippet}</span>}
+        <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs text-ink-2">
+          {note ? (
+            <span className={off ? "text-warn" : "text-ink-3"}>{note}</span>
+          ) : (
+            item?.expected_unknown != null && <span>≈ {Math.round(item.expected_unknown)} new words</span>
+          )}
+          <span className="text-ink-3">{from.join(" · ")}</span>
+        </span>
+        {open.isError && (
+          <span role="alert" className="text-xs text-red-200">
+            {open.error.message}
+          </span>
         )}
       </div>
     </>
   );
-  const shell =
-    "group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.08]";
+  const shell = cx(
+    "group relative flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-white/[0.045] text-left transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.08]",
+    result.pick ? "border-accent/45" : "border-white/10",
+  );
   if (item) {
     return (
       <Link to={kind === "video" ? "/watch/$itemId" : "/read/$itemId"} params={{ itemId: String(item.id) }} className={shell}>
@@ -479,5 +651,23 @@ function ResultCard({ result, kind }: { result: SearchResult; kind: "video" | "a
       </Link>
     );
   }
-  return <div className={shell}>{body}</div>;
+  if (result.state === "failed" && result.url) {
+    // paywall or bot check: it can only be read on its own site
+    return (
+      <a href={result.url} target="_blank" rel="noreferrer noopener" className={shell}>
+        {body}
+      </a>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={shell}
+      disabled={open.isPending || !(result.url || result.video_id)}
+      onClick={() => open.mutate()}
+      aria-busy={open.isPending}
+    >
+      {body}
+    </button>
+  );
 }

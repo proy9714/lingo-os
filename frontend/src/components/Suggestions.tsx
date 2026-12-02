@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFeed, usePool, useTopUp } from "../api/hooks";
 import type { LevelFilter, PoolStatus, UpNextPick } from "../api/types";
 import { useStableOrder } from "../lib/stableOrder";
-import { useInfiniteSentinel } from "../lib/useInfiniteSentinel";
+import { useInfiniteList } from "../lib/useInfiniteList";
 import { PickCard } from "./cards";
+import { ListFooter } from "./ListFooter";
 import { Button, ProgressBar, Skeleton, cx } from "./ui";
 import type { FeedShelf } from "../api/types";
 
@@ -102,13 +103,7 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
   const topUp = useTopUp(lang);
   // New finds are appended; what you've already seen keeps its place (lib/stableOrder.ts).
   const items = useStableOrder(`grid:${lang}:${shelf}:${level ?? "all"}`, useMemo(() => flatten(feed.data?.pages), [feed.data]));
-  const sentinel = useInfiniteSentinel(
-    () => {
-      if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
-    },
-    Boolean(feed.hasNextPage),
-    items.length,
-  );
+  const more = useInfiniteList(feed, items.length);
   const atEnd = feed.isSuccess && !feed.hasNextPage;
 
   // Reaching the end asks for more in the background (the server keeps to its cooldown).
@@ -121,11 +116,15 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
     }
   }, [atEnd, items.length, topUp, level]);
 
-  if (feed.isError) {
+  if (feed.isError && !feed.data) {
+    // only when nothing could be loaded at all; a later page failing keeps what's shown (ListFooter below)
     return (
-      <p role="alert" className="rounded-2xl bg-red-500/10 p-4 text-sm text-red-200">
-        Could not load suggestions: {feed.error.message}
-      </p>
+      <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-500/10 p-4 text-sm text-red-200">
+        <span className="min-w-0 flex-1">Could not load suggestions: {feed.error.message}</span>
+        <Button variant="secondary" className="min-h-9 px-3" onClick={() => void feed.refetch()}>
+          Try again
+        </Button>
+      </div>
     );
   }
   const total = feed.data?.pages[0]?.total ?? 0;
@@ -168,7 +167,18 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
           </ul>
         )
       )}
-      <div ref={sentinel} aria-hidden="true" />
+      <div ref={more.sentinel} aria-hidden="true" />
+      <ListFooter
+        failed={more.failed}
+        error={feed.error?.message}
+        onRetry={more.retry}
+        atEnd={atEnd && items.length > 0 && (shelf === "listen" || Boolean(level))}
+        end={
+          shelf === "listen"
+            ? `That's every episode from the shows you follow (${items.length}). Follow more shows to hear more.`
+            : `That's all ${items.length} ${LEVELS.find((l) => l.id === level)?.label.toLowerCase()} ${NOUN[shelf]} for now.`
+        }
+      />
       {atEnd && shelf !== "listen" && !level && (
         <FeedEnd shelf={shelf} count={items.length} pool={pool.data} onFind={() => topUp.mutate({ force: true, shelf })} finding={topUp.isPending} />
       )}

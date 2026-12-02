@@ -1,4 +1,5 @@
-"""Search YouTube or the news for anything; every result is rated for your level as it's measured."""
+"""Search YouTube, the news and Wikipedia for anything: results show as each provider answers, then every one is
+rated for your level as it's measured (services/search.py)."""
 
 from __future__ import annotations
 
@@ -44,8 +45,18 @@ def suggest(
 
 @router.get("/{search_id}")
 def results(search_id: str, request: Request) -> dict[str, Any]:
-    """The search's results so far; poll while `pending` > 0."""
+    """The search's results so far; poll while `running` (providers still answering) or `pending` (results still
+    being measured) is above 0."""
     try:
         return search.snapshot(request.app.state.engine, search_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="That search has expired: search again.") from exc
+
+
+@router.post("/{search_id}/more")
+def more(search_id: str, request: Request, cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+    """The next page from every provider that has more (infinite scroll); a provider already fetching isn't asked twice."""
+    try:
+        return search.more(request.app.state.engine, cfg, search_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="That search has expired: search again.") from exc

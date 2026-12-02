@@ -53,7 +53,13 @@ SKIP_HALF_LIFE_DAYS = 21.0  # passing a card by counts half as much three weeks 
 SEEN_EVERY = timedelta(hours=6)  # a card on screen counts once per 6 hours, not once per scroll
 RECENT_DAYS = 21.0
 READING_WPM = 150.0  # until your own pace is known
-MMR_LAMBDA, MMR_WINDOW, MMR_TOP, MMR_LOOKAHEAD = 0.7, 4, 160, 40
+MMR_LAMBDA, MMR_WINDOW, MMR_TOP, MMR_LOOKAHEAD = 0.7, 5, 200, 40
+TAIL_LOOKAHEAD = 12  # past the top, places are chosen among fewer items, without topic vectors (cheap for long lists)
+# Learner and native content both keep a place: whichever the last BALANCE_WINDOW places have less of than its share
+# (NATIVE_SHARE for native content) gets up to BALANCE_BONUS added to its log-score.
+BALANCE_WINDOW, NATIVE_SHARE, BALANCE_BONUS = 10, 0.5, 1.4
+OWNER_WINDOW, OWNER_CAP = 8, 2  # one channel or site: at most 2 of any 8 neighbouring places while others wait
+RESERVE = 3  # per place, the best 3 waiting items of each audience compete too, however far down they are
 WORD_OVERLAP_PENALTY = 0.35
 EXPLORE_FIRST, EXPLORE_EVERY, EXPLORE_BONUS = 2, 7, 0.8
 FIT_EVERY = timedelta(days=1)
@@ -452,26 +458,33 @@ def _cosine(a: dict[int, float] | None, b: dict[int, float] | None) -> float:
     return sum([v * b[k] for k, v in a.items() if k in b])
 
 
-def _traits(item: dict[str, Any], vectors: dict[int, dict[int, float]]) -> tuple:
-    """What similarity() compares, worked out once per item: owner, its key, topic vector, length, kind."""
+def _traits(item: dict[str, Any], vectors: dict[int, dict[int, float]] | None) -> tuple:
+    """What similarity() compares, worked out once per item: owner, its key, topic vector, length, kind, format and
+    audience (services/variety.py)."""
     from app.services.catalog import name_key
     from app.services.taste import length_bucket, owner_of
 
     owner = owner_of(item["type"], item.get("creator"), item.get("site"))
     bucket = length_bucket(item["type"], item.get("duration_sec"), item.get("word_count"))
-    return owner, name_key(owner or ""), vectors.get(item["id"]), bucket, item.get("kind")
+    vector = vectors.get(item["id"]) if vectors else None
+    return owner, name_key(owner or ""), vector, bucket, item.get("kind"), item.get("format"), item.get("audience")
 
 
 def _alike(a: tuple, b: tuple) -> float:
-    owner, key, vector, bucket, kind = a
+    owner, key, vector, bucket, kind, fmt, audience = a
     sim = 0.0
     if owner and key == b[1]:
         sim += 1.0
-    sim += 0.6 * max(0.0, _cosine(vector, b[2]))
+    if vector and b[2]:
+        sim += 0.6 * max(0.0, _cosine(vector, b[2]))
     if bucket and bucket == b[3]:
         sim += 0.25
     if kind and kind == b[4]:
         sim += 0.15
+    if fmt and fmt == b[5]:
+        sim += 0.35
+    if audience and audience == b[6]:
+        sim += 0.1
     return sim
 
 
@@ -498,62 +511,151 @@ def diversify(
     ctx: dict[str, Any] | None = None,
     *,
     explore: bool = True,
+    balance: bool = False,
+    whole: bool = False,
 ) -> list[dict[str, Any]]:
-    """Build the best part of the list place by place (the rest keeps its order).
+    """Build the list place by place: the best part (MMR_TOP items) carefully, and with `whole` the rest too, more
+    cheaply (fewer items looked at per place, no topic vectors); without `whole` the rest keeps its order.
 
     Each place goes to the item with the best log-score after penalties for resembling the last few placed items and
     for words the list already brings back (the value of meeting a word you're learning shrinks with each item that
-    already brings it back). Exploring places (the 3rd, 10th, 17th…) go to the best item the model is unsure about,
-    with a bonus: the way it keeps learning what you like and keeps estimated finds from never being tried."""
+    already brings it back). With `balance`, learner and native content (services/variety.py) each get a bonus while
+    the recent places have less of them than their share, and one channel or site takes at most OWNER_CAP of any
+    OWNER_WINDOW neighbouring places while others are waiting. Exploring places (the 3rd, 10th, 17th…) go to the best
+    item the model is unsure about, with a bonus: the way it keeps learning what you like and keeps estimated finds
+    from never being tried."""
+    if whole:  # one pass over everything, so a kind of content scored lower than the top still gets its places
+        return _place(items, score_of, vectors, ctx, explore=explore, balance=balance)
     head, tail = items[:MMR_TOP], items[MMR_TOP:]
+    return _place(head, score_of, vectors, ctx, explore=explore, balance=balance) + tail
+
+
+def _place(
+    pool: list[dict[str, Any]],
+    score_of,  # noqa: ANN001
+    vectors: dict[int, dict[int, float]] | None,
+    ctx: dict[str, Any] | None,
+    *,
+    explore: bool,
+    balance: bool,
+) -> list[dict[str, Any]]:
+    """Choose each place among the next MMR_LOOKAHEAD items (TAIL_LOOKAHEAD past the first MMR_TOP places, where topics
+    are no longer compared, to keep long lists quick), plus (with `balance`) the best few of each audience and the
+    nearest item from a channel or site that isn't crowded, however far down they are: a lower-scored kind of content
+    can only win a place it's allowed to compete for."""
+    from collections import deque
+    from itertools import islice
+
+    order = list({id(item): item for item in pool}.values())  # each item once, even if it was given twice
+    placed: set[int] = set()
     learning = (ctx or {}).get("learning", {})
     tried = (ctx or {}).get("tried", set())
     covered: set[int] = set()
     out: list[dict[str, Any]] = []
     # each pair is compared several times as the list is built: remember the traits and the comparisons
-    traits = {id(item): _traits(item, vectors) for item in head}
-    compared: dict[tuple[int, int], float] = {}
+    traits = {id(item): _traits(item, vectors) for item in order}
+    plain_traits = {key: value[:2] + (None,) + value[3:] for key, value in traits.items()} if vectors else traits
+    keep = max(MMR_WINDOW, OWNER_WINDOW, BALANCE_WINDOW)
+    compared: dict[tuple[int, int, bool], float] = {}
 
-    def resemblance(item: dict[str, Any], recent: list[dict[str, Any]]) -> float:
+    def resemblance(item: dict[str, Any], recent: list[dict[str, Any]], topics: bool) -> float:
         best = 0.0
-        for n, other in enumerate(recent):
-            pair = (id(item), id(other))
+        table = traits if topics else plain_traits
+        for other in recent:
+            pair = (id(item), id(other), topics)
             sim = compared.get(pair)
             if sim is None:
-                sim = compared[pair] = _alike(traits[pair[0]], traits[pair[1]])
-            if not n or sim > best:
+                sim = compared[pair] = _alike(table[pair[0]], table[pair[1]])
+            if sim > best:
                 best = sim
         return best
 
-    value_of = {id(item): math.log(max(score_of(item), 1e-6)) for item in head}
-    uncertain = {id(item) for item in head if is_uncertain(item, tried)} if explore and ctx is not None else set()
-    while head:
+    value_of = {id(item): math.log(max(score_of(item), 1e-6)) for item in order}
+    uncertain = {id(item) for item in order if is_uncertain(item, tried)} if explore and ctx is not None else set()
+    by_audience: dict[str, deque] = {}
+    by_owner: dict[str, deque] = {}  # each channel or site's items, best first: where an uncrowded one is found
+    for item in order:
+        if item.get("audience"):
+            by_audience.setdefault(item["audience"], deque()).append(item)
+        by_owner.setdefault(traits[id(item)][1] if traits[id(item)][0] else "", deque()).append(item)
+    balancing = balance and len(by_audience) > 1
+    first = 0  # order[:first] are all placed
+    while len(out) < len(order):
+        recent_all = out[-keep:]
         position = len(out)
+        topics = position < MMR_TOP
+        lookahead = MMR_LOOKAHEAD if topics else TAIL_LOOKAHEAD
         exploring = explore and ctx is not None and position >= EXPLORE_FIRST and (position - EXPLORE_FIRST) % EXPLORE_EVERY == 0
-        recent = out[-MMR_WINDOW:]
-        best_index, best_value = -1, -math.inf
-        for index, item in enumerate(head[:MMR_LOOKAHEAD]):
-            if exploring and id(item) not in uncertain:
+        recent = recent_all[-MMR_WINDOW:]
+        while first < len(order) and id(order[first]) in placed:
+            first += 1
+        window: list[dict[str, Any]] = []
+        scan = first
+        while scan < len(order) and len(window) < lookahead:
+            if id(order[scan]) not in placed:
+                window.append(order[scan])
+            scan += 1
+        crowded: set[str] = set()
+        bonus = {"learner": 0.0, "native": 0.0}
+        if balance:
+            owners = [traits[id(i)][1] for i in recent_all[-(OWNER_WINDOW - 1):] if traits[id(i)][0]]
+            crowded = {key for key in set(owners) if owners.count(key) >= OWNER_CAP}
+            in_window = {id(i) for i in window}
+            if balancing:
+                for queue in by_audience.values():
+                    while queue and id(queue[0]) in placed:
+                        queue.popleft()
+                    # (items deeper in the queue may have been placed already: only waiting ones are reserved)
+                    for item in islice((i for i in queue if id(i) not in placed), RESERVE):
+                        if id(item) not in in_window:
+                            window.append(item)
+                            in_window.add(id(item))
+            if crowded and all(traits[id(i)][1] in crowded for i in window if traits[id(i)][0]):
+                # nothing near the top is from another channel or site: the best waiting item of another one
+                extra = None
+                for owner in list(by_owner):
+                    queue = by_owner[owner]
+                    while queue and id(queue[0]) in placed:
+                        queue.popleft()
+                    if not queue:
+                        del by_owner[owner]
+                    elif owner not in crowded and (extra is None or value_of[id(queue[0])] > value_of[id(extra)]):
+                        extra = queue[0]
+                if extra is not None:
+                    window.append(extra)
+                else:
+                    crowded = set()  # nothing else waiting: the cap gives way
+            if balancing:
+                seen = [i.get("audience") for i in recent_all[-BALANCE_WINDOW:] if i.get("audience")]
+                if seen:
+                    native = sum(1 for a in seen if a == "native") / len(seen)
+                    bonus["native"] = BALANCE_BONUS * 2 * max(0.0, NATIVE_SHARE - native)
+                    bonus["learner"] = BALANCE_BONUS * 2 * max(0.0, native - NATIVE_SHARE)
+        best, best_value = None, -math.inf
+        plain, plain_value = None, -math.inf
+        for item in window:
+            key = traits[id(item)]
+            if crowded and key[0] and key[1] in crowded:
                 continue
-            penalty = resemblance(item, recent)
             words = learning.get(item["id"], [])
             overlap = (sum(1 for w in words if w in covered) / len(words)) if words else 0.0
-            value = value_of[id(item)] - MMR_LAMBDA * penalty - WORD_OVERLAP_PENALTY * overlap
-            if exploring:
-                value += EXPLORE_BONUS
-            if value > best_value:
-                best_index, best_value = index, value
-        if best_index < 0:  # nothing uncertain left near the top: an ordinary place
-            best_index = max(
-                range(min(len(head), MMR_LOOKAHEAD)),
-                key=lambda i: value_of[id(head[i])] - MMR_LAMBDA * resemblance(head[i], recent),
-            )
-            exploring = False
-        chosen = head.pop(best_index)
-        chosen["_explore"] = exploring
-        covered.update(learning.get(chosen["id"], []))
-        out.append(chosen)
-    return out + tail
+            value = (value_of[id(item)] - MMR_LAMBDA * resemblance(item, recent, topics) - WORD_OVERLAP_PENALTY * overlap
+                     + bonus.get(item.get("audience") or "", 0.0))
+            if value > plain_value:
+                plain, plain_value = item, value
+            if exploring and id(item) in uncertain and value + EXPLORE_BONUS > best_value:
+                best, best_value = item, value + EXPLORE_BONUS
+        if best is None:  # not an exploring place, or nothing uncertain near the top: an ordinary place
+            best, exploring = plain, False
+        if best is None and window:
+            best = window[0]
+        if best is None:  # the same item given twice: nothing is left to place
+            break
+        placed.add(id(best))
+        best["_explore"] = exploring
+        covered.update(learning.get(best["id"], []))
+        out.append(best)
+    return out
 
 
 # ------------------------------------------------------------------ today: the time you have left

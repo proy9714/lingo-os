@@ -218,6 +218,8 @@ export const api = {
   searchSuggest: (lang: string, kind: "video" | "article", q: string) =>
     request<{ q: string; suggestions: string[] }>(`/api/search/suggest?${new URLSearchParams({ lang, kind, q })}`),
   searchResults: (id: string) => request<SearchState>(`/api/search/${encodeURIComponent(id)}`),
+  /** The next page from every provider that has more (one request per provider and page, however often it's asked). */
+  searchMore: (id: string) => request<SearchState>(`/api/search/${encodeURIComponent(id)}/more`, { method: "POST" }),
   podcastShows: (lang: string) => request<{ shows: PodcastShow[] }>(`/api/podcasts?lang=${encodeURIComponent(lang)}`),
   podcastSearch: (lang: string, q: string) =>
     request<{ results: PodcastSearchResult[] }>(`/api/podcasts/search?lang=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`),

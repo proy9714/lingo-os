@@ -1,8 +1,10 @@
 """update-content (ARCHITECTURE §7): find new videos and articles near your level, analyse them, keep the good ones.
 
 Sources: YouTube channels listed for your language on the Comprehensible Input Wiki, YouTube searches built from
-config/sources.yaml, and RSS feeds of articles. Every candidate is analysed against your profile; only those in or
-near the i+1 band stay (status 'candidate', so they show up in Up Next and on the shelves). Network work happens
+config/sources.yaml (some for learner videos, most for videos made for native speakers: documentaries, interviews,
+vlogs, on many topics), and RSS feeds of articles. Every candidate is analysed against your profile; those in or near
+the i+1 band are the core of the suggestions, the others are kept too and suggested now and then as a challenge or an
+easy one (services/variety.py). Network work happens
 outside database transactions, requests are paced, and the run stops early if YouTube starts refusing.
 
 Speed without less depth: videos and articles are looked for at the same time (different sites); a few YouTube
@@ -161,17 +163,29 @@ def _band(conn: Connection, item_id: int) -> str | None:
     return conn.execute(text("SELECT band FROM content_scores WHERE content_item_id = :i"), {"i": item_id}).scalar()
 
 
-def _queries(spec: dict[str, Any], level: str, run_number: int, count: int = 3) -> list[str]:
-    templates = spec.get("searches") or []
-    topics = spec.get("topics") or [""]
+def _templated(templates: list[str], topics: list[str], level: str, run_number: int, count: int) -> list[str]:
     out = []
     for n in range(count):
         if not templates:
             break
         template = templates[(run_number + n) % len(templates)]
-        topic = topics[(run_number * 3 + n) % len(topics)]
+        topic = topics[(run_number * 3 + n) % len(topics)] if topics else ""
         out.append(" ".join(template.format(level=level, topic=topic).split()))
     return out
+
+
+def _queries(spec: dict[str, Any], level: str, run_number: int, count: int = 3) -> list[str]:
+    """This run's searches: some made for learners (`searches`), most for content made for native speakers
+    (`native_searches`: documentaries, interviews, vlogs …), each run with other topics. Without native searches
+    configured, all are learner searches as before."""
+    learner_templates = spec.get("searches") or []
+    native_templates = spec.get("native_searches") or []
+    if not native_templates:
+        return _templated(learner_templates, spec.get("topics") or [""], level, run_number, count)
+    learner = max(1, count // 3) if count >= 2 else run_number % 2
+    native = count - learner if learner_templates else count
+    return (_templated(learner_templates, spec.get("topics") or [""], level, run_number, learner)
+            + _templated(native_templates, spec.get("native_topics") or spec.get("topics") or [""], level, run_number, native))
 
 
 AI_QUERIES = 4
@@ -548,7 +562,8 @@ def _discover_articles(
                 {"s": "candidate", "c": name, "i": item_id},  # off-level too: it fills the list while little fits
             )
             content.set_metadata(
-                conn, item_id, discovered_via=f"feed: {name}", discovery="ok" if keep else "off_level", site=name
+                conn, item_id, discovered_via=f"feed: {name}", discovery="ok" if keep else "off_level", site=name,
+                **({"audience": "learner"} if feed.get("learner") else {}),
             )
             tally = history.setdefault(feed["url"], {"tried": 0, "kept": 0})
             tally["tried"] += 1

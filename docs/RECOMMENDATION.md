@@ -109,6 +109,13 @@ Sorting by score would give you five videos from the same channel about the same
 - **looking like the last few placed**: same channel or show, similar topic, same length, same kind;
 - **bringing back words the list already brings back**: if A already reinforces *Brücke*, *Fenster* and *Spiegel*, a second item reinforcing the same three is worth less right after it. Spreading them over different items is better spacing.
 
+**Variety of kind and source.** Two more rules apply while the list is built (details in [SEARCH.md](SEARCH.md#3-variety-in-the-suggestion-lists)):
+
+- content **made for learners** and content **made for native speakers** each get a bonus while they hold less than half of the last 10 places;
+- one **channel or site** takes at most 2 of any 8 neighbouring places while others are waiting.
+
+Content outside your band isn't left out: the 6th place and every 8th after it go to it, mostly **challenges** above your level and sometimes something **easy**, each marked on its card.
+
 **Exploring.** Every seventh place, starting with the third, goes to the most promising item the model is **unsure** about: one whose level is only estimated, or from a channel or show you've never spent time on. That's how it keeps discovering what you like, and how estimated finds get a chance to be measured. These picks say *"something new to try"*.
 
 ```mermaid
@@ -142,6 +149,7 @@ Episodes of the shows you follow are suggested on the **Podcasts** tab by the sa
 |---|---|
 | candidates, Today, feeds, reasons, breakdown, learned weights trigger | `backend/app/services/recommend.py` |
 | parts, list building, exploring, weight fitting | `backend/app/services/ranker.py` |
+| learner / native and format labels, challenges placed in the list | `backend/app/services/variety.py` |
 | taste (channels, lengths, topics, Thompson sampling) | `backend/app/services/taste.py` |
 | your ideal coverage, bands, the lopsided fit | `backend/app/services/calibration.py` |
 | coverage of an item for you | `backend/app/services/content.py` (`score_item`) |

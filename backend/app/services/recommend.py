@@ -10,17 +10,18 @@ score = level fit × freshness × confidence × taste × what it's worth to you 
   worth          learnable new words per minute, words you're learning that have started to fade, speech speed, the
                  next episode of a series, how recent news and podcasts are, cards you keep passing by; the weights
                  are learned from what you open (services/ranker.py)
-The list is then built place by place for variety (channel, topic, length, kind, words brought back), with some places
-for exploring; Today keeps that order and prefers what fits the minutes left in your daily goal. docs/RECOMMENDATION.md
-explains it all with examples.
+The list is then built place by place for variety (channel, topic, length, kind, format, learner and native content,
+words brought back), with some places for exploring and regular places for content above or below your level, which is
+never dropped (services/variety.py); Today keeps that order and prefers what fits the minutes left in your daily goal.
+docs/RECOMMENDATION.md explains it all with examples.
 Never suggested: videos you've watched (tracked in the app or imported from the Immersion Tracker CSVs) and anything
 you've finished, dismissed or archived.
 
 Two views of the same ranking:
   up_next  a short mixed list (Today): at most 4 of one kind, at most 2 per creator, one stretch and one comfortable
            pick if any exist.
-  feed     one shelf (videos, or things to read) as a long, paged list for infinite scrolling. Creators are spread
-           out so one channel never fills a screen.
+  feed     one shelf (videos, episodes, or things to read) as a long, paged list for infinite scrolling. A channel or
+           site never fills a screen, and learner and native content share it.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
-from app.services import content, ranker, taste
+from app.services import content, ranker, taste, variety
 from app.services.catalog import CONFIDENCE
 from app.services.content import MANGA_TYPES, PODCAST_TYPES, READ_TYPES, SHELVES, WATCH_TYPES
 
@@ -91,6 +92,7 @@ def candidates(conn: Connection, lang: str, shelf: str | None = None, *, shown_o
         item["estimated"] = bool(item["estimated"])
         item["level_basis"] = meta.get("level_basis") if item["estimated"] else None
         item["kind"] = kind_of(item)
+        item["_meta_audience"] = meta.get("audience")  # set by discovery for feeds marked as made for learners
         out.append(item)
     return out
 
@@ -136,6 +138,10 @@ def _reasons(item: dict[str, Any]) -> list[str]:
         reasons.append("fits the time left in today's goal")
     if item.get("_fill"):
         reasons.append("the closest to your level found so far")
+    elif item.get("reach") == "challenge":
+        reasons.append("a challenge above your level: worth a try when you want to stretch")
+    elif item.get("reach") == "easy":
+        reasons.append("easy for you: relaxed practice")
     if item["estimated"]:
         if item["type"] in PODCAST_TYPES:
             reasons.append("level estimated from the show's other episodes" if item["level_basis"] in ("channel1", "channel3")
@@ -247,24 +253,14 @@ def _version(conn: Connection, lang: str) -> tuple:
     )
 
 
-# Found content near your level. When there's too little of it (a new learner, a new language), the lists are filled
-# with the closest found content outside it, so there is always something to watch and read.
+# Found content near your level. Content outside it still shows (variety.interleave_reach); while there's too little
+# near your level (a new learner, a new language) the closest of it is said to be a fill-in.
 IN_BAND = frozenset({"stretch", "i_plus_1", "comfortable"})
 MIN_IN_BAND = 30
 
 
 def in_band(item: dict[str, Any]) -> bool:
     return item["band"] in IN_BAND or item["origin"] != "scraper"
-
-
-def _never_empty(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    near = [i for i in items if in_band(i)]
-    if len(near) >= MIN_IN_BAND:
-        return near
-    off = [i for i in items if not in_band(i)]
-    for item in off:
-        item["_fill"] = True
-    return near + off[: max(0, 2 * MIN_IN_BAND - len(near))]
 
 
 def ranked(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:
@@ -337,11 +333,24 @@ def _rank(conn: Connection, lang: str, shelf: str | None, version: tuple) -> Ran
     items = candidates(conn, lang, shelf)
     vectors, ctx = _apply_taste(conn, lang, items)
     items.sort(key=lambda i: (-_score(i), i["id"]))
-    near = _never_empty(items)
-    varied = ranker.diversify(near, _score, vectors, ctx)
-    result = varied[: ranker.MMR_TOP] + spread_creators(varied[ranker.MMR_TOP :])
+    result = compose(items, vectors, ctx, variety.learner_owners(conn, lang))
     _RANKED[key] = Ranking(time.monotonic(), version, result, items, vectors, ctx)
     return _RANKED[key]
+
+
+def compose(items: list[dict[str, Any]], vectors: dict[int, dict[int, float]], ctx: dict[str, Any],
+            owners: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+    """The whole list for a shelf (services/variety.py): items near your level placed for variety (channel, format,
+    learner and native content, topic, length), with content outside your level at regular places, never dropped.
+    `items` must be sorted best first."""
+    variety.label(items, owners)
+    near = [i for i in items if in_band(i)]
+    off = [i for i in items if not in_band(i)]
+    if len(near) < MIN_IN_BAND:
+        for item in off:
+            item["_fill"] = True  # little fits your level yet: the closest found so far fill the list
+    varied = ranker.diversify(near, _score, vectors, ctx, balance=True, whole=True)
+    return variety.interleave_reach(varied, off, _score)
 
 
 def ranked_all(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:
@@ -421,9 +430,12 @@ def _build_up_next(ranking: Ranking, lang: str, n: int, minutes_left: float | No
         return item.get("_today", _score(item))
 
     # The list is built again with today's time in mind, keeping its variety and its exploring places: estimated items
-    # come in through those places rather than crowding the short list.
-    head = sorted(everything[: ranker.MMR_TOP], key=lambda i: (i["estimated"] and not i.get("_explore"), -today_score(i)))
-    pool = ranker.diversify(head, today_score, vectors, ctx)
+    # come in through those places rather than crowding the short list. Content outside your level (on the shelves'
+    # regular places) joins only when too little else fits.
+    near = [i for i in everything if not i.get("reach")]
+    head = (near if len(near) >= n else everything)[: ranker.MMR_TOP]
+    head = sorted(head, key=lambda i: (i["estimated"] and not i.get("_explore"), -today_score(i)))
+    pool = ranker.diversify(head, today_score, vectors, ctx, balance=True)
     picks: list[dict[str, Any]] = []
     kinds: Counter[str] = Counter()
     creators: Counter[str] = Counter()

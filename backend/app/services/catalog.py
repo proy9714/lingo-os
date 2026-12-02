@@ -514,8 +514,9 @@ def to_measure(conn: Connection, lang: str, limit: int) -> list[tuple[int, str, 
         {"l": lang, "n": limit},
     ).all()
     estimated = [i for i in ranked(conn, lang, "watch") if i.get("estimated")]
-    # up to a third for finds from unknown channels, the rest for the best-ranked estimates
-    n_unknown = min(len(unknown), max(1, limit // 3)) if estimated else len(unknown)
+    # up to half for finds from channels not known yet (searches for native content find most of them), the rest for
+    # the best-ranked estimates
+    n_unknown = min(len(unknown), max(1, limit // 2)) if estimated else len(unknown)
     out = [(row[0], row[1], row[2]) for row in unknown[:n_unknown]]
     out += [(i["id"], i["external_id"], i["title"]) for i in estimated[: max(0, limit - len(out))]]
     return out[:limit]
