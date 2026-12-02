@@ -324,10 +324,64 @@ export function PickCard({ pick, className }: { pick: UpNextPick; className?: st
           {displayTitle(pick.title)}
         </Link>
         <p className="truncate text-xs text-ink-3">{pick.site || pick.creator || TYPE_LABELS[pick.type]}</p>
+        <VarietyTags pick={pick} />
         <p className="mt-auto pt-1 text-xs leading-snug text-ink-2">{reasonLine(pick)}</p>
       </div>
       <CardActions pick={pick} />
     </article>
+  );
+}
+
+// backend services/variety.py FORMAT_WORDS, plus talk (podcasts) and encyclopedia (Wikipedia)
+const FORMATS: Record<string, string> = {
+  lesson: "Lesson",
+  news: "News",
+  documentary: "Documentary",
+  interview: "Interview",
+  vlog: "Vlog",
+  travel: "Travel",
+  cooking: "Cooking",
+  science: "Science",
+  history: "History",
+  story: "Story",
+  music: "Music",
+  comedy: "Comedy",
+  sport: "Sport",
+  tech: "Tech",
+  culture: "Culture",
+  talk: "Talk",
+  encyclopedia: "Encyclopedia",
+};
+
+/**
+ * What kind of thing it is, so a varied list reads as varied: made for learners or for native speakers, its format,
+ * and whether it sits off your level on purpose (a challenge above it, or easy practice).
+ */
+function VarietyTags({ pick }: { pick: UpNextPick }) {
+  const tags: { text: string; hint: string; tone: string }[] = [];
+  if (pick.reach === "challenge") {
+    tags.push({ text: "Challenge", hint: "Above your level, shown on purpose: worth a try when you want to stretch", tone: "bg-amber-400/15 text-amber-200" });
+  } else if (pick.reach === "easy") {
+    tags.push({ text: "Easy practice", hint: "Below your level: relaxed listening or reading", tone: "bg-emerald-400/12 text-emerald-200" });
+  }
+  if (pick.audience === "native") {
+    tags.push({ text: "Native", hint: "Made for native speakers", tone: "bg-white/8 text-ink-2" });
+  } else if (pick.audience === "learner") {
+    tags.push({ text: "For learners", hint: "Made for people learning the language", tone: "bg-white/8 text-ink-2" });
+  }
+  const format = pick.format ? (FORMATS[pick.format] ?? pick.format.charAt(0).toUpperCase() + pick.format.slice(1)) : null;
+  if (format && !(format === "Lesson" && pick.audience === "learner")) {
+    tags.push({ text: format, hint: "Format", tone: "bg-white/8 text-ink-2" });
+  }
+  if (!tags.length) return null;
+  return (
+    <ul aria-label="About this suggestion" className="flex flex-wrap gap-1 pt-0.5">
+      {tags.map((tag) => (
+        <li key={tag.text} title={tag.hint} className={cx("rounded-full px-1.5 py-px text-[10.5px] font-semibold", tag.tone)}>
+          {tag.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 

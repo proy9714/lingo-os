@@ -1,7 +1,8 @@
 """Podcasts: find shows in your language, follow them, and get their episodes suggested at your level.
 
   find       the Apple Podcasts directory (its public search, no account) by name or topic, in your language's
-             countries; or paste any show's RSS address
+             countries at once; with nothing typed, podcasts for learners mixed with ones made for native speakers
+             (news, history, science, talk, comedy, stories: a few topics a day); or paste any show's RSS address
   follow     a show is a collection (kind 'podcast'); its feed is checked again at most every 12 hours
   episodes   each episode is a podcast_episode item: its audio stays at the publisher (played and downloaded from
              there, or through this laptop or server), its artwork, length and publication date come with it
@@ -55,34 +56,102 @@ class PodcastError(Exception):
 # ------------------------------------------------------------------ finding shows
 
 
+# With no search typed, the directory is browsed for podcasts made for native speakers too, a few topics a day.
+NATIVE_QUERIES = {
+    "de": ("Nachrichten", "Geschichte", "Wissenschaft", "Gespräch", "Comedy", "Hörspiel"),
+    "es": ("noticias", "historia", "ciencia", "entrevistas", "humor", "cuentos"),
+    "fr": ("actualités", "histoire", "science", "entretiens", "humour", "fiction"),
+    "it": ("notizie", "storia", "scienza", "interviste", "comicità", "racconti"),
+    "ro": ("știri", "istorie", "știință", "interviuri", "umor", "povești"),
+    "pt": ("notícias", "história", "ciência", "entrevistas", "humor", "histórias"),
+    "ru": ("новости", "история", "наука", "интервью", "юмор", "аудиокниги"),
+    "ja": ("ニュース", "歴史", "科学", "対談", "お笑い", "朗読"),
+    "ko": ("뉴스", "역사", "과학", "인터뷰", "코미디", "오디오북"),
+    "zh": ("新闻", "历史", "科学", "访谈", "脱口秀", "故事"),
+    "hi": ("समाचार", "इतिहास", "विज्ञान", "बातचीत", "कॉमेडी", "कहानियाँ"),
+    "bn": ("খবর", "ইতিহাস", "বিজ্ঞান", "আলাপ", "কমেডি", "গল্প"),
+    "ar": ("أخبار", "تاريخ", "علوم", "حوارات", "كوميديا", "قصص"),
+}
+NATIVE_PER_DAY = 4  # topics browsed per day (Apple's directory allows only so many requests a minute)
+BROWSE_CACHE_SECONDS, SEARCH_CACHE_SECONDS = 6 * 3600, 600
+_FOUND: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
+
+
+def _directory(http: Any, term: str, country: str, limit: int) -> list[dict[str, Any]]:
+    try:
+        response = http.get(
+            SEARCH_URL, params={"media": "podcast", "term": term, "country": country, "limit": limit},
+            headers={"User-Agent": feeds.USER_AGENT}, timeout=15,
+        )
+        return response.json().get("results", []) if response.status_code == 200 else []
+    except (httpx.HTTPError, ValueError):
+        return []  # one country or topic not answering leaves the others
+
+
+def _round_robin(lists: list[list[Any]]) -> list[Any]:
+    out: list[Any] = []
+    for n in range(max((len(x) for x in lists), default=0)):
+        out += [x[n] for x in lists if n < len(x)]
+    return out
+
+
+def _alternate(a: list[Any], b: list[Any]) -> list[Any]:
+    return _round_robin([a, b])
+
+
 def search(lang: str, query: str | None, limit: int = 20, http: Any = httpx) -> list[dict[str, Any]]:
-    """Shows matching `query` (or learner podcasts in this language when there's no query)."""
-    term = (query or "").strip() or LEARNER_QUERIES.get(lang, "podcast")
+    """Shows matching `query`, from your language's countries at once. With no query: podcasts for learners and,
+    mixed in turn with them, podcasts made for native speakers on a few topics (news, history, science, talk …)."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date
+
+    from app.services import variety
+
+    typed = (query or "").strip()
+    countries = COUNTRIES.get(lang, ("us",))
+    learner_term = LEARNER_QUERIES.get(lang, "podcast")
+    if typed:
+        asks = [(typed, country, None) for country in countries]
+    else:
+        natives = NATIVE_QUERIES.get(lang, ())
+        day = date.today().toordinal()
+        topics = [natives[(day + n) % len(natives)] for n in range(min(NATIVE_PER_DAY, len(natives)))] if natives else []
+        asks = [(learner_term, country, "learner") for country in countries] + [(t, countries[0], t) for t in topics]
+    key = (lang, typed.casefold())
+    cached = _FOUND.get(key)
+    if cached and time.monotonic() - cached[0] < (SEARCH_CACHE_SECONDS if typed else BROWSE_CACHE_SECONDS) and http is httpx:
+        return cached[1][:limit]
+    with ThreadPoolExecutor(max_workers=min(8, len(asks)), thread_name_prefix="podcast-search") as pool:
+        answers = list(pool.map(lambda ask: _directory(http, ask[0], ask[1], limit), asks))
+    # one list per topic; shows for learners and shows for native speakers then take turns (the native topics in
+    # rotation), so neither kind fills the screen and nothing found is dropped
+    lists: dict[str | None, list[dict[str, Any]]] = {}
+    for (_term, _country, topic), results in zip(asks, answers):
+        lists.setdefault(topic, []).extend(results)
+    native = _round_robin([results for topic, results in lists.items() if topic not in ("learner", None)])
+    ordered = [(r, "learner") for r in lists.get("learner", [])] if not typed else [(r, None) for r in lists.get(None, [])]
+    ordered = _alternate(ordered, [(r, "native") for r in native])
     found: dict[str, dict[str, Any]] = {}
-    for country in COUNTRIES.get(lang, ("us",)):
-        try:
-            response = http.get(
-                SEARCH_URL, params={"media": "podcast", "term": term, "country": country, "limit": limit},
-                headers={"User-Agent": feeds.USER_AGENT}, timeout=15,
-            )
-            results = response.json().get("results", []) if response.status_code == 200 else []
-        except (httpx.HTTPError, ValueError):
+    for r, kind in ordered:
+        feed = r.get("feedUrl")
+        if not feed or feed in found:
             continue
-        for r in results:
-            feed = r.get("feedUrl")
-            if not feed or feed in found:
-                continue
-            found[feed] = {
-                "title": r.get("collectionName") or r.get("trackName") or "Podcast",
-                "author": r.get("artistName"),
-                "feed_url": feed,
-                "image": r.get("artworkUrl600") or r.get("artworkUrl100"),
-                "genre": r.get("primaryGenreName"),
-                "episodes": r.get("trackCount"),
-            }
-        if len(found) >= limit:
-            break
-    return list(found.values())[:limit]
+        title = r.get("collectionName") or r.get("trackName") or "Podcast"
+        audience = kind or variety.classify({"type": "podcast_episode", "title": title, "creator": r.get("artistName")})[0]
+        found[feed] = {
+            "title": title,
+            "author": r.get("artistName"),
+            "feed_url": feed,
+            "image": r.get("artworkUrl600") or r.get("artworkUrl100"),
+            "genre": r.get("primaryGenreName"),
+            "episodes": r.get("trackCount"),
+            "audience": audience,
+        }
+    out = list(found.values())[:limit]
+    if http is httpx and out:
+        _FOUND[key] = (time.monotonic(), out)
+    return out
 
 
 # ------------------------------------------------------------------ following shows

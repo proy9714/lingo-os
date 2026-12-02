@@ -141,7 +141,8 @@ def _warm_up(engine: Engine, cfg: AppConfig, cloud: bool) -> None:
 
     1. Today's suggestions in your current language (the slowest part of the first page)
     2. your level profiles (bootstrap left existing ones for now) and the background search for new content
-    3. the language model and word lists, so the first video or text opens without loading them"""
+    3. the language model and word lists, so the first video or text opens without loading them
+    4. the search's providers, so the first search shows results without a cold start"""
     from app.engine.evidence import content_evidence
     from app.languages import get_pack
     from app.languages.frequency import top_words
@@ -181,12 +182,22 @@ def _warm_up(engine: Engine, cfg: AppConfig, cloud: bool) -> None:
         with engine.connect() as conn:
             content_evidence(conn, lang)
 
+    # alongside the rest, not after it: a search is often the first thing done after opening the app
+    threading.Thread(target=step, args=("search providers", _ready_to_search), name="lingo-search-ready", daemon=True).start()
     step("suggestions", suggestions)
     step("profiles", profiles)
     step("search", search)
     step("evidence", evidence)
     step("word list", top_words, lang)
     step("language model", get_pack, lang)
+
+
+def _ready_to_search() -> None:
+    """Import what a search uses (yt-dlp alone takes a second or more), so the first search of the day answers at once
+    instead of waiting while its provider threads import it."""
+    import yt_dlp  # noqa: F401
+
+    from app.services import search  # noqa: F401
 
 
 def _serve_frontend(app: FastAPI, dist: Path) -> None:

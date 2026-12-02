@@ -4,12 +4,13 @@ import { useMemo } from "react";
 import { useLibrary } from "../api/hooks";
 import type { ContentItem, FeedShelf } from "../api/types";
 import { displayTitle } from "../lib/nav";
-import { useInfiniteSentinel } from "../lib/useInfiniteSentinel";
+import { useInfiniteList } from "../lib/useInfiniteList";
 import * as audioPlayer from "../state/audio";
 import { useAudio } from "../state/audio";
 import { BANDS, LaterButton, laterList, targetOf } from "./cards";
 import { Icon } from "./Icon";
 import { Panel, Skeleton, cx } from "./ui";
+import { ListFooter } from "./ListFooter";
 
 const READ = new Set(["epub", "pdf", "article", "text"]);
 
@@ -36,17 +37,11 @@ function lengthOf(item: ContentItem): string | null {
 export function LaterList({ lang, shelf }: { lang: string; shelf: FeedShelf }) {
   const list = useLibrary(lang, shelf, "later", "");
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
-  const sentinel = useInfiniteSentinel(
-    () => {
-      if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-    },
-    Boolean(list.hasNextPage),
-    items.length,
-  );
+  const more = useInfiniteList(list, items.length);
   const name = laterList(shelf === "watch" ? "video" : shelf === "listen" ? "podcast" : "reading");
 
   if (list.isPending) return <Skeleton className="h-48 rounded-[20px]" />;
-  if (list.isError) return <Panel role="alert">Could not load {name}: {list.error.message}</Panel>;
+  if (list.isError && !list.data) return <Panel role="alert">Could not load {name}: {list.error.message}</Panel>;
   if (items.length === 0) {
     return (
       <Panel>
@@ -67,7 +62,8 @@ export function LaterList({ lang, shelf }: { lang: string; shelf: FeedShelf }) {
           <LaterRow key={item.id} item={item} />
         ))}
       </ul>
-      <div ref={sentinel} aria-hidden="true" />
+      <div ref={more.sentinel} aria-hidden="true" />
+      <ListFooter failed={more.failed} error={list.error?.message} onRetry={more.retry} />
       {list.isFetchingNextPage && <Skeleton className="h-20 rounded-2xl" />}
     </div>
   );

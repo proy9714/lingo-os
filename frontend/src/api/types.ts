@@ -17,13 +17,33 @@ export interface Language {
   level_alt: string | null;
 }
 
+/**
+ * One search result. Every result a provider returns stays in the list: `state` says whether it has been checked yet,
+ * and `rank`/`pick` only order and mark it (backend services/search.py).
+ */
 export interface SearchResult {
-  state: "measuring" | "ready" | "no_captions" | "failed" | "other_language";
+  /** the same video or article from two providers has one key and is listed once */
+  key: string;
+  provider: string;
+  /** other providers that found it too */
+  also: string[];
+  /** its place in its provider's own list */
+  position: number;
+  state: "measuring" | "ready" | "no_captions" | "failed" | "other_language" | "unchecked";
   error: string | null;
   title: string;
   url: string | null;
   site: string | null;
   image: string | null;
+  snippet: string | null;
+  video_id: string | null;
+  channel: string | null;
+  duration_sec: number | null;
+  /** relevance × fit for your level × taste; null while its level is still being checked */
+  rank: number | null;
+  /** right for your level and not seen yet: marked, never moved or filtered */
+  pick: boolean;
+  reasons: string[];
   item: {
     id: number;
     type: string;
@@ -45,13 +65,36 @@ export interface SearchResult {
   } | null;
 }
 
+/** One place a search asks (your library, YouTube, the news, Wikipedia), answering on its own time. */
+export interface SearchProvider {
+  name: string;
+  label: string;
+  state: "running" | "done" | "failed";
+  error: string | null;
+  count: number;
+  /** it has more pages to give */
+  more: boolean;
+  ms: number | null;
+  /** still running after a few seconds */
+  slow: boolean;
+}
+
 export interface SearchState {
   id: string;
   language: string;
   kind: "video" | "article";
   query: string;
   results: SearchResult[];
+  /** results whose language and level are still being checked */
   pending: number;
+  /** providers still fetching */
+  running: number;
+  providers: SearchProvider[];
+  /** no provider has more to give */
+  exhausted: boolean;
+  /** your taste has been taken into account in `rank` */
+  ranked: boolean;
+  timing: { first_result_ms: number | null; elapsed_ms: number };
 }
 
 export interface WordMove {
@@ -598,6 +641,8 @@ export interface PodcastSearchResult {
   genre: string | null;
   episodes: number | null;
   following: boolean;
+  /** made for learners or for native speakers */
+  audience?: "learner" | "native";
 }
 
 /** A suggestion's score taken apart (backend recommend.explain). */
@@ -640,6 +685,12 @@ export interface UpNextPick {
   site?: string | null;
   /** saved to watch, read or listen to later */
   later?: boolean;
+  /** made for learners or for native speakers (backend services/variety.py) */
+  audience?: "learner" | "native";
+  /** documentary, interview, news, vlog, lesson, talk … when it can be told */
+  format?: string | null;
+  /** off your level, shown on purpose: a challenge above it, or easy practice */
+  reach?: "challenge" | "easy" | null;
 }
 
 /** Which part of the library: everything, watched, what you added or opened, saved for later. */

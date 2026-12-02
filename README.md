@@ -209,7 +209,8 @@ modes/     /lingo playbooks for AI terminals data/      your personal data (git-
 ```
 
 The design and data model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/schema.sql](docs/schema.sql).
-How suggestions are picked: [docs/RECOMMENDATION.md](docs/RECOMMENDATION.md). How words move from learning to known:
+How suggestions are picked: [docs/RECOMMENDATION.md](docs/RECOMMENDATION.md). How search, infinite scroll and the mix
+of learner and native content work: [docs/SEARCH.md](docs/SEARCH.md). How words move from learning to known:
 [docs/WORD_PROMOTION.md](docs/WORD_PROMOTION.md). Lingo OS runs either **on this laptop** (the phone syncs with
 the laptop) or **on a cloud server** (laptop and phone both use the server, which updates itself from GitHub); you
 choose in Settings → Where Lingo OS runs. Setting up a free server, SSH key included: [docs/DEPLOY.md](docs/DEPLOY.md).

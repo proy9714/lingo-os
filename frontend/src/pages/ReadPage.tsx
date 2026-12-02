@@ -10,7 +10,8 @@ import { ContentSearch } from "../components/ContentSearch";
 import { SuggestionGrid } from "../components/Suggestions";
 import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
-import { useInfiniteSentinel } from "../lib/useInfiniteSentinel";
+import { useInfiniteList } from "../lib/useInfiniteList";
+import { ListFooter } from "../components/ListFooter";
 
 type AddMode = "file" | "article" | "text";
 
@@ -89,13 +90,7 @@ function ShelfTab({ lang }: { lang: string }) {
   }, [query]);
   const list = useLibrary(lang, "read", "mine", debounced);
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
-  const sentinel = useInfiniteSentinel(
-    () => {
-      if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-    },
-    Boolean(list.hasNextPage),
-    items.length,
-  );
+  const more = useInfiniteList(list, items.length);
 
   return (
     <section aria-label="Your shelf" className="flex flex-col gap-3">
@@ -114,7 +109,7 @@ function ShelfTab({ lang }: { lang: string }) {
       </div>
       {list.isPending ? (
         <Skeleton className="h-48 rounded-[20px]" />
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <Panel role="alert">Could not load your shelf: {list.error.message}</Panel>
       ) : items.length === 0 ? (
         <Panel>
@@ -131,7 +126,8 @@ function ShelfTab({ lang }: { lang: string }) {
           ))}
         </ul>
       )}
-      <div ref={sentinel} aria-hidden="true" />
+      <div ref={more.sentinel} aria-hidden="true" />
+      <ListFooter failed={more.failed} error={list.error?.message} onRetry={more.retry} />
       {list.isFetchingNextPage && <Skeleton className="h-32 rounded-[20px]" />}
     </section>
   );

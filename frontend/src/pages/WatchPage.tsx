@@ -12,7 +12,8 @@ import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs } from "..
 import { formatDay, localDayOf } from "../lib/format";
 import { displayTitle, useTabParam } from "../lib/nav";
 import { useUi } from "../state/ui";
-import { useInfiniteSentinel } from "../lib/useInfiniteSentinel";
+import { useInfiniteList } from "../lib/useInfiniteList";
+import { ListFooter } from "../components/ListFooter";
 
 type WatchTab = "for-you" | "later" | "watched";
 
@@ -147,13 +148,7 @@ function WatchedTab({ lang }: { lang: string }) {
   }, [query]);
   const list = useLibrary(lang, "watch", "watched", debounced);
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
-  const sentinel = useInfiniteSentinel(
-    () => {
-      if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-    },
-    Boolean(list.hasNextPage),
-    items.length,
-  );
+  const more = useInfiniteList(list, items.length);
 
   return (
     <div className="flex flex-col gap-4">
@@ -176,7 +171,7 @@ function WatchedTab({ lang }: { lang: string }) {
       </div>
       {list.isPending ? (
         <Skeleton className="h-64 rounded-[20px]" />
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <Panel role="alert">Could not load your videos: {list.error.message}</Panel>
       ) : items.length === 0 ? (
         <Panel>
@@ -189,7 +184,8 @@ function WatchedTab({ lang }: { lang: string }) {
           ))}
         </ul>
       )}
-      <div ref={sentinel} aria-hidden="true" />
+      <div ref={more.sentinel} aria-hidden="true" />
+      <ListFooter failed={more.failed} error={list.error?.message} onRetry={more.retry} />
       {list.isFetchingNextPage && <Skeleton className="h-40 rounded-[20px]" />}
     </div>
   );

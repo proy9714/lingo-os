@@ -9,4 +9,5 @@ Topics they enjoy (from what they watched): ${topics}.
 Channels they like: ${channels}.
 
 Suggest ${count} different YouTube searches in ${language} that would find new videos they'd enjoy at this level.
-Mix their topics with nearby ones; avoid channel names. Return {"queries": [...]}.
+Mix their topics with nearby ones and with one they haven't tried; most searches should find videos made for native
+speakers (documentaries, interviews, vlogs, explainers), not lessons. Avoid channel names. Return {"queries": [...]}.

@@ -1,5 +1,7 @@
 # Content discovery (`lingo update-content`, ARCHITECTURE §7). Edit freely; everything is optional.
 # YouTube channels also come from the Comprehensible Input Wiki (`lingo sources sync-wiki`, at most weekly).
+# A feed marked `learner: true` is made for learners: its articles are labelled so, and the suggestion lists mix them
+# with content made for native speakers (services/variety.py).
 
 defaults:
   per_run: 10          # new videos to check per language per run (each one is a request to YouTube)
@@ -13,36 +15,50 @@ defaults:
 
 languages:
   de:
-    searches:          # {level} is your current level (for example B1), {topic} one of the topics below
+    searches:          # made for learners; {level} is your current level (for example B1), {topic} one of the topics below
       - "Deutsch lernen {level} {topic}"
       - "comprehensible input Deutsch {topic}"
       - "Easy German {topic}"
     topics: [Alltag, Reisen, Essen, Geschichte, Wissenschaft, Arbeit, Musik]
+    # made for native speakers (documentaries, reports, interviews, vlogs): most of each run's searches are these, so
+    # the suggestions aren't all lessons. Harder content is kept too, and suggested as a challenge.
+    native_searches: ["{topic} Doku", "{topic} Reportage", "Interview {topic}", "{topic} Vlog"]
+    native_topics: [Geschichte, Wissenschaft, Natur, Reisen, Kochen, Technik, Fußball, Musik, Kunst, Gesellschaft, Tiere, Wirtschaft]
     feeds:              # easier sources first; feeds whose articles keep landing off your level are read less often
-      - { name: DW Langsam gesprochene Nachrichten, url: "https://rss.dw.com/xml/DKpodcast_lgn_de" }
+      - { name: DW Langsam gesprochene Nachrichten, url: "https://rss.dw.com/xml/DKpodcast_lgn_de", learner: true }
       - { name: duda.news (Kindernachrichten), url: "https://www.duda.news/feed/" }
       - { name: DW Nachrichten, url: "https://rss.dw.com/xml/rss-de-all" }
       - { name: tagesschau, url: "https://www.tagesschau.de/index~rss2.xml" }
+      - { name: GEO, url: "https://www.geo.de/feed/rss/geo/" }
+      - { name: Spektrum.de (Wissenschaft), url: "https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406" }
+      - { name: heise online (Technik), url: "https://www.heise.de/rss/heise-atom.xml" }
   es:
     searches:
       - "español comprensible {level} {topic}"
       - "aprender español {level} {topic}"
       - "Dreaming Spanish {topic}"
     topics: [viajes, comida, historia, cultura, ciencia, música, vida diaria]
+    native_searches: ["documental {topic}", "reportaje {topic}", "entrevista {topic}", "vlog {topic}"]
+    native_topics: [historia, ciencia, naturaleza, viajes, cocina, tecnología, fútbol, música, arte, sociedad, animales, economía]
     feeds:
       - { name: Muy Interesante, url: "https://www.muyinteresante.com/feed" }
       - { name: BBC Mundo, url: "https://feeds.bbci.co.uk/mundo/rss.xml" }
       - { name: 20minutos, url: "https://www.20minutos.es/rss/" }
       - { name: El País, url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada" }
+      - { name: National Geographic Historia, url: "https://historia.nationalgeographic.com.es/feeds/rss.xml" }
+      - { name: Xataka (tecnología), url: "https://www.xataka.com/feedburner.xml" }
+      - { name: elDiario.es Cultura, url: "https://www.eldiario.es/rss/cultura/" }
   ja:
     searches:
       - "日本語 聴解 {level} {topic}"
       - "comprehensible japanese {topic}"
       - "やさしい日本語 {topic}"
     topics: [旅行, 料理, 日常生活, 歴史, 文化, アニメ, 仕事]
+    native_searches: ["{topic} ドキュメンタリー", "{topic} インタビュー", "{topic} vlog", "{topic} 解説"]
+    native_topics: [歴史, 科学, 自然, 旅行, 料理, テクノロジー, サッカー, 音楽, 美術, 社会, 動物, 経済]
     feeds:
-      - { name: 和タのＣ (watanoc, JLPT N5–N4), url: "https://watanoc.com/feed" }
-      - { name: MATCHA やさしい日本語, url: "https://matcha-jp.com/easy/feed" }
+      - { name: 和タのＣ (watanoc, JLPT N5–N4), url: "https://watanoc.com/feed", learner: true }
+      - { name: MATCHA やさしい日本語, url: "https://matcha-jp.com/easy/feed", learner: true }
       - { name: NHKニュース, url: "https://www3.nhk.or.jp/rss/news/cat0.xml" }
   zh:
     searches:
@@ -50,6 +66,8 @@ languages:
       - "comprehensible input Chinese {topic}"
       - "慢速中文 {topic}"
     topics: [日常生活, 旅行, 美食, 历史, 文化, 科学, 工作]
+    native_searches: ["{topic} 纪录片", "{topic} 采访", "{topic} vlog", "{topic} 讲解"]
+    native_topics: [历史, 科学, 自然, 旅行, 美食, 科技, 足球, 音乐, 艺术, 社会, 动物, 经济]
     feeds:
       - { name: BBC 中文 (简体), url: "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml" }
       - { name: DW 中文, url: "https://rss.dw.com/rdf/rss-chi-all" }
@@ -61,6 +79,8 @@ languages:
       - "comprehensible input French {topic}"
       - "apprendre le français {level} {topic}"
     topics: [vie quotidienne, voyages, cuisine, histoire, culture, science, travail]
+    native_searches: ["documentaire {topic}", "reportage {topic}", "interview {topic}", "vlog {topic}"]
+    native_topics: [histoire, science, nature, voyage, cuisine, technologie, football, musique, art, société, animaux, économie]
     feeds:
       - { name: 20 Minutes, url: "https://www.20minutes.fr/feeds/rss-une.xml" }
       - { name: franceinfo, url: "https://www.francetvinfo.fr/titres.rss" }
@@ -73,6 +93,8 @@ languages:
       - "comprehensible input Portuguese {topic}"
       - "aprender português {level} {topic}"
     topics: [dia a dia, viagens, comida, história, cultura, ciência, trabalho]
+    native_searches: ["documentário {topic}", "reportagem {topic}", "entrevista {topic}", "vlog {topic}"]
+    native_topics: [história, ciência, natureza, viagem, culinária, tecnologia, futebol, música, arte, sociedade, animais, economia]
     feeds:
       - { name: Ciência Hoje das Crianças, url: "https://chc.org.br/feed/" }
       - { name: Agência Brasil, url: "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml" }
@@ -85,6 +107,8 @@ languages:
       - "comprehensible input Russian {topic}"
       - "медленный русский {topic}"
     topics: [повседневная жизнь, путешествия, еда, история, культура, наука, работа]
+    native_searches: ["документальный фильм {topic}", "репортаж {topic}", "интервью {topic}", "влог {topic}"]
+    native_topics: [история, наука, природа, путешествия, кулинария, технологии, футбол, музыка, искусство, общество, животные, экономика]
     feeds:
       - { name: Би-би-си Русская служба, url: "https://feeds.bbci.co.uk/russian/rss.xml" }
       - { name: DW на русском, url: "https://rss.dw.com/rdf/rss-ru-all" }
@@ -96,6 +120,8 @@ languages:
       - "comprehensible input Korean {topic}"
       - "쉬운 한국어 {topic}"
     topics: [일상생활, 여행, 음식, 역사, 문화, 과학, 일]
+    native_searches: ["{topic} 다큐", "{topic} 인터뷰", "{topic} 브이로그", "{topic} 이야기"]
+    native_topics: [역사, 과학, 자연, 여행, 요리, 기술, 축구, 음악, 미술, 사회, 동물, 경제]
     feeds:
       - { name: BBC 코리아, url: "https://feeds.bbci.co.uk/korean/rss.xml" }
       - { name: 연합뉴스, url: "https://www.yna.co.kr/rss/news.xml" }
@@ -106,6 +132,8 @@ languages:
       - "comprehensible input Italian {topic}"
       - "imparare l'italiano {level} {topic}"
     topics: [vita quotidiana, viaggi, cucina, storia, cultura, scienza, lavoro]
+    native_searches: ["documentario {topic}", "reportage {topic}", "intervista {topic}", "vlog {topic}"]
+    native_topics: [storia, scienza, natura, viaggi, cucina, tecnologia, calcio, musica, arte, società, animali, economia]
     feeds:
       - { name: Focus Junior, url: "https://www.focusjunior.it/feed/" }
       - { name: ANSA, url: "https://www.ansa.it/sito/ansait_rss.xml" }
@@ -117,6 +145,8 @@ languages:
       - "comprehensible input Hindi {topic}"
       - "आसान हिंदी {topic}"
     topics: [रोज़मर्रा की ज़िंदगी, यात्रा, खाना, इतिहास, संस्कृति, विज्ञान, काम]
+    native_searches: ["{topic} डॉक्यूमेंट्री", "{topic} इंटरव्यू", "{topic} व्लॉग", "{topic} की कहानी"]
+    native_topics: [इतिहास, विज्ञान, प्रकृति, यात्रा, खाना, तकनीक, क्रिकेट, संगीत, कला, समाज, जानवर, अर्थव्यवस्था]
     feeds:
       - { name: BBC हिंदी, url: "https://feeds.bbci.co.uk/hindi/rss.xml" }
       - { name: अमर उजाला, url: "https://www.amarujala.com/rss/breaking-news.xml" }
@@ -128,6 +158,8 @@ languages:
       - "comprehensible input Bengali {topic}"
       - "সহজ বাংলা {topic}"
     topics: [দৈনন্দিন জীবন, ভ্রমণ, খাবার, ইতিহাস, সংস্কৃতি, বিজ্ঞান, কাজ]
+    native_searches: ["{topic} ডকুমেন্টারি", "{topic} সাক্ষাৎকার", "{topic} ভ্লগ", "{topic} গল্প"]
+    native_topics: [ইতিহাস, বিজ্ঞান, প্রকৃতি, ভ্রমণ, রান্না, প্রযুক্তি, ক্রিকেট, গান, শিল্প, সমাজ, প্রাণী, অর্থনীতি]
     feeds:
       - { name: BBC বাংলা, url: "https://feeds.bbci.co.uk/bengali/rss.xml" }
       - { name: প্রথম আলো, url: "https://www.prothomalo.com/feed" }
@@ -139,6 +171,8 @@ languages:
       - "comprehensible input Arabic {topic}"
       - "عربي سهل {topic}"
     topics: [الحياة اليومية, السفر, الطعام, التاريخ, الثقافة, العلوم, العمل]
+    native_searches: ["وثائقي {topic}", "مقابلة {topic}", "فلوق {topic}", "قصة {topic}"]
+    native_topics: [تاريخ, علوم, طبيعة, سفر, طبخ, تكنولوجيا, كرة القدم, موسيقى, فن, مجتمع, حيوانات, اقتصاد]
     feeds:
       - { name: BBC عربي, url: "https://feeds.bbci.co.uk/arabic/rss.xml" }
       - { name: DW عربية, url: "https://rss.dw.com/xml/rss-ar-all" }
@@ -150,6 +184,8 @@ languages:
       - "comprehensible input Romanian {topic}"
       - "învață limba română {level} {topic}"
     topics: [viața de zi cu zi, călătorii, mâncare, istorie, cultură, știință, muncă]
+    native_searches: ["documentar {topic}", "reportaj {topic}", "interviu {topic}", "vlog {topic}"]
+    native_topics: [istorie, știință, natură, călătorii, gătit, tehnologie, fotbal, muzică, artă, societate, animale, economie]
     feeds:
       - { name: Digi24, url: "https://www.digi24.ro/rss" }
       - { name: HotNews, url: "https://hotnews.ro/feed" }

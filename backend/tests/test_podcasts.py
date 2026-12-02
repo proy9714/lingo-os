@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import httpx
+
 from sqlalchemy import text
 
 from app.ingest import feeds
@@ -146,23 +148,72 @@ def test_episode_audio_is_downloaded_once_and_served_from_here(client, cfg) -> N
 
 
 def test_searching_the_directory_lists_shows_with_their_feeds(monkeypatch) -> None:
+    import threading
+
+    asked: list[tuple[str, str]] = []
+    lock = threading.Lock()
+
+    def show(name: str, feed: str) -> dict:
+        return {"collectionName": name, "artistName": name, "feedUrl": f"https://example.org/{feed}.xml",
+                "artworkUrl600": f"https://example.org/{feed}.jpg", "trackCount": 500, "primaryGenreName": "News"}
+
     class Response:
         status_code = 200
 
-        @staticmethod
-        def json():
-            return {"results": [{"collectionName": "Easy German", "artistName": "Easy German", "feedUrl": "https://example.org/eg.xml",
-                                 "artworkUrl600": "https://example.org/eg.jpg", "trackCount": 500}, {"collectionName": "No feed"}]}
+        def __init__(self, results: list[dict]) -> None:
+            self.results = results
+
+        def json(self) -> dict:
+            return {"results": self.results}
 
     class Http:
         @staticmethod
         def get(url, params, headers, timeout):  # noqa: ANN001, ARG004
-            assert params["media"] == "podcast" and params["term"] == "Deutsch lernen"
-            return Response()
+            assert params["media"] == "podcast"
+            with lock:
+                asked.append((params["term"], params["country"]))
+            if params["term"] == "Deutsch lernen":
+                # the same show comes back from every country; one has no feed
+                return Response([show("Easy German", "eg"), show("Slow German", "sg"), {"collectionName": "No feed"}])
+            if params["term"] == "Berlin":
+                return Response([show(f"Berlin {params['country']}", f"b-{params['country']}")])
+            return Response([show(f"{params['term']} heute", params["term"])])
 
     results = podcasts.search("de", "", http=Http())
-    assert results == [{"title": "Easy German", "author": "Easy German", "feed_url": "https://example.org/eg.xml",
-                        "image": "https://example.org/eg.jpg", "genre": None, "episodes": 500}]
+    # learner shows from each German-speaking country, and podcasts for native speakers on a few topics, asked at once
+    assert {term for term, _ in asked if term == "Deutsch lernen"} and {c for t, c in asked if t == "Deutsch lernen"} == {"de", "at", "ch"}
+    natives = [term for term, _ in asked if term != "Deutsch lernen"]
+    assert len(natives) == podcasts.NATIVE_PER_DAY and set(natives) <= set(podcasts.NATIVE_QUERIES["de"])
+    assert results[0] == {"title": "Easy German", "author": "Easy German", "feed_url": "https://example.org/eg.xml",
+                          "image": "https://example.org/eg.jpg", "genre": "News", "episodes": 500, "audience": "learner"}
+    assert [r["title"] for r in results].count("Easy German") == 1  # one show found in three countries is listed once
+    # learner and native shows take turns: no one kind fills the screen
+    assert [r["audience"] for r in results[:4]] == ["learner", "native", "learner", "native"]
+    assert sum(r["audience"] == "native" for r in results) == podcasts.NATIVE_PER_DAY
+    assert "Slow German" in [r["title"] for r in results]  # nothing found is left out
+
+    asked.clear()
+    typed = podcasts.search("de", "Berlin", http=Http())
+    assert sorted(asked) == [("Berlin", "at"), ("Berlin", "ch"), ("Berlin", "de")]  # what you typed, in each country
+    assert [r["title"] for r in typed] == ["Berlin de", "Berlin at", "Berlin ch"]
+
+
+def test_a_country_not_answering_leaves_the_others() -> None:
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def json() -> dict:
+            return {"results": [{"collectionName": "Show", "feedUrl": "https://example.org/s.xml"}]}
+
+    class Http:
+        @staticmethod
+        def get(url, params, headers, timeout):  # noqa: ANN001, ARG004
+            if params["country"] == "at":
+                raise httpx.ConnectError("offline")
+            return Response()
+
+    assert [r["title"] for r in podcasts.search("de", "Show", http=Http())] == ["Show"]
 
 
 def test_two_shows_numbering_their_episodes_alike_both_keep_them(client) -> None:
