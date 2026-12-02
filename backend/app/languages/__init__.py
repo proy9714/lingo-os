@@ -7,6 +7,7 @@ One pack per language, loaded lazily (spaCy and MeCab models take a moment). Whi
 from __future__ import annotations
 
 import dataclasses
+import threading
 from functools import lru_cache
 from typing import Callable
 
@@ -55,9 +56,22 @@ def _build(code: str) -> LanguagePack:
     raise UnsupportedLanguage(f"no language pack for '{code}'")
 
 
+_building = threading.Lock()
+
+
 @lru_cache(maxsize=None)
-def get_pack(code: str) -> LanguagePack:
+def _pack(code: str) -> LanguagePack:
     return _build(code)
+
+
+def get_pack(code: str) -> LanguagePack:
+    # lru_cache alone lets two threads that ask at once (the warm-up and the first page) both load the model: seconds
+    # of work twice, while the page waits
+    with _building:
+        return _pack(code)
+
+
+get_pack.cache_clear = _pack.cache_clear  # type: ignore[attr-defined]
 
 
 # Some models guess lemmas badly (Italian "chiamo" → "chare"). For those languages, a lemma that isn't a dictionary
@@ -94,14 +108,28 @@ def _repair(code: str, tokens: list[Token]) -> list[Token]:
 
 @lru_cache(maxsize=256)
 def analyze(code: str, text: str) -> tuple[tuple[Token, ...], tuple[Sentence, ...]]:
+    """Tokens and sentences of a text. Longer texts are kept on disk (saved.py): one analysed before, by discovery or
+    when you last opened it, comes back without loading the language model."""
+    from app.languages import registry, saved
+
+    spec = registry.get(code)
+    print_ = saved.fingerprint(code, bool(_resolver and spec and spec.dictionary_lemmas))
+    kept = saved.load(code, print_, text)
+    if kept is not None:
+        return kept
     tokens, sentences = get_pack(code).analyze(text)
-    return tuple(_repair(code, tokens)), tuple(sentences)
+    result = tuple(_repair(code, tokens)), tuple(sentences)
+    saved.save(code, print_, text, *result)
+    return result
 
 
 def forget_pack(code: str | None = None) -> None:
-    """After a model is downloaded: build the pack again on next use."""
+    """After a model or a dictionary is downloaded: build the pack again on next use, and analyse texts afresh."""
+    from app.languages import saved
+
     get_pack.cache_clear()
     analyze.cache_clear()
+    saved.forget(code)
 
 
 __all__ = [

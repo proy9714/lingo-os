@@ -41,7 +41,7 @@ def _podcasts(ctx: JobContext) -> dict[str, Any]:
                     enqueue(conn, "transcribe", {"item_id": item_id}, lane="gpu", dedupe=False)
                     out["transcribing"] += 1
     if out["added"]:
-        recommend.invalidate()
+        recommend.mark_stale()
     return out
 
 
@@ -57,7 +57,7 @@ def verify_candidates_job(ctx: JobContext) -> dict[str, Any]:
         ctx.engine, lang, Fetchers(), keep, limit=int(ctx.payload.get("limit", 12)),
         say=lambda fraction, message: ctx.progress(fraction, message),
     )
-    recommend.invalidate()
+    recommend.mark_stale()
     return result
 
 

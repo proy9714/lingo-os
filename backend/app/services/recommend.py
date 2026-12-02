@@ -26,11 +26,15 @@ Two views of the same ranking:
 from __future__ import annotations
 
 import json
+import logging
+import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as NotReady
+from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 
 from app.services import content, ranker, taste
 from app.services.catalog import CONFIDENCE
@@ -187,8 +191,39 @@ def spread_creators(items: list[dict[str, Any]], gap: int = CREATOR_GAP) -> list
     return out
 
 
-# ranked lists are cached briefly, so the pages of an infinite scroll come from the same order
-_RANKED: dict[tuple[str, str], tuple[float, tuple, list[dict[str, Any]]]] = {}
+@dataclass
+class Ranking:
+    """One worked-out order, with what it was worked out from."""
+
+    at: float
+    version: tuple | None  # None: known to be out of date (mark_stale)
+    items: list[dict[str, Any]]  # what's shown, best first
+    everything: list[dict[str, Any]]  # every candidate, also the ones far from your level that the lists leave out
+    vectors: dict[int, dict[int, float]]
+    ctx: dict[str, Any]
+    up_next: dict[tuple, dict[str, Any]] = field(default_factory=dict)  # Today's short list, by minutes left and length
+    building: threading.Lock = field(default_factory=threading.Lock)  # building Today's list marks the items
+    trimmed: tuple[frozenset, "Ranking"] | None = None  # this order without what's gone since (_still_wanted)
+
+
+# Ranked lists are kept, so the pages of an infinite scroll come from the same order and opening a page doesn't wait for
+# the ranking. In the running app (refresh_behind) an order that went out of date is worked out again in the background:
+# requests wait for it a moment (PATIENCE) and otherwise get the previous order, without what you've since finished or
+# dismissed. Something you did yourself that must show at once (invalidate) is always waited for.
+_RANKED: dict[tuple[str, str], Ranking] = {}
+_LOCKS: dict[tuple[str, str], threading.RLock] = defaultdict(threading.RLock)  # Today asks for the same order several times at once
+PATIENCE = 0.25
+_behind: Engine | None = None
+_pool: ThreadPoolExecutor | None = None
+_refreshing: dict[tuple[str, str], Future] = {}
+
+
+def refresh_behind(engine: Engine | None) -> None:
+    """Work out-of-date orders out again in the background, on this engine (None: always wait for them)."""
+    global _behind, _pool
+    _behind = engine
+    if engine is not None and _pool is None:
+        _pool = ThreadPoolExecutor(1, thread_name_prefix="lingo-rank")
 
 
 def _version(conn: Connection, lang: str) -> tuple:
@@ -234,11 +269,70 @@ def _never_empty(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def ranked(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:
     """Every suggestion for a shelf (None = all), best first, creators spread out."""
+    return _ranking(conn, lang, shelf).items
+
+
+def _ranking(conn: Connection, lang: str, shelf: str | None) -> Ranking:
     key = (lang, shelf or "all")
     version = _version(conn, lang)
     cached = _RANKED.get(key)
-    if cached and cached[1] == version and time.monotonic() - cached[0] < RANK_CACHE_SECONDS:
-        return cached[2]
+    if cached and cached.version == version and time.monotonic() - cached.at < RANK_CACHE_SECONDS:
+        return cached
+    engine = _behind
+    if cached is None or engine is None or engine.url != conn.engine.url or threading.current_thread().name.startswith("lingo-rank"):
+        with _LOCKS[key]:
+            current = _RANKED.get(key)
+            if current is not None and current is not cached and current.version == version:
+                return current  # another request worked it out while this one waited
+            return _rank(conn, lang, shelf, version)
+    running = _refresh(engine, lang, shelf)
+    if cached.version != version:  # something changed: worth a short wait (not for an order that only grew old)
+        try:
+            return running.result(timeout=PATIENCE)
+        except NotReady:
+            pass
+        except Exception:  # noqa: BLE001 - the previous order still stands
+            logging.getLogger(__name__).exception("ranking again failed")
+        return _still_wanted(conn, lang, cached)
+    return cached
+
+
+def _refresh(engine: Engine, lang: str, shelf: str | None) -> Future:
+    key = (lang, shelf or "all")
+    running = _refreshing.get(key)
+    if running is not None and not running.done():
+        return running
+
+    def work() -> Ranking:
+        with engine.connect() as conn:
+            return _ranking(conn, lang, shelf)
+
+    assert _pool is not None
+    _refreshing[key] = _pool.submit(work)
+    return _refreshing[key]
+
+
+def _still_wanted(conn: Connection, lang: str, ranking: Ranking) -> Ranking:
+    """The previous order without what was finished, dismissed or put away since."""
+    gone = {
+        row[0]
+        for row in conn.execute(
+            text("SELECT id FROM content_items WHERE language_code = :l AND status IN ('dismissed', 'archived', 'finished')"), {"l": lang}
+        )
+    }
+    left = frozenset(i["id"] for i in ranking.everything if i["id"] in gone)
+    if not left:
+        return ranking
+    if ranking.trimmed and ranking.trimmed[0] == left:
+        return ranking.trimmed[1]
+    items = [i for i in ranking.items if i["id"] not in gone]
+    everything = [i for i in ranking.everything if i["id"] not in gone]
+    ranking.trimmed = (left, Ranking(ranking.at, ranking.version, items, everything, ranking.vectors, ranking.ctx))
+    return ranking.trimmed[1]
+
+
+def _rank(conn: Connection, lang: str, shelf: str | None, version: tuple) -> Ranking:
+    key = (lang, shelf or "all")
     learn_weights(conn, lang)
     items = candidates(conn, lang, shelf)
     vectors, ctx = _apply_taste(conn, lang, items)
@@ -246,24 +340,16 @@ def ranked(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any
     near = _never_empty(items)
     varied = ranker.diversify(near, _score, vectors, ctx)
     result = varied[: ranker.MMR_TOP] + spread_creators(varied[ranker.MMR_TOP :])
-    _RANKED[key] = (time.monotonic(), version, result)
-    _EVERYTHING[key] = items
-    _CONTEXT[key] = (vectors, ctx)
-    return result
-
-
-_CONTEXT: dict[tuple[str, str], tuple[dict[int, dict[int, float]], dict[str, Any]]] = {}
-# every candidate, best first, including the ones far from your level that the lists above leave out
-_EVERYTHING: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    _RANKED[key] = Ranking(time.monotonic(), version, result, items, vectors, ctx)
+    return _RANKED[key]
 
 
 def ranked_all(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:
     """Every candidate for a shelf, best first: ranked() plus the items too far from your level for the default
     lists (the level filter can ask for them)."""
-    shown = ranked(conn, lang, shelf)
-    everything = _EVERYTHING.get((lang, shelf or "all"), [])
-    ids = {i["id"] for i in shown}
-    return shown + [i for i in everything if i["id"] not in ids]
+    ranking = _ranking(conn, lang, shelf)
+    ids = {i["id"] for i in ranking.items}
+    return ranking.items + [i for i in ranking.everything if i["id"] not in ids]
 
 
 def learn_weights(conn: Connection, lang: str, *, force: bool = False) -> dict[str, Any]:
@@ -284,8 +370,14 @@ def learn_weights(conn: Connection, lang: str, *, force: bool = False) -> dict[s
 
 
 def invalidate() -> None:
+    """Something you did must show in the very next list: forget every order."""
     _RANKED.clear()
-    _EVERYTHING.clear()
+
+
+def mark_stale() -> None:
+    """Background work changed what the orders are made of: work them out again, without making anyone wait for it."""
+    for ranking in list(_RANKED.values()):
+        ranking.version = None
 
 
 def _minutes_left(conn: Connection, lang: str) -> float | None:
@@ -309,8 +401,16 @@ def _minutes_left(conn: Connection, lang: str) -> float | None:
 
 def up_next(conn: Connection, lang: str, n: int = 12) -> dict[str, Any]:
     minutes_left = _minutes_left(conn, lang)
-    everything = ranked(conn, lang, None)
-    vectors, ctx = _CONTEXT.get((lang, "all"), ({}, {}))
+    ranking = _ranking(conn, lang, None)
+    asked = (n, minutes_left)
+    with ranking.building:
+        if asked not in ranking.up_next:
+            ranking.up_next[asked] = _build_up_next(ranking, lang, n, minutes_left)
+        return ranking.up_next[asked]
+
+
+def _build_up_next(ranking: Ranking, lang: str, n: int, minutes_left: float | None) -> dict[str, Any]:
+    everything, vectors, ctx = ranking.items, ranking.vectors, ranking.ctx
     wpm = ctx.get("wpm", ranker.READING_WPM)
     for item in everything:
         fit = ranker.time_fit(item, minutes_left, wpm)

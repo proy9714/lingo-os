@@ -22,6 +22,7 @@ import random
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -107,6 +108,7 @@ class TasteProfile:
     topic_words: list[str] = field(default_factory=list)
     idf: dict[int, float] = field(default_factory=dict)
     signals: int = 0
+    _draws: dict[str, float] = field(default_factory=dict)  # today's draw per channel: the same for all its items
 
     def channel_affinity(self, name: str | None) -> float:
         return self.channels.get(name_key(name), 0.0)
@@ -119,9 +121,10 @@ class TasteProfile:
         if not name:
             return 0.0
         key = name_key(name)
-        alpha, beta = self.channel_beliefs.get(key, (PRIOR, PRIOR))
-        draw = random.Random(f"{self.lang}|{key}|{self.day}").betavariate(alpha, beta)
-        return 2 * draw - 1
+        if key not in self._draws:
+            alpha, beta = self.channel_beliefs.get(key, (PRIOR, PRIOR))
+            self._draws[key] = 2 * random.Random(f"{self.lang}|{key}|{self.day}").betavariate(alpha, beta) - 1
+        return self._draws[key]
 
     def similarity(self, vector: dict[int, float] | None) -> float:
         if not vector or not self.topics:
@@ -193,7 +196,31 @@ def _signals(conn: Connection, lang: str) -> list[dict[str, Any]]:
     return out
 
 
+_IDF: dict[tuple[str, str], tuple[tuple, dict[int, float]]] = {}
+
+
 def _idf(conn: Connection, lang: str) -> dict[int, float]:
+    """How telling each topic word is. Counting them reads every word of every item, so it's kept until something new
+    has been analysed (or removed) in the language."""
+    version = tuple(
+        conn.execute(
+            text(
+                "SELECT COUNT(*), MAX(ca.analyzed_at), MAX(ci.id) FROM content_items ci "
+                "JOIN content_analysis ca ON ca.content_item_id = ci.id WHERE ci.language_code = :l"
+            ),
+            {"l": lang},
+        ).one()
+    )
+    key = (str(conn.engine.url), lang)
+    known = _IDF.get(key)
+    if known and known[0] == version and version[0]:
+        return known[1]
+    found = _count_idf(conn, lang)
+    _IDF[key] = (version, found)
+    return found
+
+
+def _count_idf(conn: Connection, lang: str) -> dict[int, float]:
     rows = conn.execute(
         text(
             "SELECT cl.lexeme_id, COUNT(*) FROM content_lemmas cl JOIN content_items ci ON ci.id = cl.content_item_id "
@@ -222,14 +249,13 @@ def vectors(conn: Connection, item_ids: list[int], idf: dict[int, float]) -> dic
     raw: dict[int, list[tuple[int, float]]] = defaultdict(list)
     for start in range(0, len(item_ids), 400):
         chunk = item_ids[start : start + 400]
-        rows = conn.execute(
-            text(
-                f"SELECT cl.content_item_id, cl.lexeme_id, cl.count FROM content_lemmas cl JOIN lexemes l ON l.id = cl.lexeme_id "
-                f"WHERE cl.content_item_id IN ({','.join(str(int(i)) for i in chunk)}) AND l.freq_rank BETWEEN :a AND :b "
-                f"AND {TOPIC_FILTER}"
-            ),
-            {"a": TOPIC_RANKS[0], "b": TOPIC_RANKS[1]},
-        ).all()
+        # straight from SQLite: these are the most rows the app ever reads at once, and the wrapping costs more than they do
+        rows = conn.connection.cursor().execute(
+            f"SELECT cl.content_item_id, cl.lexeme_id, cl.count FROM content_lemmas cl JOIN lexemes l ON l.id = cl.lexeme_id "
+            f"WHERE cl.content_item_id IN ({','.join(str(int(i)) for i in chunk)}) AND l.freq_rank BETWEEN ? AND ? "
+            f"AND {TOPIC_FILTER}",
+            TOPIC_RANKS,
+        )
         for item_id, lex, count in rows:
             if lex in idf:
                 raw[item_id].append((lex, (1 + math.log(count)) * idf[lex]))
@@ -314,15 +340,20 @@ def build(conn: Connection, lang: str) -> TasteProfile:
 
 _CACHE: dict[str, tuple[float, TasteProfile]] = {}
 _VECTORS: dict[int, dict[int, float]] = {}
+_BUILDING = Lock()  # Today asks for several lists at once: one of them works the taste out, the others wait for it
 
 
 def profile(conn: Connection, lang: str) -> TasteProfile:
     cached = _CACHE.get(lang)
     if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
         return cached[1]
-    built = build(conn, lang)
-    _CACHE[lang] = (time.monotonic(), built)
-    return built
+    with _BUILDING:
+        cached = _CACHE.get(lang)
+        if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
+            return cached[1]
+        built = build(conn, lang)
+        _CACHE[lang] = (time.monotonic(), built)
+        return built
 
 
 def item_vectors(conn: Connection, item_ids: list[int], idf: dict[int, float]) -> dict[int, dict[int, float]]:

@@ -449,24 +449,34 @@ def _cosine(a: dict[int, float] | None, b: dict[int, float] | None) -> float:
         return 0.0
     if len(a) > len(b):
         a, b = b, a
-    return sum(v * b.get(k, 0.0) for k, v in a.items())
+    return sum([v * b[k] for k, v in a.items() if k in b])
 
 
-def similarity(a: dict[str, Any], b: dict[str, Any], vectors: dict[int, dict[int, float]]) -> float:
+def _traits(item: dict[str, Any], vectors: dict[int, dict[int, float]]) -> tuple:
+    """What similarity() compares, worked out once per item: owner, its key, topic vector, length, kind."""
     from app.services.catalog import name_key
     from app.services.taste import length_bucket, owner_of
 
+    owner = owner_of(item["type"], item.get("creator"), item.get("site"))
+    bucket = length_bucket(item["type"], item.get("duration_sec"), item.get("word_count"))
+    return owner, name_key(owner or ""), vectors.get(item["id"]), bucket, item.get("kind")
+
+
+def _alike(a: tuple, b: tuple) -> float:
+    owner, key, vector, bucket, kind = a
     sim = 0.0
-    owner_a = owner_of(a["type"], a.get("creator"), a.get("site"))
-    if owner_a and name_key(owner_a) == name_key(owner_of(b["type"], b.get("creator"), b.get("site")) or ""):
+    if owner and key == b[1]:
         sim += 1.0
-    sim += 0.6 * max(0.0, _cosine(vectors.get(a["id"]), vectors.get(b["id"])))
-    bucket = length_bucket(a["type"], a.get("duration_sec"), a.get("word_count"))
-    if bucket and bucket == length_bucket(b["type"], b.get("duration_sec"), b.get("word_count")):
+    sim += 0.6 * max(0.0, _cosine(vector, b[2]))
+    if bucket and bucket == b[3]:
         sim += 0.25
-    if a.get("kind") and a.get("kind") == b.get("kind"):
+    if kind and kind == b[4]:
         sim += 0.15
     return sim
+
+
+def similarity(a: dict[str, Any], b: dict[str, Any], vectors: dict[int, dict[int, float]]) -> float:
+    return _alike(_traits(a, vectors), _traits(b, vectors))
 
 
 def is_uncertain(item: dict[str, Any], tried: set[str]) -> bool:
@@ -500,18 +510,35 @@ def diversify(
     tried = (ctx or {}).get("tried", set())
     covered: set[int] = set()
     out: list[dict[str, Any]] = []
+    # each pair is compared several times as the list is built: remember the traits and the comparisons
+    traits = {id(item): _traits(item, vectors) for item in head}
+    compared: dict[tuple[int, int], float] = {}
+
+    def resemblance(item: dict[str, Any], recent: list[dict[str, Any]]) -> float:
+        best = 0.0
+        for n, other in enumerate(recent):
+            pair = (id(item), id(other))
+            sim = compared.get(pair)
+            if sim is None:
+                sim = compared[pair] = _alike(traits[pair[0]], traits[pair[1]])
+            if not n or sim > best:
+                best = sim
+        return best
+
+    value_of = {id(item): math.log(max(score_of(item), 1e-6)) for item in head}
+    uncertain = {id(item) for item in head if is_uncertain(item, tried)} if explore and ctx is not None else set()
     while head:
         position = len(out)
         exploring = explore and ctx is not None and position >= EXPLORE_FIRST and (position - EXPLORE_FIRST) % EXPLORE_EVERY == 0
         recent = out[-MMR_WINDOW:]
         best_index, best_value = -1, -math.inf
         for index, item in enumerate(head[:MMR_LOOKAHEAD]):
-            if exploring and not is_uncertain(item, tried):
+            if exploring and id(item) not in uncertain:
                 continue
-            penalty = max((similarity(item, other, vectors) for other in recent), default=0.0)
+            penalty = resemblance(item, recent)
             words = learning.get(item["id"], [])
             overlap = (sum(1 for w in words if w in covered) / len(words)) if words else 0.0
-            value = math.log(max(score_of(item), 1e-6)) - MMR_LAMBDA * penalty - WORD_OVERLAP_PENALTY * overlap
+            value = value_of[id(item)] - MMR_LAMBDA * penalty - WORD_OVERLAP_PENALTY * overlap
             if exploring:
                 value += EXPLORE_BONUS
             if value > best_value:
@@ -519,8 +546,7 @@ def diversify(
         if best_index < 0:  # nothing uncertain left near the top: an ordinary place
             best_index = max(
                 range(min(len(head), MMR_LOOKAHEAD)),
-                key=lambda i: math.log(max(score_of(head[i]), 1e-6))
-                - MMR_LAMBDA * max((similarity(head[i], o, vectors) for o in recent), default=0.0),
+                key=lambda i: value_of[id(head[i])] - MMR_LAMBDA * resemblance(head[i], recent),
             )
             exploring = False
         chosen = head.pop(best_index)

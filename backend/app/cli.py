@@ -96,6 +96,10 @@ def dict_import(
                 language=language,
                 progress=lambda done, total: console.print(f"  bank {done}/{total}", end="\r"),
             )
+        from app.languages import saved
+
+        saved.CACHE_DIR[:] = [cfg.data_dir / "cache" / "nlp"]
+        saved.forget(result["language"])  # lemmas may now be repaired from the dictionary: texts are analysed afresh
         console.print(
             f"  {result['dictionary']} ({result['language']}): {result['entries']:,} entries "
             f"({result['inflected_forms']:,} inflected forms) in {time.time() - started:.0f} s"

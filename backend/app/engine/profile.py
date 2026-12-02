@@ -106,9 +106,12 @@ def starting_estimate(conn: Connection, cfg: AppConfig, lang: str) -> dict[str, 
     )
 
 
-def sync_baselines(conn: Connection, cfg: AppConfig) -> None:
-    """Create missing profiles; refresh untested ones from current hours (after an import, say)."""
+def sync_baselines(conn: Connection, cfg: AppConfig, *, only_missing: bool = False) -> None:
+    """Create missing profiles; refresh untested ones from current hours (after an import, say). `only_missing`: leave
+    existing profiles for later (the app refreshes them in the background right after it starts)."""
     for lang in cfg.language_codes:
+        if only_missing and get_profile(conn, lang):
+            continue
         sync_language(conn, cfg, lang)
 
 

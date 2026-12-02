@@ -35,8 +35,9 @@ from app.engine.profile import sync_baselines
 from app.services import hosting
 
 
-def bootstrap(cfg: AppConfig) -> Engine:
-    """Create the data folder, apply migrations to both databases and seed defaults."""
+def bootstrap(cfg: AppConfig, *, refresh_profiles: bool = True) -> Engine:
+    """Create the data folder, apply migrations to both databases and seed defaults. `refresh_profiles=False` only
+    creates missing level profiles and leaves refreshing the others to the caller (the app does it once it answers)."""
     cfg.data_dir.mkdir(parents=True, exist_ok=True)
     migrate.apply_migrations(cfg.db_path, "main")
     migrate.apply_migrations(cfg.dict_db_path, "dict")
@@ -44,7 +45,7 @@ def bootstrap(cfg: AppConfig) -> Engine:
     with engine.begin() as conn:
         seed(conn, cfg)
     with engine.begin() as conn:  # after the seed is committed: cfg.languages reads the languages it added
-        sync_baselines(conn, cfg)
+        sync_baselines(conn, cfg, only_missing=not refresh_profiles)
     _wire_languages(cfg)
     return engine
 
@@ -53,15 +54,19 @@ def _wire_languages(cfg: AppConfig) -> None:
     """Language packs find downloaded models in data/models, and check weak lemmas against the dictionaries."""
     from app.dictionary.lookup import lemma_resolver
     from app.languages import set_lemma_resolver
+    from app.languages.saved import CACHE_DIR
     from app.languages.spacy_pack import MODELS_DIR
 
     MODELS_DIR[:] = [cfg.data_dir / "models"]
+    CACHE_DIR[:] = [cfg.data_dir / "cache" / "nlp"]  # analyses kept on disk (app/languages/saved.py)
     set_lemma_resolver(lemma_resolver(make_engine(cfg.dict_db_path)))
 
 
 def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAPI:
     cfg = cfg or load_config()
-    engine = bootstrap(cfg)
+    # the running app answers first and refreshes your level profiles right after (_warm_up); tests and the command
+    # line get them refreshed before anything else
+    engine = bootstrap(cfg, refresh_profiles=not run_jobs)
 
     @asynccontextmanager
     async def lifespan(app_: FastAPI):
@@ -73,13 +78,20 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
             port = int(settings_store.get(conn, "sync.port", SYNC_PORT))
         if sync_on:
             devices.start_listener(app_, cfg, port)
-        if runners and not cloud:
-            # in a thread: ranking a big catalogue the first time takes a few seconds, the server shouldn't wait
-            threading.Thread(target=_top_up_on_start, args=(engine, cfg.default_language), daemon=True).start()
+        if runners:
+            from app.services import recommend
+
+            recommend.refresh_behind(engine)  # out-of-date suggestion orders are worked out again without making you wait
+            # in a thread, so the server answers at once: the first page's answers are got ready meanwhile
+            threading.Thread(target=_warm_up, args=(engine, cfg, cloud), name="lingo-warm-up", daemon=True).start()
         yield
         app_.state.sync_listener.stop()
         for runner in runners:
             runner.stop()
+        if runners:
+            from app.services import recommend
+
+            recommend.refresh_behind(None)
 
     app = FastAPI(title="Lingo OS", version=__version__, lifespan=lifespan)
     app.state.cfg = cfg
@@ -123,17 +135,58 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
-def _top_up_on_start(engine: Engine, default_language: str) -> None:
-    """Opening the app starts the background search for new content at once (if suggestions are low and it's due),
-    so new finds trickle in while you use the app instead of waiting for a page to ask."""
-    from app.services import topup
+def _warm_up(engine: Engine, cfg: AppConfig, cloud: bool) -> None:
+    """Right after the app starts answering: get ready what the first pages ask for, most wanted first. The page that
+    opens meanwhile shares the work (one ranking per list, never two at once) instead of waiting behind it.
 
-    try:
+    1. Today's suggestions in your current language (the slowest part of the first page)
+    2. your level profiles (bootstrap left existing ones for now) and the background search for new content
+    3. the language model and word lists, so the first video or text opens without loading them"""
+    from app.engine.evidence import content_evidence
+    from app.languages import get_pack
+    from app.languages.frequency import top_words
+    from app.services import recommend, topup
+
+    log = logging.getLogger(__name__)
+
+    def step(name: str, fn, *args) -> None:  # noqa: ANN001, ANN002
+        try:
+            fn(*args)
+        except Exception as exc:  # noqa: BLE001 - getting ready is never worth stopping the app over (a model still
+            # downloading, say): the page that needs it reports the problem itself
+            log.warning("getting ready (%s) didn't work: %s", name, exc)
+
+    if cloud:  # this laptop only shows the way to the cloud server
+        return
+    with engine.connect() as conn:
+        lang = settings_store.get(conn, "active_language", cfg.default_language)
+    if lang not in cfg.language_codes:
+        return
+
+    def suggestions() -> None:
+        with engine.connect() as conn:
+            recommend.up_next(conn, lang, 12)
+            for shelf in ("watch", "read"):
+                recommend.ranked(conn, lang, shelf)
+
+    def profiles() -> None:
         with engine.begin() as conn:
-            lang = settings_store.get(conn, "active_language", default_language)
-            topup.maybe_top_up(conn, lang)
-    except Exception:  # noqa: BLE001 - never stop the app from starting over a search
-        logging.getLogger(__name__).exception("starting the background search failed")
+            sync_baselines(conn, cfg)
+
+    def search() -> None:
+        with engine.begin() as conn:
+            topup.maybe_top_up(conn, lang)  # starts the background search at once if suggestions are low and it's due
+
+    def evidence() -> None:
+        with engine.connect() as conn:
+            content_evidence(conn, lang)
+
+    step("suggestions", suggestions)
+    step("profiles", profiles)
+    step("search", search)
+    step("evidence", evidence)
+    step("word list", top_words, lang)
+    step("language model", get_pack, lang)
 
 
 def _serve_frontend(app: FastAPI, dist: Path) -> None:

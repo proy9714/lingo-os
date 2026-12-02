@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from wordfreq import top_n_list
-
 LIST_SIZE = 50_000
 
 
 @lru_cache(maxsize=None)
 def top_words(lang: str) -> tuple[str, ...]:
+    from wordfreq import top_n_list  # half a second to import: only when the first text is analysed
+
     return tuple(top_n_list(lang, LIST_SIZE))
 
 
