@@ -49,6 +49,7 @@ def transcribe(ctx: JobContext) -> dict[str, Any]:
         shutil.rmtree(work, ignore_errors=True)  # the downloaded audio isn't kept
     if not result.cues:
         raise whisper.WhisperError("No speech was found in this recording.")
+    content.prepare_analysis(item["language"], [cue.text for cue in result.cues])  # before the write lock
     with ctx.engine.begin() as conn:
         content.save_transcript(conn, item_id, item["language"], "whisper", "whisper", result.cues)
         content.set_metadata(conn, item_id, captions="whisper", whisper_model=size)

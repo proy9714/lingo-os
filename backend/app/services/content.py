@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +13,7 @@ from sqlalchemy import Connection, bindparam, text
 
 from app.config import AppConfig
 from app.services import calibration
-from app.engine.evidence import WATCHES, sample_running_words
+from app.engine.evidence import WATCHES
 from app.engine.knowledge import knowledge_p
 from app.engine.profile import get_profile
 from app.engine.vocab_model import DEFAULT_K
@@ -418,6 +418,27 @@ def media_path(cfg: AppConfig, item: dict[str, Any]) -> Path:
 ANALYSIS_CHAR_LIMIT = 150_000  # longer books are analysed from a sample of their opening
 
 
+def _sample(segments: list[str]) -> tuple[list[str], int]:
+    """The opening of a long text that analysis reads (all of a shorter one), and its length."""
+    sample, used = [], 0
+    for segment in segments:
+        if used >= ANALYSIS_CHAR_LIMIT:
+            break
+        sample.append(segment)
+        used += len(segment)
+    return sample, used
+
+
+def prepare_analysis(lang: str, segments: list[str]) -> None:
+    """Analyse a text before a write transaction that will store it begins. analyze_item() inside the transaction then
+    finds the result ready: the database's write lock, which every other write waits for, isn't held for the seconds
+    the language model takes."""
+    try:
+        analyze(lang, "\n".join(_sample(segments)[0]))
+    except Exception:  # noqa: BLE001 - analyze_item() will meet the same problem and report it properly
+        pass
+
+
 def analyze_item(conn: Connection, item_id: int) -> dict[str, Any] | None:
     item = get_item(conn, item_id)
     segments = text_segments(conn, item_id)
@@ -427,12 +448,7 @@ def analyze_item(conn: Connection, item_id: int) -> dict[str, Any] | None:
     cues = cues_of(conn, item_id)
     lang = item["language"]
     total_chars = sum(len(s) for s in segments)
-    sample, used = [], 0
-    for segment in segments:
-        if used >= ANALYSIS_CHAR_LIMIT:
-            break
-        sample.append(segment)
-        used += len(segment)
+    sample, used = _sample(segments)
     tokens, _ = analyze(lang, "\n".join(sample))
     counts: Counter[tuple[str, str]] = Counter()
     pos: dict[tuple[str, str], str] = {}
@@ -523,42 +539,102 @@ def _ensure_lexemes(conn: Connection, lang: str, rows: list[tuple[str, str, str,
     return ids
 
 
-def score_item(conn: Connection, item_id: int) -> dict[str, Any] | None:
-    """How much of this item you probably know, given your profile, statuses and listening history."""
-    item = get_item(conn, item_id)
-    profile = get_profile(conn, item["language"]) or {"r50": 800.0, "k": DEFAULT_K, "version": 0}
-    rows = conn.execute(
-        text(
-            "SELECT cl.count, l.freq_rank, w.status, w.p_known, COALESCE(h.heard, 0) FROM content_lemmas cl "
-            "JOIN lexemes l ON l.id = cl.lexeme_id LEFT JOIN user_words w ON w.lexeme_id = l.id "
-            "LEFT JOIN (SELECT c2.lexeme_id, SUM(c2.count * x.watches) AS heard FROM content_lemmas c2 JOIN "
-            f"({WATCHES}) x ON x.content_item_id = c2.content_item_id "
-            "WHERE c2.content_item_id != :id GROUP BY c2.lexeme_id) h ON h.lexeme_id = l.id "
-            "WHERE cl.content_item_id = :id"
-        ),
-        {"id": item_id},
-    ).all()
-    if not rows:
-        return None
-    content_tokens = sum(r[0] for r in rows)
-    others = max(0, sample_running_words(conn, item_id) - content_tokens)  # function words, names, numbers: counted as known
+def heard_totals(conn: Connection, lang: str) -> tuple[dict[int, float], dict[int, float]]:
+    """How often each word of a language was heard in everything you watched or read, and the watches of each item."""
+    heard = {
+        lexeme_id: total
+        for lexeme_id, total in conn.execute(
+            text(
+                f"SELECT cl.lexeme_id, SUM(cl.count * w.watches) FROM ({WATCHES}) w CROSS JOIN content_lemmas cl "
+                "ON cl.content_item_id = w.content_item_id CROSS JOIN lexemes l ON l.id = cl.lexeme_id "
+                "WHERE l.language_code = :l GROUP BY cl.lexeme_id"
+            ),
+            {"l": lang},
+        )
+    }
+    return heard, {item_id: watches for item_id, watches, _seconds in conn.execute(text(WATCHES))}
+
+
+def _score(
+    words: list[tuple], running: int, duration_sec: int | None, window: tuple[float, float], profile: dict[str, Any],
+    heard: dict[int, float], watches: float,
+) -> dict[str, Any]:
+    """One item's score from its words (lexeme, count, rank, status, p). Hearing a word counts from other items only."""
+    content_tokens = sum(w[1] for w in words)
+    others = max(0, running - content_tokens)  # function words, names, numbers: counted as known
     known = float(others)
     expected_unknown = 0.0
-    for count, rank, status, p_user, heard in rows:
-        p = knowledge_p(rank, status, p_user, heard, profile["r50"], profile["k"])
+    r50, k = profile["r50"], profile["k"]
+    for lexeme_id, count, rank, status, p_user in words:
+        elsewhere = heard.get(lexeme_id, 0)
+        if watches and elsewhere:
+            elsewhere -= count * watches
+            if elsewhere < 1e-9:
+                elsewhere = 0
+        p = knowledge_p(rank, status, p_user, elsewhere, r50, k)
         known += count * p
         expected_unknown += 1 - p
     coverage = known / (content_tokens + others)
-    lo, hi = calibration.window(conn, item["language"], item["type"])  # your ratings + the weekly review
-    band, fit = calibration.band_and_fit(coverage, lo, hi)
-    minutes = (item["duration_sec"] or 0) / 60
-    score = {
+    band, fit = calibration.band_and_fit(coverage, *window)
+    minutes = (duration_sec or 0) / 60
+    return {
         "coverage": round(coverage, 4),
         "expected_unknown": round(expected_unknown, 1),
         "unknown_density": round(expected_unknown / minutes, 2) if minutes else None,
         "i1_score": fit,
         "band": band,
     }
+
+
+def score_items(conn: Connection, lang: str, item_ids: list[int]) -> dict[int, dict[str, Any]]:
+    """Score many items of one language. Everything is read and worked out first and written at the end in one go, so
+    the database's write lock is held for a moment, not for as long as the scoring takes."""
+    profile = get_profile(conn, lang) or {"r50": 800.0, "k": DEFAULT_K, "version": 0}
+    heard, watches = heard_totals(conn, lang)
+    windows: dict[str, tuple[float, float]] = {}
+    scores: dict[int, dict[str, Any]] = {}
+    for start in range(0, len(item_ids), 200):
+        chunk = ",".join(str(int(i)) for i in item_ids[start : start + 200])
+        items = conn.execute(
+            text(
+                "SELECT ci.id, ci.type, ci.duration_sec, ci.word_count, COALESCE(ca.sample_ratio, 1) FROM content_items ci "
+                f"LEFT JOIN content_analysis ca ON ca.content_item_id = ci.id WHERE ci.id IN ({chunk})"
+            )
+        ).all()
+        words: dict[int, list[tuple]] = defaultdict(list)
+        for item_id, *word in conn.execute(
+            text(
+                "SELECT cl.content_item_id, cl.lexeme_id, cl.count, l.freq_rank, w.status, w.p_known FROM content_lemmas cl "
+                "JOIN lexemes l ON l.id = cl.lexeme_id LEFT JOIN user_words w ON w.lexeme_id = l.id "
+                f"WHERE cl.content_item_id IN ({chunk})"
+            )
+        ):
+            words[item_id].append(word)
+        for item_id, item_type, duration_sec, word_count, ratio in items:
+            if not words.get(item_id):
+                continue
+            if item_type not in windows:
+                windows[item_type] = calibration.window(conn, lang, item_type)  # your ratings + the weekly review
+            running = int(round(word_count * min(1.0, ratio or 1.0))) if word_count else 0
+            scores[item_id] = _score(
+                words[item_id], running, duration_sec, windows[item_type], profile, heard, watches.get(item_id, 0.0)
+            )
+    _save_scores(conn, scores, profile.get("version", 0))
+    return scores
+
+
+def score_item(conn: Connection, item_id: int) -> dict[str, Any] | None:
+    """How much of this item you probably know, given your profile, statuses and listening history."""
+    lang = conn.execute(text("SELECT language_code FROM content_items WHERE id = :id"), {"id": item_id}).scalar()
+    if lang is None:
+        raise ContentError("no such item")
+    return score_items(conn, lang, [item_id]).get(item_id)
+
+
+def _save_scores(conn: Connection, scores: dict[int, dict[str, Any]], version: int) -> None:
+    if not scores:
+        return
+    now = to_iso(utc_now())
     conn.execute(
         text(
             "INSERT INTO content_scores (content_item_id, profile_version, coverage, expected_unknown, unknown_density, "
@@ -568,12 +644,14 @@ def score_item(conn: Connection, item_id: int) -> dict[str, Any] | None:
             "expected_unknown = excluded.expected_unknown, unknown_density = excluded.unknown_density, "
             "i1_score = excluded.i1_score, band = excluded.band, computed_at = excluded.computed_at, estimated = 0"
         ),
-        {
-            "id": item_id, "v": profile.get("version", 0), "c": score["coverage"], "e": score["expected_unknown"],
-            "d": score["unknown_density"], "s": score["i1_score"], "b": band, "now": to_iso(utc_now()),
-        },
+        [
+            {
+                "id": item_id, "v": version, "c": score["coverage"], "e": score["expected_unknown"],
+                "d": score["unknown_density"], "s": score["i1_score"], "b": score["band"], "now": now,
+            }
+            for item_id, score in scores.items()
+        ],
     )
-    return score
 
 
 def rescore_language(conn: Connection, lang: str) -> int:
@@ -583,6 +661,5 @@ def rescore_language(conn: Connection, lang: str) -> int:
             text("SELECT id FROM content_items WHERE language_code = :l AND analysis_status = 'done'"), {"l": lang}
         ).all()
     ]
-    for item_id in ids:
-        score_item(conn, item_id)
+    score_items(conn, lang, ids)
     return len(ids)

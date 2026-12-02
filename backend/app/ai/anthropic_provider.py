@@ -5,10 +5,22 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-import anthropic
-
 from app.ai.config import ProviderConfig
 from app.ai.providers import LLMRequest, LLMResponse, ProviderError
+
+
+
+class _Sdk:
+    """The `anthropic` package, imported the first time Claude is used. It is some 3,000 modules (7 seconds on a laptop),
+    which every start of the app used to wait for, with or without a Claude key."""
+
+    def __getattr__(self, name: str) -> Any:
+        import anthropic as sdk
+
+        return getattr(sdk, name)
+
+
+anthropic = _Sdk()
 
 # Models that accept server-side refusal fallbacks: if a safety check declines a request, the API answers it with
 # another Claude model inside the same call instead of returning nothing.

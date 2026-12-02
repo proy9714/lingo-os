@@ -5,12 +5,12 @@ from __future__ import annotations
 import shutil
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection
 
-from app.api.deps import get_cfg, get_conn, require_language
+from app.api.deps import get_cfg, get_conn, require_language, write_after
 from app.config import AppConfig
 from app.jobs import manga_ocr  # noqa: F401 - registers the OCR job
 from app.jobs.runner import enqueue, latest_job
@@ -70,11 +70,16 @@ def page_list(item_id: int, conn: Connection = Depends(get_conn)) -> dict[str, A
 
 
 @router.get("/{item_id}/page/{number}")
-def read_page(item_id: int, number: int, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+def read_page(item_id: int, number: int, request: Request, background: BackgroundTasks, peek: bool = False,
+              conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """A page with its text. It becomes where you are (noted after answering), unless it's `peek`ed: fetched ahead."""
     try:
-        return manga.page(conn, item_id, number)
+        found = manga.page(conn, item_id, number, touch=False)
     except content.ContentError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not peek:
+        write_after(background, request, manga.remember_page, item_id, found["page"])
+    return found
 
 
 @router.get("/{item_id}/image/{number}")

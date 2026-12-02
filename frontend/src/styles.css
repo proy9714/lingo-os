@@ -239,13 +239,14 @@ body {
   }
 }
 
+/* short: a page that's ready should look ready, not fade in for a third of a second */
 .anim-page {
-  animation: rise-in 0.32s var(--ease-out) both;
+  animation: fade-in 0.14s ease-out both;
 }
-/* cards entering a list; --i staggers them a little */
+/* cards entering a list; --i staggers them a little (the last of a screenful is in place within 0.3 s) */
 .anim-in {
-  animation: rise-in 0.4s var(--ease-out) both;
-  animation-delay: calc(min(var(--i, 0), 12) * 35ms);
+  animation: rise-in 0.22s var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 12ms);
 }
 .anim-fade {
   animation: fade-in 0.25s ease-out both;

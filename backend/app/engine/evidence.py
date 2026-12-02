@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections import defaultdict
+from itertools import islice
+from threading import Lock
 from typing import Any
 
 from sqlalchemy import Connection, bindparam, text
@@ -24,8 +27,9 @@ def heard_for(conn: Connection, lang: str, lemmas: list[str]) -> dict[tuple[str,
         return {}
     rows = conn.execute(
         text(
-            f"SELECT l.lemma, l.reading, SUM(cl.count * w.watches) FROM lexemes l JOIN content_lemmas cl ON cl.lexeme_id = l.id "
-            f"JOIN ({WATCHES}) w ON w.content_item_id = cl.content_item_id "
+            f"WITH w AS MATERIALIZED ({WATCHES}) "
+            "SELECT l.lemma, l.reading, SUM(cl.count * w.watches) FROM lexemes l JOIN content_lemmas cl ON cl.lexeme_id = l.id "
+            "JOIN w ON w.content_item_id = cl.content_item_id "
             "WHERE l.language_code = :l AND l.lemma IN :lemmas GROUP BY l.id"
         ).bindparams(bindparam("lemmas", expanding=True)),
         {"l": lang, "lemmas": list(set(lemmas))},
@@ -59,10 +63,15 @@ def vocabulary_for_coverage(conn: Connection, item_id: int, target: float = COVE
         ),
         {"id": item_id},
     ).all()
+    return _needed(rows, sample_running_words(conn, item_id), target)
+
+
+def _needed(rows: list[tuple[int, int]], running: int, target: float = COVERAGE_TARGET) -> int | None:
+    """`rows`: (rank, count) of an item's words, most frequent word first."""
     content = sum(count for _, count in rows)
     if content < 50:
         return None
-    others = max(0, sample_running_words(conn, item_id) - content)
+    others = max(0, running - content)
     total = content + others
     covered = others
     if covered / total >= target:
@@ -74,7 +83,82 @@ def vocabulary_for_coverage(conn: Connection, item_id: int, target: float = COVE
     return None
 
 
+# What each item needs depends only on its own words, so it's worked out once per analysis of that item.
+_NEEDS: dict[tuple[str, int], tuple[tuple, int | None]] = {}
+# The whole answer, until something you watched or an analysis changes.
+_EVIDENCE: dict[tuple[str, str], tuple[tuple, dict[str, Any]]] = {}
+_LOCK = Lock()
+
+
+def _needs_of(conn: Connection, item_ids: list[int]) -> dict[int, int | None]:
+    """vocabulary_for_coverage() for many items, in one query for all that aren't known yet."""
+    db = str(conn.engine.url)
+    out: dict[int, int | None] = {}
+    versions: dict[int, tuple] = {}
+    for start in range(0, len(item_ids), 500):
+        chunk = item_ids[start : start + 500]
+        for item_id, words, ratio, at in conn.execute(
+            text(
+                "SELECT ci.id, ci.word_count, COALESCE(ca.sample_ratio, 1), ca.analyzed_at FROM content_items ci "
+                f"LEFT JOIN content_analysis ca ON ca.content_item_id = ci.id WHERE ci.id IN ({','.join(str(int(i)) for i in chunk)})"
+            )
+        ).all():
+            versions[item_id] = (words, ratio, at)
+    missing = []
+    for item_id in item_ids:
+        known = _NEEDS.get((db, item_id))
+        if known and known[0] == versions.get(item_id):
+            out[item_id] = known[1]
+        else:
+            missing.append(item_id)
+    for start in range(0, len(missing), 100):
+        chunk = missing[start : start + 100]
+        words_of: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        for item_id, rank, count in conn.execute(
+            text(
+                "SELECT cl.content_item_id, COALESCE(l.freq_rank, 100000), cl.count FROM content_lemmas cl "
+                f"JOIN lexemes l ON l.id = cl.lexeme_id WHERE cl.content_item_id IN ({','.join(str(int(i)) for i in chunk)})"
+            )
+        ):
+            words_of[item_id].append((rank, count))
+        for item_id in chunk:
+            words, ratio, _at = versions.get(item_id) or (None, 1, None)
+            running = int(round(words * min(1.0, ratio or 1.0))) if words else 0
+            out[item_id] = _needed(sorted(words_of.get(item_id, [])), running)
+            _NEEDS[(db, item_id)] = (versions.get(item_id), out[item_id])
+    if len(_NEEDS) > 50_000:
+        for key in list(islice(_NEEDS, 25_000)):
+            _NEEDS.pop(key, None)
+    return out
+
+
 def content_evidence(conn: Connection, lang: str) -> dict[str, Any]:
+    version = tuple(
+        conn.execute(
+            text(
+                "SELECT (SELECT COUNT(*) FROM activity_sessions), (SELECT MAX(id) FROM activity_sessions), "
+                "(SELECT SUM(active_seconds) FROM activity_sessions WHERE is_baseline = 0), "
+                "(SELECT COUNT(content_item_id) FROM activity_sessions), "
+                "(SELECT COUNT(*) FROM content_analysis), (SELECT MAX(analyzed_at) FROM content_analysis), "
+                "(SELECT COUNT(*) FROM content_lemmas WHERE content_item_id = (SELECT MAX(content_item_id) FROM activity_sessions)), "
+                "(SELECT COUNT(*) FROM content_items WHERE language_code = :l), "
+                "(SELECT TOTAL(duration_sec) + TOTAL(word_count) FROM content_items WHERE language_code = :l)"
+            ),
+            {"l": lang},
+        ).one()
+    )
+    key = (str(conn.engine.url), lang)
+    with _LOCK:
+        known = _EVIDENCE.get(key)
+    if known and known[0] == version:
+        return dict(known[1])
+    found = _measure_evidence(conn, lang)
+    with _LOCK:
+        _EVIDENCE[key] = (version, found)
+    return dict(found)
+
+
+def _measure_evidence(conn: Connection, lang: str) -> dict[str, Any]:
     watched = conn.execute(
         text(
             f"SELECT ci.id, w.watches, w.seconds, ca.token_count FROM content_items ci JOIN ({WATCHES}) w "
@@ -86,19 +170,17 @@ def content_evidence(conn: Connection, lang: str) -> dict[str, Any]:
     analysed = [r for r in watched if r[3]]
     heard_rows = conn.execute(
         text(
-            f"SELECT SUM(cl.count * w.watches) AS heard FROM content_lemmas cl JOIN ({WATCHES}) w "
-            "ON w.content_item_id = cl.content_item_id JOIN lexemes l ON l.id = cl.lexeme_id "
+            # CROSS JOIN fixes the order: from what you watched to its words, not from every word in the language
+            f"SELECT SUM(cl.count * w.watches) AS heard FROM ({WATCHES}) w CROSS JOIN content_lemmas cl "
+            "ON cl.content_item_id = w.content_item_id CROSS JOIN lexemes l ON l.id = cl.lexeme_id "
             "WHERE l.language_code = :l GROUP BY cl.lexeme_id"
         ),
         {"l": lang},
     ).all()
     heard = [int(r[0]) for r in heard_rows]
 
-    needs = []
-    for item_id, _watches, seconds, _tokens in analysed:
-        n = vocabulary_for_coverage(conn, item_id)
-        if n:
-            needs.append((n, seconds or 0))
+    needed = _needs_of(conn, [r[0] for r in analysed])
+    needs = [(needed[item_id], seconds or 0) for item_id, _watches, seconds, _tokens in analysed if needed.get(item_id)]
     typical_need = _weighted_median(needs)
     return {
         "videos_watched": len(watched),

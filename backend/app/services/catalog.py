@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Connection, Engine, text
@@ -89,6 +90,7 @@ def watched_titles(conn: Connection, lang: str) -> set[str]:
     return {key for (title,) in rows if title and len(key := title_key(title)) >= 8}
 
 
+@lru_cache(maxsize=32_768)  # the ranking asks for the same few hundred names tens of thousands of times
 def name_key(name: str | None) -> str:
     return "".join(ch for ch in (name or "").casefold() if ch.isalnum())
 
@@ -559,7 +561,10 @@ def verify(
         if stats["checked"] == 1:  # the first request of a run went through
             _mark_answered(engine)
         consecutive = 0
-        # measuring (analysis and a database write) stays one at a time, while the next captions download
+        # measuring (analysis and a database write) stays one at a time, while the next captions download; the
+        # analysis itself is done first, so the write lock is held only for storing it
+        if captions is not None:
+            content.prepare_analysis(lang, [cue.text for cue in captions.cues])
         with writing(engine) as conn:
             outcome = measure(conn, item_id, lang, captions, keep_bands)
         stats[outcome] += 1

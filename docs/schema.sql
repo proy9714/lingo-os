@@ -592,6 +592,7 @@ CREATE TABLE activity_sessions (
 );
 CREATE INDEX ix_activity_lang_time ON activity_sessions(language_code, started_at);
 CREATE INDEX ix_activity_open      ON activity_sessions(is_open) WHERE is_open = 1;
+CREATE INDEX ix_activity_item      ON activity_sessions(content_item_id, is_baseline, started_at, active_seconds);
 CREATE UNIQUE INDEX ux_activity_external ON activity_sessions(tracking, external_ref)
   WHERE external_ref IS NOT NULL;
 

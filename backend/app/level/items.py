@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from sqlalchemy import Connection
-from wordfreq import zipf_frequency
 
 from app.dictionary.lookup import display_gloss, lookup
 from app.languages.frequency import LIST_SIZE, rank_of, top_words, word_at
@@ -145,6 +144,8 @@ def _kanji_pool(lang: str = "ja") -> tuple[str, ...]:
 def _is_real(dict_conn: Connection, lang: str, word: str) -> bool:
     if rank_of(lang, word) is not None:
         return True
+    from wordfreq import zipf_frequency  # half a second to import: only when a test is built
+
     if _script(lang) in {"latin", "cyrillic"} and zipf_frequency(word, lang) > 0:  # CJK needs a tokenizer here
         return True
     found = lookup(dict_conn, lang, [word], limit=1)

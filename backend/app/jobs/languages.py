@@ -98,6 +98,7 @@ def install_language(ctx: JobContext) -> dict[str, Any]:
                     progress=lambda done, total: ctx.progress(0.82 + 0.17 * done / max(total, 1), f"importing the dictionary ({done}/{total})"),
                 )
             result["dictionary"] = imported["dictionary"]
+            forget_pack(code)  # lemmas may now be repaired from the dictionary: texts are analysed afresh
         except Exception as exc:  # noqa: BLE001 - network or a changed file: the language still works
             result["dictionary_error"] = f"{type(exc).__name__}: {exc}"[:300]
     dict_engine.dispose()
@@ -123,5 +124,5 @@ def rescore(ctx: JobContext) -> dict[str, Any]:
     ctx.progress(0.05, "re-scoring your content")
     with ctx.engine.begin() as conn:
         count = content.rescore_language(conn, lang)
-    recommend.invalidate()
+    recommend.mark_stale()
     return {"language": lang, "rescored": count}

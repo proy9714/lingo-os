@@ -302,6 +302,13 @@ def pages(conn: Connection, item_id: int) -> list[dict[str, Any]]:
     return [{"id": r[0], "n": r[1] + 1, "width": r[2], "height": r[3], "ocr": r[4], "blocks": r[5]} for r in rows]
 
 
+def remember_page(conn: Connection, item_id: int, number: int) -> None:
+    conn.execute(
+        text("UPDATE content_items SET position_ref = :pos, last_opened_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = :id"),
+        {"pos": f"page:{number}", "id": item_id},
+    )
+
+
 def page(conn: Connection, item_id: int, number: int, *, touch: bool = True) -> dict[str, Any]:
     item = get_item(conn, item_id)
     if item["type"] != "manga_volume":
@@ -337,10 +344,7 @@ def page(conn: Connection, item_id: int, number: int, *, touch: bool = True) -> 
     for block, own in zip(blocks, tokens):
         block["tokens"] = own
     if touch:  # opening a page in the viewer remembers where you are; building an offline pack doesn't
-        conn.execute(
-            text("UPDATE content_items SET position_ref = :pos, last_opened_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = :id"),
-            {"pos": f"page:{number}", "id": item_id},
-        )
+        remember_page(conn, item_id, number)
     return {
         "item": item,
         "page": number,

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
-from app.api.deps import get_cfg, get_conn, get_dict_conn, require_language
+from app.api.deps import get_cfg, get_conn, get_dict_conn, require_language, write_after
 from app.config import AppConfig
 from app.engine.evidence import content_evidence
 from app.ingest import documents
@@ -214,12 +214,15 @@ def job(job_id: int, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
 
 
 @router.get("/content/{item_id}")
-def get_item(item_id: int, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+def get_item(item_id: int, request: Request, background: BackgroundTasks, peek: bool = False,
+             conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """An item. Opening it is noted (after answering); `peek` (fetched ahead, before you open it) isn't."""
     try:
         item = content.get_item(conn, item_id)
     except content.ContentError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    content.mark_opened(conn, item_id)
+    if not peek:
+        write_after(background, request, content.mark_opened, item_id)
     return item
 
 
@@ -379,11 +382,16 @@ def page_list(item_id: int, conn: Connection = Depends(get_conn)) -> dict[str, A
 
 
 @router.get("/content/{item_id}/page/{number}")
-def read_page(item_id: int, number: int, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+def read_page(item_id: int, number: int, request: Request, background: BackgroundTasks, peek: bool = False,
+              conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """A page, annotated. It becomes where you are (noted after answering), unless it's `peek`ed: fetched ahead."""
     try:
-        return reading.page(conn, item_id, number)
+        found = reading.page(conn, item_id, number, touch=False)
     except content.ContentError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not peek:
+        write_after(background, request, reading.remember_page, item_id, found["page"])
+    return found
 
 
 @router.post("/content/{item_id}/read-progress")

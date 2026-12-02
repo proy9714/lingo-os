@@ -11,7 +11,7 @@ from sqlalchemy import Connection, text
 from app.config import AppConfig
 from app.ingest.documents import Document
 from app.services.annotate import annotate_segments
-from app.services.content import ContentError, analyze_item, chunks_of, get_item, set_metadata
+from app.services.content import ContentError, analyze_item, chunks_of, get_item, prepare_analysis, set_metadata
 
 PAGE_CHARS = 2400
 INLINE_ANALYSIS_CHARS = 60_000  # bigger documents are analysed by a background job
@@ -45,6 +45,8 @@ def import_document(
     local_path: Path | None = None,
 ) -> tuple[int, bool]:
     """Create the library item and its paragraphs. Returns (item id, analysed now?)."""
+    if doc.characters <= INLINE_ANALYSIS_CHARS:  # analysed before the first write: the write lock isn't held meanwhile
+        prepare_analysis(lang, _texts(doc))
     external = source_url or (local_path.name if local_path else None)
     if external:
         existing = conn.execute(
@@ -96,6 +98,20 @@ def import_document(
     return item_id, False
 
 
+def _texts(doc: Document) -> list[str]:
+    """The chunks' texts in the order import_document() stores them (a picture is an empty chunk)."""
+    pictures: dict[int, int] = {}
+    for after, _url in getattr(doc, "images", []) or []:
+        pictures[after] = pictures.get(after, 0) + 1
+    out: list[str] = []
+    for s_index, section in enumerate(doc.sections):
+        out += [""] * (pictures.get(-1, 0) if s_index == 0 else 0)
+        for p_index, paragraph in enumerate(section.paragraphs):
+            out.append(paragraph)
+            out += [""] * (pictures.get(p_index, 0) if s_index == 0 else 0)
+    return out
+
+
 def pages(conn: Connection, item_id: int) -> list[dict[str, Any]]:
     """Page boundaries: a new page at each section start or every ~2,400 characters."""
     out: list[dict[str, Any]] = []
@@ -115,7 +131,8 @@ def pages(conn: Connection, item_id: int) -> list[dict[str, Any]]:
     return out
 
 
-def page(conn: Connection, item_id: int, number: int) -> dict[str, Any]:
+def page(conn: Connection, item_id: int, number: int, *, touch: bool = True) -> dict[str, Any]:
+    """One page, annotated. `touch`: remember it as where you are (the API does that after answering)."""
     item = get_item(conn, item_id)
     all_pages = pages(conn, item_id)
     if not all_pages:
@@ -128,10 +145,8 @@ def page(conn: Connection, item_id: int, number: int) -> dict[str, Any]:
         paragraph["tokens"] = own
         if IMAGE_MARK in paragraph["locator"]:
             paragraph["image"] = paragraph["locator"].split(IMAGE_MARK, 1)[1].replace("%7C", "|")
-    conn.execute(
-        text("UPDATE content_items SET position_ref = :pos, last_opened_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = :id"),
-        {"pos": f"page:{number}", "id": item_id},
-    )
+    if touch:
+        remember_page(conn, item_id, number)
     return {
         "item": item,
         "page": number,
@@ -140,6 +155,13 @@ def page(conn: Connection, item_id: int, number: int) -> dict[str, Any]:
         "paragraphs": paragraphs,
         "summary": summary,
     }
+
+
+def remember_page(conn: Connection, item_id: int, number: int) -> None:
+    conn.execute(
+        text("UPDATE content_items SET position_ref = :pos, last_opened_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = :id"),
+        {"pos": f"page:{number}", "id": item_id},
+    )
 
 
 def record_page_progress(conn: Connection, item_id: int, number: int, total: int) -> None:

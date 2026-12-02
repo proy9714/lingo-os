@@ -145,7 +145,7 @@ def daily_refresh(conn: Connection, cfg: Any, lang: str) -> dict[str, Any]:
     moved = word_progress.promote(conn, lang)  # words you kept meeting without looking them up move up
     sync_language(conn, cfg, lang)
     taste.invalidate(lang)
-    recommend.invalidate()
+    recommend.mark_stale()
     jobs = [enqueue(conn, "rescore", {"lang": lang})]
     found = maybe_top_up(conn, lang, force=True) if auto_enabled(conn) else {"queued": False, "reason": "automatic search is off"}
     if found.get("job_id"):
