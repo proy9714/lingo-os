@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { ApiError, api } from "./client";
 import { forget, resetOrders } from "../lib/stableOrder";
-import type { FeedPage, FeedShelf, GrammarReference, LevelFilter, Language, LibraryState, PlaylistListName, RelatedList, Settings, Shelf, UpNext } from "./types";
+import type { ContentItem, FeedPage, FeedShelf, GrammarReference, LevelFilter, Language, LibraryState, Opinion, PlaylistListName, RelatedList, Settings, Shelf, UpNext } from "./types";
 import { useSyncState } from "../sync/remote";
 
 /** Polling stops while the laptop or server is out of reach (it starts again once it answers). */
@@ -326,6 +326,32 @@ export function useDismiss() {
   return useMutation({
     mutationFn: (id: number) => api.dismiss(id),
     onMutate: (id) => removeFromSuggestions(qc, id),
+    onSettled: () => {
+      for (const key of SUGGESTION_KEYS) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/**
+ * Like or dislike something while watching, reading or listening (null takes it back). The thumbs show it at once;
+ * a dislike also takes it off every suggestion list, and the suggestions reload to lean toward or away from it.
+ */
+export function useOpinion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; opinion: Opinion | null }) => api.setOpinion(v.id, v.opinion),
+    onMutate: async ({ id, opinion }) => {
+      await qc.cancelQueries({ queryKey: ["content-item", id] });
+      const before = qc.getQueryData<ContentItem>(["content-item", id]);
+      qc.setQueryData<ContentItem>(["content-item", id], (item) =>
+        item ? { ...item, metadata: { ...item.metadata, opinion: opinion ?? undefined } } : item,
+      );
+      if (opinion === "dislike") await removeFromSuggestions(qc, id);
+      return { before };
+    },
+    onError: (_error, { id }, context) => {
+      if (context?.before) qc.setQueryData(["content-item", id], context.before);
+    },
     onSettled: () => {
       for (const key of SUGGESTION_KEYS) void qc.invalidateQueries({ queryKey: key });
     },

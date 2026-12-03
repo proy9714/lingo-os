@@ -162,6 +162,29 @@ def set_later(conn: Connection, item_id: int, later: bool) -> dict[str, Any]:
     return get_item(conn, item_id)
 
 
+OPINIONS = ("like", "dislike")
+
+
+def set_opinion(conn: Connection, item_id: int, opinion: str | None) -> dict[str, Any]:
+    """Like or dislike an item while watching, reading or listening (None takes it back). Both teach the suggestions
+    what you enjoy (services/taste.py); a dislike also keeps it out of your suggestions and Up next from now on, while
+    it stays in your history and lists."""
+    get_item(conn, item_id)  # ContentError when there's no such item
+    if opinion is None:
+        conn.execute(
+            text("UPDATE content_items SET metadata_json = json_remove(metadata_json, '$.opinion', '$.opinion_at') WHERE id = :id"),
+            {"id": item_id},
+        )
+    else:
+        if opinion not in OPINIONS:
+            raise ContentError(f"an opinion is one of {', '.join(OPINIONS)}")
+        conn.execute(
+            text("UPDATE content_items SET metadata_json = json_set(metadata_json, '$.opinion', :o, '$.opinion_at', :t) WHERE id = :id"),
+            {"o": opinion, "t": to_iso(utc_now()), "id": item_id},
+        )
+    return get_item(conn, item_id)
+
+
 def list_items(
     conn: Connection,
     lang: str,

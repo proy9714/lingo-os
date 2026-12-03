@@ -9,6 +9,7 @@ import { FuriganaToggle } from "../lib/furigana";
 import { TranscribeButton } from "../components/Whisper";
 import { BANDS, LaterButton } from "../components/cards";
 import { CompletedButton } from "../components/CompletedButton";
+import { OpinionButtons } from "../components/OpinionButtons";
 import { DifficultyRating } from "../components/DifficultyRating";
 import { MediaPlayer, type PlayerControls } from "../components/MediaPlayer";
 import { TokenLine } from "../components/TokenLine";
@@ -264,6 +265,7 @@ export function PlayerPage() {
             kind={data.type === "podcast_episode" ? "podcast" : "video"}
             variant="plain"
           />
+          <OpinionButtons id={id} opinion={data.metadata?.opinion} kind={data.type === "podcast_episode" ? "podcast" : "video"} />
           <CompletedButton id={id} kind="video" finished={data.status === "finished"} onDone={() => controls.current?.pause()} />
         </div>
       </header>

@@ -210,6 +210,36 @@ def test_weights_follow_what_you_watched_through_and_recent_cards_count_more(mon
 # ------------------------------------------------------------------ up next
 
 
+def test_a_like_or_dislike_beside_what_you_watch_teaches_the_suggestions(client) -> None:
+    """A thumbs up or down outweighs the time spent: a video left at once but liked counts for its channel, one
+    watched through but disliked counts against; a disliked item is never suggested again, yet stays in your history."""
+    with client.app.state.engine.begin() as conn:
+        liked = _watched(conn, "Kurz reingeschaut", "Lieblingskanal", share=0.05)
+        disliked = _watched(conn, "Ganz gesehen", "Nervkanal", share=1.0)
+        waiting = _item(conn, "Noch nicht gesehen", creator="Anderer Kanal")
+    body = client.post(f"/api/content/{liked}/opinion", json={"opinion": "like"})
+    assert body.status_code == 200 and body.json()["metadata"]["opinion"] == "like"
+    assert client.post(f"/api/content/{disliked}/opinion", json={"opinion": "dislike"}).status_code == 200
+    with client.app.state.engine.connect() as conn:
+        profile = taste.build(conn, "de")
+    assert profile.channel_affinity("Lieblingskanal") > 0.3 and profile.channel_affinity("Nervkanal") < -0.3
+
+    def suggested() -> set[int]:
+        with client.app.state.engine.connect() as conn:
+            return {i["id"] for i in recommend.candidates(conn, "de")}
+
+    assert waiting in suggested()
+    client.post(f"/api/content/{waiting}/opinion", json={"opinion": "dislike"})
+    assert waiting not in suggested()
+    taken_back = client.post(f"/api/content/{waiting}/opinion", json={"opinion": None}).json()
+    assert "opinion" not in taken_back["metadata"] and waiting in suggested()
+
+    watched = client.get("/api/content", params={"lang": "de", "shelf": "watch", "state": "watched"}).json()
+    assert disliked in [i["id"] for i in watched["items"]]  # still in your history
+    assert client.post(f"/api/content/{liked}/opinion", json={"opinion": "love"}).status_code == 422
+    assert client.post("/api/content/999999/opinion", json={"opinion": "like"}).status_code == 404
+
+
 def _topic_words(conn, prefix: str, count: int) -> list[int]:
     return [
         conn.execute(

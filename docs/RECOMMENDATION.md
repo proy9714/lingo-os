@@ -75,15 +75,16 @@ For every word you're learning (or have as familiar) that the item contains, the
 
 ## 3. Will you enjoy it? (taste)
 
-Learned from what you do, with no ratings needed:
+Learned from what you do, with no ratings needed. When you do give one, the **thumbs up / down** at the top of a video, episode or article (`POST /api/content/{id}/opinion`), it outweighs the time spent: a like counts as the strongest engagement there is (+1.3, like watching it through and coming back), a dislike as the strongest against (−1, like *Not interested*). A disliked item also leaves every suggestion list for good, but stays in your history (`taste.engagement`, `recommend.candidates`).
 
-- **Channels, sites and shows** you finish, come back to or dismiss. Each has a belief (a Beta distribution) about how likely you are to enjoy its next item. A channel you love scores high; one you've given up on, low. One you've never tried could be anything, so it's explored (section 5).
+
+- **Channels, sites and shows** you finish, come back to, like, dislike or dismiss. Each has a belief (a Beta distribution) about how likely you are to enjoy its next item. A channel you love scores high; one you've given up on, low. One you've never tried could be anything, so it's explored (section 5).
 - **Lengths** you tend to finish (under 6 minutes, 6–12 minutes, and so on).
 - **Formats** you finish: documentaries, interviews, vlogs, news, lessons and so on (the labels in [SEARCH.md](SEARCH.md#3-variety-in-the-suggestion-lists)). Cards you pass by again and again count weakly against their format.
 - **Topics**, the content words of what you enjoyed, seen three ways:
   - **long-term**: everything you enjoyed, so your lasting interests;
   - **lately**: the last few weeks, with a half-life of 7 days, so a new interest shows up within days;
-  - **one thing at a time**: each of the 24 things you enjoyed most recently is kept on its own, so two different interests (football and cooking) don't blur into a middle that's neither. A candidate close to any one of them counts, and its card says so: *"because you watched “Einsam im Ausland?”"*. Things you dismissed or left at once are kept the same way, and a candidate close to them counts against.
+  - **one thing at a time**: each of the 24 things you enjoyed most recently is kept on its own, so two different interests (football and cooking) don't blur into a middle that's neither. A candidate close to any one of them counts, and its card says so: *"because you watched “Einsam im Ausland?”"*. Things you dismissed, disliked or left at once are kept the same way, and a candidate close to them counts against.
 - **Re-uploads.** A candidate with nearly the same words as something you've watched (closeness 0.6 or more), from another channel, is most likely a copy of it. It sinks, and its card says *"looks a lot like …, which you've watched"*. On a real library, a Polish re-upload of a German series episode went from the first screen to place 1,636.
 
 Together they multiply the score by ×0.45 … ×2.2. Signals fade with a half-life of 120 days, so your taste can change.
@@ -150,7 +151,7 @@ flowchart LR
 
 ## Up next
 
-Beside a video or podcast episode, and at the end of a text, **Up next** works like a video site's: the next one in its series first, then more from the same channel, show or site, then things on a similar topic. A podcast episode or an article on the same subject can join a video's list (at most 2), and the card says so: *"on a similar topic, as something to read"*. Each pick is also scored like every other suggestion (level, taste, words), and nothing you've finished or dismissed appears. Its cards count as shown, so passing them by teaches the suggestions too. It takes about 20 ms (`recommend.related`, `GET /api/content/{id}/related`).
+Beside a video or podcast episode, and at the end of a text, **Up next** works like a video site's: the next one in its series first, then more from the same channel, show or site, then things on a similar topic. A podcast episode or an article on the same subject can join a video's list (at most 2), and the card says so: *"on a similar topic, as something to read"*. Each pick is also scored like every other suggestion (level, taste, words), and nothing you've finished, dismissed or disliked appears. Its cards count as shown, so passing them by teaches the suggestions too. It takes about 20 ms (`recommend.related`, `GET /api/content/{id}/related`).
 
 ## 6. It learns how much each part matters to you
 

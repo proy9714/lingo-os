@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FuriganaToggle } from "../lib/furigana";
 import { CompletedButton } from "../components/CompletedButton";
+import { OpinionButtons } from "../components/OpinionButtons";
 import { LaterButton } from "../components/cards";
 import { BackLink } from "../lib/nav";
 import { api } from "../api/client";
@@ -116,11 +117,12 @@ export function ReaderPage() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight">{item.data?.title ?? " "}</h1>
           {item.data?.creator && <p className="mt-1 text-sm text-ink-2">{item.data.creator}</p>}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {item.data && <DownloadButton item={item.data} compact />}
           {item.data && (
             <LaterButton id={item.data.id} title={item.data.title} later={Boolean(item.data.metadata?.saved_at)} kind="reading" variant="plain" />
           )}
+          {item.data && <OpinionButtons id={item.data.id} opinion={item.data.metadata?.opinion} kind="text" />}
           {item.data && <CompletedButton id={item.data.id} kind="text" finished={item.data.status === "finished"} />}
           {lang === "ja" && (
             <FuriganaToggle className="min-h-10 rounded-xl px-3 text-xs font-semibold text-ink-2 transition hover:bg-white/8 hover:text-ink" />

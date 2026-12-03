@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist";
+export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist" | "thumbUp" | "thumbDown";
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" />,
@@ -49,6 +49,18 @@ const PATHS: Record<IconName, ReactNode> = {
   bookmark: <path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4.2L6 21V4.5a1 1 0 0 1 1-1z" />,
   heart: <path d="M12 20s-7.2-4.4-8.9-9C2 7.9 3.9 4.8 7.2 4.8c2 0 3.6 1.1 4.8 2.9 1.2-1.8 2.8-2.9 4.8-2.9 3.3 0 5.2 3.1 4.1 6.2-1.7 4.6-8.9 9-8.9 9z" />,
   playlist: <path d="M4 6h12M4 11h12M4 16h7M15 14.5v6l5-3z" />,
+  thumbUp: (
+    <>
+      <rect x="3.5" y="10.5" width="4" height="9.5" rx="1" />
+      <path d="M7.5 10.5 11 3.8c1.4 0 2.4 1.2 2.1 2.6l-.7 3.1h5.3a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7.5z" />
+    </>
+  ),
+  thumbDown: (
+    <g transform="rotate(180 12 12)">
+      <rect x="3.5" y="10.5" width="4" height="9.5" rx="1" />
+      <path d="M7.5 10.5 11 3.8c1.4 0 2.4 1.2 2.1 2.6l-.7 3.1h5.3a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7.5z" />
+    </g>
+  ),
   headphones: <path d="M4 15v-3a8 8 0 0 1 16 0v3M4 15a2 2 0 0 1 2-2h1v7H6a2 2 0 0 1-2-2zM20 15a2 2 0 0 0-2-2h-1v7h1a2 2 0 0 0 2-2z" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   sync: <path d="M20 11a8 8 0 0 0-14.3-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.3L20 16M20 20v-4h-4" />,
