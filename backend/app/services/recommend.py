@@ -6,10 +6,11 @@ score = level fit × freshness × confidence × taste × what it's worth to you 
   freshness      unfinished books and manga you started get a boost
   confidence     measured items count fully; items whose level is estimated from their channel count a little less
   taste          what you tend to finish, come back to or dismiss: channels (sampled, so new ones get tried), sites,
-                 topics, length (services/taste.py)
+                 formats, length, and topics (long-term, lately, and close to one thing you enjoyed: "because you
+                 watched …"; a likely re-upload of something you watched sinks) (services/taste.py)
   worth          learnable new words per minute, words you're learning that have started to fade, speech speed, the
                  next episode of a series, how recent news and podcasts are, cards you keep passing by; the weights
-                 are learned from what you open (services/ranker.py)
+                 are learned from how much of each card you watched, recent ones counting most (services/ranker.py)
 The list is then built place by place for variety (channel, topic, length, kind, format, learner and native content,
 words brought back), with some places for exploring and regular places for content above or below your level, which is
 never dropped (services/variety.py); Today keeps that order and prefers what fits the minutes left in your daily goal.
@@ -17,17 +18,20 @@ docs/RECOMMENDATION.md explains it all with examples.
 Never suggested: videos you've watched (tracked in the app or imported from the Immersion Tracker CSVs) and anything
 you've finished, dismissed or archived.
 
-Two views of the same ranking:
-  up_next  a short mixed list (Today): at most 4 of one kind, at most 2 per creator, one stretch and one comfortable
-           pick if any exist.
+Three views of the same ranking:
+  up_next  a short mixed list (Today): each kind (video, podcast, reading, manga) gets places in proportion to your
+           recent time on it (kind_quotas), at most 2 per creator, one stretch and one comfortable pick if any exist.
   feed     one shelf (videos, episodes, or things to read) as a long, paged list for infinite scrolling. A channel or
-           site never fills a screen, and learner and native content share it.
+           site never fills a screen, and learner and native content share it in the proportion you take to them.
+  related  Up next beside a video or episode and after a text: the next in its series, more from its channel, show
+           or site, and things on a similar topic (a podcast or article on the same subject mixed in).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time
 from collections import Counter, defaultdict
@@ -44,13 +48,16 @@ from app.services.content import MANGA_TYPES, PODCAST_TYPES, READ_TYPES, SHELVES
 WATCHED_TYPES = ", ".join(f"'{t}'" for t in WATCH_TYPES)
 
 KIND_LIMIT, CREATOR_LIMIT = 4, 2
+# Today's places per kind follow your recent minutes on each (kind_quotas): 30 minutes of every kind are assumed, so
+# a kind you haven't tried still gets a place, and no kind takes more than three quarters of the list.
+KIND_PRIOR_MINUTES, KIND_MAX_SHARE = 30.0, 0.75
 CREATOR_GAP = 3  # in a feed, the same creator appears at most once in any 3 neighbouring places when possible
 RANK_CACHE_SECONDS = 90.0
 
 _KEYS = (
     "id", "type", "title", "creator", "source", "external_id", "url", "duration_sec", "word_count", "status",
     "progress", "origin", "metadata", "coverage", "i1_score", "band", "expected_unknown", "estimated", "learning_words",
-    "watched", "speech_wpm",
+    "watched", "speech_wpm", "collection_id", "collection_index",
 )
 
 
@@ -67,8 +74,10 @@ def candidates(conn: Connection, lang: str, shelf: str | None = None, *, shown_o
             "CASE WHEN cs.estimated = 1 THEN 0 ELSE (SELECT COUNT(*) FROM content_lemmas cl JOIN user_words w "
             " ON w.lexeme_id = cl.lexeme_id WHERE cl.content_item_id = ci.id AND w.status IN ('learning', 'familiar')) END AS learning_words, "
             "(SELECT COUNT(*) FROM activity_sessions s WHERE s.content_item_id = ci.id AND s.is_baseline = 0) AS watched, "
-            "ca.speech_wpm"
-            + (", (ci.last_opened_at IS NOT NULL OR EXISTS (SELECT 1 FROM activity_sessions s2 WHERE s2.content_item_id = ci.id)) " if shown_only else " ")
+            "ca.speech_wpm, ci.collection_id, ci.collection_index"
+            + (", (ci.last_opened_at IS NOT NULL OR EXISTS (SELECT 1 FROM activity_sessions s2 WHERE s2.content_item_id = ci.id)), "
+               "(SELECT COALESCE(SUM(s3.active_seconds), 0) FROM activity_sessions s3 WHERE s3.content_item_id = ci.id), "
+               "(SELECT ii2.last_shown_at FROM item_impressions ii2 WHERE ii2.content_item_id = ci.id) " if shown_only else " ")
             + "FROM content_items ci JOIN content_scores cs ON cs.content_item_id = ci.id "
             "LEFT JOIN content_analysis ca ON ca.content_item_id = ci.id "
             f"WHERE ci.language_code = :l AND ci.type IN ({type_list}) "
@@ -84,8 +93,11 @@ def candidates(conn: Connection, lang: str, shelf: str | None = None, *, shown_o
     ).all()
     out = []
     for row in rows:
-        item = dict(zip(_KEYS + ("opened",), row)) if shown_only else dict(zip(_KEYS, row))
+        item = dict(zip(_KEYS + ("opened", "seconds", "last_shown_at"), row)) if shown_only else dict(zip(_KEYS, row))
         meta = json.loads(item.pop("metadata") or "{}")
+        if shown_only:
+            item["_dismissed"] = bool(meta.get("dismissed_by_you"))
+            item["_marked"] = bool(meta.get("marked_watched"))
         item["image"] = meta.get("image")
         item["site"] = meta.get("site")
         item["later"] = bool(meta.get("saved_at"))  # saved to watch, read or listen to later
@@ -183,6 +195,10 @@ def _apply_taste(conn: Connection, lang: str, items: list[dict[str, Any]]) -> tu
         item["_score"] = _base(item) * factor * ranker.boost(item, ctx)
         item["_taste"] = round(factor, 3)
         item["_taste_reasons"] = reasons
+    # what was learned about the kind of content you consume shapes the lists built from these scores
+    ctx["native_share"] = prof.native_share
+    ctx["explore_every"] = prof.explore_every
+    ctx["kind_minutes"] = dict(prof.kind_minutes)
     return vecs, ctx
 
 
@@ -331,9 +347,11 @@ def _rank(conn: Connection, lang: str, shelf: str | None, version: tuple) -> Ran
     key = (lang, shelf or "all")
     learn_weights(conn, lang)
     items = candidates(conn, lang, shelf)
+    owners = variety.learner_owners(conn, lang)
+    variety.label(items, owners)  # the format is part of your taste, so it's known before scoring
     vectors, ctx = _apply_taste(conn, lang, items)
     items.sort(key=lambda i: (-_score(i), i["id"]))
-    result = compose(items, vectors, ctx, variety.learner_owners(conn, lang))
+    result = compose(items, vectors, ctx, owners)
     _RANKED[key] = Ranking(time.monotonic(), version, result, items, vectors, ctx)
     return _RANKED[key]
 
@@ -374,7 +392,17 @@ def learn_weights(conn: Connection, lang: str, *, force: bool = False) -> dict[s
         return ranker.fit_weights(conn, lang, [], force=True)
     ctx = ranker.context(conn, lang, shown)
     ctx["shown"] = {}  # being passed by is the outcome here, not a feature
-    rows = [(ranker.parts(item, ctx), bool(item.get("opened"))) for item in shown]
+    now = utc_now()
+    rows = []
+    for item in shown:
+        opened = bool(item.get("opened"))
+        engaged = taste.engagement({
+            "type": item["type"], "dismissed_by_you": item["_dismissed"], "seconds": item["seconds"], "marked": item["_marked"],
+            "opened": opened, "duration_sec": item["duration_sec"], "status": item["status"], "sessions": item["watched"],
+            "progress": item["progress"],
+        }) if opened else None
+        age = max(0.0, (now - from_iso(item["last_shown_at"])).total_seconds() / 86400) if item.get("last_shown_at") else 0.0
+        rows.append((ranker.parts(item, ctx), ranker.outcome(opened, engaged), 0.5 ** (age / ranker.FIT_HALF_LIFE_DAYS)))
     return ranker.fit_weights(conn, lang, rows, force=True)
 
 
@@ -406,6 +434,21 @@ def _minutes_left(conn: Connection, lang: str) -> float | None:
     done = sum(seconds or 0 for started, seconds in rows if local_day(started) == today) / 60
     left = float(goal) - done
     return left if left > 0 else None
+
+
+def kind_quotas(minutes: dict[str, float], present: set[str], n: int) -> dict[str, int]:
+    """How many of Today's n places each kind of content (video, podcast, reading, manga) may take: in proportion to
+    your recent minutes on each, smoothed by KIND_PRIOR_MINUTES so a kind you haven't tried yet still gets a place,
+    every kind that has suggestions at least one, and no kind more than KIND_MAX_SHARE of the list."""
+    kinds = sorted(present)
+    if not kinds:
+        return {}
+    if len(kinds) == 1:
+        return {kinds[0]: n}
+    total = sum(minutes.get(k, 0.0) for k in kinds)
+    share = {k: (minutes.get(k, 0.0) + KIND_PRIOR_MINUTES) / (total + KIND_PRIOR_MINUTES * len(kinds)) for k in kinds}
+    cap = max(1, math.ceil(KIND_MAX_SHARE * n))
+    return {k: max(1, min(cap, round(share[k] * n))) for k in kinds}
 
 
 def up_next(conn: Connection, lang: str, n: int = 12) -> dict[str, Any]:
@@ -451,15 +494,18 @@ def _build_up_next(ranking: Ranking, lang: str, n: int, minutes_left: float | No
         match = next((i for i in pool if i["band"] == band and not i["estimated"] and i not in picks), None)
         if match:
             take(match)
-    # Variety rules first; if they leave too few picks, loosen them a step at a time so a library that is mostly
-    # one channel still mixes in everything else before repeating that channel.
-    for kind_cap, creator_cap in ((KIND_LIMIT, CREATOR_LIMIT), (n, 3), (n, 4), (n, 6), (n, n)):
+    # Each kind of content gets places in proportion to the time you spend on it lately (kind_quotas), then variety
+    # rules; if they leave too few picks, loosen them a step at a time so a library that is mostly one channel still
+    # mixes in everything else before repeating that channel.
+    quota = kind_quotas(ctx.get("kind_minutes") or {}, {kind_of(i) for i in pool}, n)
+    for loose, creator_cap in ((0, CREATOR_LIMIT), (0, 3), (1, 3), (n, 4), (n, 6), (n, n)):
         for item in pool:
             if len(picks) >= n:
                 break
             if item in picks:
                 continue
-            if kinds[kind_of(item)] >= kind_cap or (item["creator"] and creators[item["creator"]] >= creator_cap):
+            kind = kind_of(item)
+            if kinds[kind] >= quota.get(kind, KIND_LIMIT) + loose or (item["creator"] and creators[item["creator"]] >= creator_cap):
                 continue
             take(item)
     order = {id(item): index for index, item in enumerate(pool)}
@@ -498,3 +544,85 @@ def feed(
 
 def pool_size(conn: Connection, lang: str, shelf: str) -> int:
     return len(ranked(conn, lang, shelf))
+
+
+# ------------------------------------------------------------------ up next: what to watch, hear or read after this one
+
+RELATED_NEXT, RELATED_OWNER, RELATED_TOPIC = 3.0, 0.6, 4.0
+RELATED_PER_OWNER, RELATED_OTHER_KINDS = 3, 2
+RELATED_TOPIC_MIN = 0.08  # closeness of topics worth saying "on a similar topic" (unrelated items ≈ 0–0.03: taste.TOPIC_MIX)
+_ARTICLE = {"video": "a video", "podcast": "a podcast episode", "reading": "something to read", "manga": "manga"}
+
+
+def related(conn: Connection, item_id: int, n: int = 8) -> dict[str, Any]:
+    """Up next, beside a video or episode and after a text, like a video site's "up next": the next one in its series,
+    more from its channel, show or site, and things on a similar topic (mostly of the same kind, with a couple of the
+    others mixed in), each also as good for you as the rest of your suggestions (the same score: level, taste, words).
+    Nothing you've finished, dismissed or watched."""
+    from app.services.catalog import name_key
+
+    row = conn.execute(
+        text(
+            "SELECT language_code, type, creator, json_extract(metadata_json, '$.site'), collection_id, collection_index "
+            "FROM content_items WHERE id = :i"
+        ),
+        {"i": item_id},
+    ).first()
+    if row is None:
+        raise content.ContentError("no such item")
+    lang, item_type, creator, site, collection, index = row
+    ranking = _ranking(conn, lang, None)
+    kind = taste.kind_of_type(item_type)
+    owner = name_key(taste.owner_of(item_type, creator, site) or "")
+    prof = taste.profile(conn, lang)
+    seed = (taste.item_vectors(conn, [item_id], prof.idf).get(item_id) if prof.idf else None) or {}
+    scored: list[tuple[float, str, dict[str, Any]]] = []
+    for item in ranking.items:
+        if item["id"] == item_id or (item["kind"] == "manga") != (kind == "manga"):
+            continue
+        close = taste._dot(seed, ranking.vectors.get(item["id"])) if seed else 0.0
+        same_owner = bool(owner) and name_key(taste.owner_of(item["type"], item.get("creator"), item.get("site")) or "") == owner
+        if collection and item.get("collection_id") == collection and index is not None and item.get("collection_index") == index + 1:
+            boost, why = RELATED_NEXT, "next"
+        elif same_owner:
+            boost, why = RELATED_OWNER, "owner"
+        elif close >= RELATED_TOPIC_MIN:
+            boost, why = 0.0, "topic"
+        else:
+            boost, why = 0.0, ""
+        if not why and kind_of(item) != kind:
+            continue  # another kind of content joins only when it's on the same topic
+        scored.append((math.log(max(_score(item), 1e-6)) + boost + RELATED_TOPIC * close, why, item))
+    scored.sort(key=lambda entry: (-entry[0], entry[2]["id"]))
+    picks: list[tuple[str, dict[str, Any]]] = []
+    per_owner: Counter[str] = Counter()
+    other_kinds = 0
+    for _value, why, item in scored:
+        if len(picks) >= n:
+            break
+        key = name_key(taste.owner_of(item["type"], item.get("creator"), item.get("site")) or f"#{item['id']}")
+        if per_owner[key] >= (RELATED_PER_OWNER if key == owner else 2):
+            continue
+        if kind_of(item) != kind:
+            if other_kinds >= RELATED_OTHER_KINDS:
+                continue
+            other_kinds += 1
+        per_owner[key] += 1
+        picks.append((why, item))
+    # what you came for leads: the first two places go to the same kind (more to read after a text), others join after
+    lead = [pick for pick in picks if kind_of(pick[1]) == kind][:2]
+    picks = lead + [pick for pick in picks if pick not in lead]
+    shown_owner = creator or site
+    out = []
+    for why, item in picks:
+        presented = _present(item)
+        other = kind_of(item) != kind
+        lead = {
+            "next": "the next one in this series",
+            "owner": f"more from {shown_owner}" if shown_owner else "more from the same source",
+            "topic": f"on a similar topic, as {_ARTICLE[kind_of(item)]}" if other else "on a similar topic",
+        }.get(why)
+        presented["reasons"] = ([lead] if lead else []) + presented["reasons"]
+        presented["related"] = why or "for_you"
+        out.append(presented)
+    return {"item_id": item_id, "language": lang, "items": out}

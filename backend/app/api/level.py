@@ -1,3 +1,5 @@
+"""The Level Lab: one test, the adaptive vocabulary test (app/level/vocab_test.py, docs/LEVEL_LAB.md)."""
+
 from __future__ import annotations
 
 import json
@@ -10,65 +12,28 @@ from sqlalchemy import Connection, text
 from app.api.deps import get_cfg, get_conn, get_dict_conn, require_language
 from app.config import AppConfig
 from app.engine.profile import get_profile, starting_estimate
-from app.level import ctest, dictation, vocab_test
+from app.level import vocab_test
 
 router = APIRouter(prefix="/api/level", tags=["level"])
 
 
-class KnownAnswer(BaseModel):
+class VocabAnswer(BaseModel):
     item_id: int
-    known: bool
-
-
-class MeaningAnswer(BaseModel):
-    item_id: int
-    choice: int | None = Field(default=None, ge=0, le=5)  # None = "not sure"
-
-
-class CTestAnswers(BaseModel):
-    answers: dict[int, str] = Field(default_factory=dict)
-
-
-class DictationAnswer(BaseModel):
-    item_id: int
-    typed: str = Field(default="", max_length=500)
-    plays: int = Field(default=1, ge=0, le=10)
-
-
-@router.post("/{lang}/dictation/start")
-def dictation_start(lang: str, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    require_language(conn, lang)
-    try:
-        return dictation.start(conn, lang)
-    except dictation.DictationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-@router.post("/{lang}/speaking/start")
-def speaking_start(lang: str, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Elicited imitation: the same graded sentences, said back instead of typed."""
-    require_language(conn, lang)
-    try:
-        return dictation.start(conn, lang, "imitation")
-    except dictation.DictationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-@router.post("/dictation/{assessment_id}/answer")
-def dictation_answer(assessment_id: int, body: DictationAnswer, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    try:
-        return dictation.answer(conn, assessment_id, body.item_id, body.typed, body.plays)
-    except dictation.DictationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    choice: int | None = Field(default=None, ge=0, le=3)  # None = "I don't know"
+    ms: int | None = Field(default=None, ge=0, le=600_000)  # how long the answer took
 
 
 @router.get("/{lang}/overview")
 def overview(lang: str, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
     require_language(conn, lang)
+    vocab_test.warm_in_background(lang)
     skills = {
         r[0]: {"band": r[1], "band_low": r[2], "band_high": r[3], "last_tested_at": r[4]}
         for r in conn.execute(
-            text("SELECT skill, band, band_low, band_high, last_tested_at FROM skill_estimates WHERE language_code = :l"),
+            text(
+                "SELECT skill, band, band_low, band_high, last_tested_at FROM skill_estimates "
+                "WHERE language_code = :l AND skill = 'vocabulary'"
+            ),
             {"l": lang},
         ).all()
     }
@@ -76,7 +41,7 @@ def overview(lang: str, conn: Connection = Depends(get_conn), cfg: AppConfig = D
     for r in conn.execute(
         text(
             "SELECT id, skill, method, status, result_json, started_at, finished_at FROM assessments "
-            "WHERE language_code = :l AND status = 'done' ORDER BY finished_at DESC LIMIT 10"
+            "WHERE language_code = :l AND skill = 'vocabulary' AND status = 'done' ORDER BY finished_at DESC LIMIT 10"
         ),
         {"l": lang},
     ).all():
@@ -91,8 +56,6 @@ def overview(lang: str, conn: Connection = Depends(get_conn), cfg: AppConfig = D
         "hours_estimate": starting_estimate(conn, cfg, lang),
         "skills": skills,
         "history": history,
-        "ctest_available": ctest.available(lang),
-        "dictation_available": dictation.available(lang),
     }
 
 
@@ -108,27 +71,13 @@ def vocab_start(lang: str, conn: Connection = Depends(get_conn), dict_conn: Conn
 @router.post("/vocab/{assessment_id}/answer")
 def vocab_answer(
     assessment_id: int,
-    body: KnownAnswer,
+    body: VocabAnswer,
     conn: Connection = Depends(get_conn),
     dict_conn: Connection = Depends(get_dict_conn),
     cfg: AppConfig = Depends(get_cfg),
 ) -> dict[str, Any]:
     try:
-        return vocab_test.answer(conn, dict_conn, cfg, assessment_id, body.item_id, body.known)
-    except vocab_test.TestError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-@router.post("/vocab/{assessment_id}/meaning")
-def vocab_meaning(
-    assessment_id: int,
-    body: MeaningAnswer,
-    conn: Connection = Depends(get_conn),
-    dict_conn: Connection = Depends(get_dict_conn),
-    cfg: AppConfig = Depends(get_cfg),
-) -> dict[str, Any]:
-    try:
-        return vocab_test.meaning(conn, dict_conn, cfg, assessment_id, body.item_id, body.choice)
+        return vocab_test.answer(conn, dict_conn, cfg, assessment_id, body.item_id, body.choice, body.ms)
     except vocab_test.TestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -138,23 +87,4 @@ def vocab_finish(assessment_id: int, conn: Connection = Depends(get_conn), cfg: 
     try:
         return vocab_test.finish(conn, cfg, assessment_id)
     except vocab_test.TestError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-@router.post("/{lang}/ctest/start")
-def ctest_start(lang: str, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    require_language(conn, lang)
-    try:
-        return ctest.start(conn, lang)
-    except ctest.CTestError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-@router.post("/ctest/{assessment_id}/submit")
-def ctest_submit(
-    assessment_id: int, body: CTestAnswers, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)
-) -> dict[str, Any]:
-    try:
-        return ctest.submit(conn, cfg, assessment_id, body.answers)
-    except ctest.CTestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { ApiError } from "../api/client";
 import { useActiveLanguage, useAnnotation, useGrammarReference } from "../api/hooks";
 import type { GrammarExample, GrammarKind, GrammarSection, GrammarTable } from "../api/types";
 import { TokenLine } from "../components/TokenLine";
-import { Skeleton, Tabs, cx } from "../components/ui";
+import { Skeleton, cx } from "../components/ui";
 import { canSpeak, speak } from "../lib/speech";
 
 const KINDS: Record<GrammarKind, { label: string; badge: string; accent: string; box: string; mark: string }> = {
@@ -38,16 +38,13 @@ const KINDS: Record<GrammarKind, { label: string; badge: string; accent: string;
   },
 };
 
+/** The grammar of the language you're learning now (the language switcher picks it), and only that one. */
 export function GrammarPage() {
-  const { code, languages } = useActiveLanguage();
-  const tabs = languages.map((l) => ({ value: l.code, label: l.name }));
-  const [lang, setLang] = useState(code);
-  const languageName = languages.find((l) => l.code === lang)?.name ?? "this language";
+  const { code: lang, language } = useActiveLanguage();
+  const languageName = language?.name ?? "this language";
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<GrammarKind | "all">("all");
   const reference = useGrammarReference(lang);
-
-  useEffect(() => setLang(code), [code]); // follows the language switcher
 
   const q = query.trim().toLowerCase();
   const sections = useMemo(() => {
@@ -67,15 +64,12 @@ export function GrammarPage() {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-4 px-1 pt-1">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-[28px] font-bold tracking-tight md:text-[34px]">Grammar</h1>
-            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-2">
-              {reference.data?.intro ??
-                "A working reference for beginners to intermediate learners: every pattern with real sentences and a translation."}
-            </p>
-          </div>
-          {tabs.length > 1 && <Tabs label="Language" value={lang} onChange={setLang} items={tabs} />}
+        <div>
+          <h1 className="text-[28px] font-bold tracking-tight md:text-[34px]">Grammar · {languageName}</h1>
+          <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-2">
+            {reference.data?.intro ??
+              "A working reference for beginners to intermediate learners: every pattern with real sentences and a translation."}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex min-w-[260px] flex-1 items-center gap-2 rounded-2xl border border-white/12 bg-black/25 px-4 sm:max-w-md">

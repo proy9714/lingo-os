@@ -32,6 +32,7 @@ from sqlalchemy import Connection, text
 
 REACH_FIRST, REACH_EVERY = 5, 8  # the 6th place, then every 8th, goes to content outside your band
 CHALLENGE_PER_EASY = 2
+REACH_SCREEN, REACH_LOOKAHEAD = 24, 12  # a challenge's channel shouldn't be one already in the last 24 places
 
 # Words in titles, channel and site names that say who something is made for and what it is. Matched case-blind as
 # the start of a word (so "doku" finds "Dokumentation"); a trailing "$" asks for the whole word. Scripts without
@@ -227,9 +228,15 @@ def interleave_reach(core: list[dict[str, Any]], reach: list[dict[str, Any]], sc
                      *, first: int = REACH_FIRST, every: int = REACH_EVERY) -> list[dict[str, Any]]:
     """Your band's list with content outside it placed at regular intervals (best first, mostly challenges), then the
     rest of it after the band runs out. Nothing is dropped."""
+    from app.services.catalog import name_key
+    from app.services.taste import owner_of
+
     challenges = sorted((i for i in reach if i.get("reach") == "challenge"), key=lambda i: (-score_of(i), i["id"]))
     easy = sorted((i for i in reach if i.get("reach") != "challenge"), key=lambda i: (-score_of(i), i["id"]))
     taken = 0
+
+    def owner(item: dict[str, Any]) -> str:
+        return name_key(owner_of(item.get("type", ""), item.get("creator"), item.get("site")) or f"#{item['id']}")
 
     def next_reach() -> dict[str, Any] | None:
         nonlocal taken
@@ -238,7 +245,10 @@ def interleave_reach(core: list[dict[str, Any]], reach: list[dict[str, Any]], sc
         if not source:
             return None
         taken += 1
-        return source.pop(0)
+        # the best one from a channel or site not already in the last screenful, if there is one near the top
+        recent = {owner(i) for i in out[-REACH_SCREEN:]}
+        index = next((n for n, i in enumerate(source[:REACH_LOOKAHEAD]) if owner(i) not in recent), 0)
+        return source.pop(index)
 
     out: list[dict[str, Any]] = []
     queue = list(core)

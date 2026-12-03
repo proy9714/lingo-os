@@ -53,28 +53,6 @@ def test_tts_clip_and_bad_audio(client) -> None:
     assert bad.status_code == 422
 
 
-def test_speaking_check_uses_spoken_answers(client) -> None:
-    started = client.post("/api/level/de/speaking/start").json()
-    item = started["item"]
-    step = client.post(
-        f"/api/level/dictation/{started['assessment_id']}/answer",
-        json={"item_id": item["id"], "typed": item["speak"], "plays": 1},
-    ).json()
-    assert step["feedback"]["accuracy"] == 1.0
-    overview = client.get("/api/level/de/overview").json()
-    assert overview["history"] == []  # not finished yet
-    # finish it: nine more perfect answers
-    for _ in range(9):
-        nxt = step["item"]
-        step = client.post(
-            f"/api/level/dictation/{started['assessment_id']}/answer",
-            json={"item_id": nxt["id"], "typed": nxt["speak"], "plays": 1},
-        ).json()
-    assert step["done"] is True
-    skills = client.get("/api/level/de/overview").json()["skills"]
-    assert skills["speaking"]["band"] == step["result"]["band"] and "listening" not in skills
-
-
 def test_videos_with_a_transcript_can_be_picked_and_shadowed_line_by_line(client) -> None:
     item_id, cue_id = _video_with_line(client)
     with client.app.state.engine.begin() as conn:

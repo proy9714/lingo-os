@@ -96,14 +96,24 @@ early level. The list is now built differently (`recommend.compose`, `ranker.div
   lesson, talk …), from its title, channel, site and how it was found. Channels listed by the Comprehensible Input
   Wiki, feeds marked `learner: true` in `config/sources.yaml`, and titles written in English (none of the languages
   taught is English) count as learner content.
-- **Place by place.** As before, each place goes to the best item after penalties for resembling the last few. Two
+- **Place by place.** As before, each place goes to the best item after penalties for resembling the last few. Four
   rules are added:
-  - Learner and native content each get a bonus while they hold less than half of the last 10 places.
+  - Learner and native content each get a bonus while they hold less than their share of the last 10 places. The
+    native share is learned from how readily you take to each kind (30%–80%, half and half until it's known:
+    [RECOMMENDATION.md](RECOMMENDATION.md#3-will-you-enjoy-it-taste)).
   - One channel or site gets at most 2 of any 8 neighbouring places while others are waiting. When nothing else is
     left, this cap gives way, so nothing is held back.
+  - **Channel fatigue.** Within a screenful (24 places), each item already placed from a channel or site costs its
+    next one 0.4 in log-score (×0.67). The 2-in-8 cap alone still let the best channel take 2 of every 8 places, all
+    the way down.
+  - **Channel heads.** Each place's shortlist holds the next items in score order, the best few of each audience,
+    and also the best waiting item of each of the 10 channels or sites whose best waiting item is best (a heap, kept
+    up to date as items are placed). A channel scored below a long run of close fits from a few others still
+    competes for the first screen.
 - **Reach, not filtering.** Items outside your band are not dropped. The 6th place, then every 8th, goes to one of
-  them, best first: two challenges above your level for each easy one. Their cards say **Challenge** or **Easy
-  practice**, and the Easy / Just right / Hard filter shows them on their own.
+  them, best first: two challenges above your level for each easy one, each from a channel not already among the
+  last 24 places when one of the next 12 is. Their cards say **Challenge** or **Easy practice**, and the Easy / Just
+  right / Hard filter shows them on their own.
 - **Every item exactly once.** The list is a reordering of the candidates, nothing more. A test builds random mixes
   and checks this.
 - **Discovery looks wider too.** Each language has `native_searches` and `native_topics` in `config/sources.yaml`:
@@ -111,9 +121,12 @@ early level. The list is now built differently (`recommend.compose`, `ranker.div
   searches are asked to favour native content and to include one untried topic. Up to half of each search's
   candidates may come from channels not known yet. Several native news and science feeds were added for German and
   Spanish.
-- **Personalisation without overfitting.** Taste still multiplies each item's score. Exploring places, every 7th from
-  the 3rd, still go to items the model is unsure about. The balance and owner rules apply after taste, so a strong
-  liking for one channel brings it up often without letting it take over the list.
+- **Personalisation without overfitting.** Taste still multiplies each item's score. Exploring places, from the 3rd
+  and then every 4th to 8th (as often as new channels tend to work out for you), still go to items the model is
+  unsure about, and the best 4 of those compete wherever they are in the list. The balance, owner and fatigue rules
+  apply after taste, so a strong liking for one channel brings it up often without letting it take over the list.
+- **Discovery follows what you finish.** Half of each run's native searches lean toward the formats you finish, and
+  feeds from sites you read get a bigger share of new articles ([RECOMMENDATION.md](RECOMMENDATION.md#discovery-follows-you-too)).
 
 ## 4. Measurements
 
@@ -132,6 +145,17 @@ with this change (after). Network times vary by a second or two between runs.
 | German Watch, first 24: channels / most from one / native | 1 / 24 / 0 | 14 / 6 / 11 |
 | Spanish Watch, first 24: channels / most from one | 3 / 11 | 6 / 6 |
 
+Later, with channel fatigue and channel heads (German Watch, 2,068 items, learned taste), against the version above:
+
+| | Before | After |
+|---|---|---|
+| first 24: channels / most from one | 11 / 6 | 18 / 3 |
+| first 60: channels / most from one | 15 / 15 | 33 / 6 |
+| exploring places in the first 60 | 1 | 11 |
+| ranking time | 0.93 s | 0.97 s |
+
+`uv run --project backend lingo feed --lang de --shelf watch --json` prints a shelf's list with these counts.
+
 The scripts behind these numbers lived outside the repository. The behaviour they check is covered by the tests:
 `backend/tests/test_search.py` (progressive results, failure isolation, deduplication, paging without repeats, no
 duplicate requests, newest search measured first, nothing left out) and `backend/tests/test_variety.py` (the learner
@@ -143,7 +167,7 @@ and native mix, owner cap, challenges present, every item exactly once, discover
 |---|---|
 | search pipeline, providers, measuring queue, rank | `backend/app/services/search.py`, `backend/app/api/search.py` |
 | labels, reach placement | `backend/app/services/variety.py` |
-| list building (balance, owner cap, exploring) | `backend/app/services/ranker.py` (`diversify`, `_place`) |
+| list building (balance, owner cap, fatigue, channel heads, exploring) | `backend/app/services/ranker.py` (`diversify`, `_place`) |
 | composing each shelf, Today | `backend/app/services/recommend.py` (`compose`, `_build_up_next`) |
 | discovery searches | `backend/app/services/discover.py`, `config/sources.yaml`, `backend/app/ai/prompts/query_gen.md` |
 | podcast directory | `backend/app/services/podcasts.py` (`search`) |

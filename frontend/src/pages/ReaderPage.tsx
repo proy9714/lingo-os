@@ -16,6 +16,7 @@ import { useEngagement } from "../lib/useEngagement";
 import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
 import { DownloadButton } from "../components/DownloadButton";
+import { UpNext } from "../components/UpNext";
 
 /** Reading counts while the page is open and you've scrolled, clicked or moved the mouse in the last 3 minutes. */
 const IDLE_AFTER_MS = 180_000;
@@ -205,6 +206,7 @@ export function ReaderPage() {
           </Button>
         )}
       </nav>
+      {(current >= total || total <= 1) && <UpNext itemId={id} kind="reading" title="Read next" className="pb-4" />}
     </div>
   );
 }

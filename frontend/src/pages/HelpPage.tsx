@@ -267,8 +267,9 @@ const TOPICS: Topic[] = [
               read. <em>Watch now</em> / <em>Read now</em> opens it; <em>Not interested</em> hides it for good.
             </>,
             <>
-              <strong className="text-ink">Also up next</strong> lists four more picks, mixing videos and reading, and never more than
-              two from one channel.
+              <strong className="text-ink">Also up next</strong> lists more picks, mixing videos, podcasts and reading in proportion to
+              the time you've spent on each lately (a kind you haven't tried still gets a place), and never more than two from one
+              channel.
             </>,
             <>
               <strong className="text-ink">Videos for you</strong> and <strong className="text-ink">Articles &amp; books for you</strong>{" "}
@@ -291,7 +292,7 @@ const TOPICS: Topic[] = [
     id: "suggestions",
     title: "How suggestions work",
     summary: "Why you see what you see, and where new content comes from.",
-    keywords: "recommend recommendation i+1 level band known percent coverage background search find new content sources feeds youtube watched dismiss not interested taste learn preferences rating difficulty very easy hard estimated catalogue channels",
+    keywords: "recommend recommendation i+1 level band known percent coverage background search find new content sources feeds youtube watched dismiss not interested taste learn preferences rating difficulty very easy hard estimated catalogue channels up next related series because format documentary interview native explore variety podcast",
     body: (
       <>
         <p>
@@ -329,15 +330,19 @@ const TOPICS: Topic[] = [
         </Bullets>
         <p>
           Then the list is mixed for variety: no run of the same channel, topic or length, and no channel or site takes more than 2
-          of any 8 neighbouring places while others are waiting. On Today, when little of your daily goal is left, things that fit
-          the time left come first.
+          of any 8 neighbouring places while others are waiting. Within a screenful a channel also tires: each video of it already
+          shown makes the next one a little less likely, so even the channel you like most shares the screen with many others,
+          and a good channel further down the list still reaches the first screen. On Today, when little of your daily goal is
+          left, things that fit the time left come first.
         </p>
         <H3>Made for learners, and made for native speakers</H3>
         <p>
           Lessons and slow, clear videos for learners are mixed with things made for native speakers: documentaries,
           interviews, the news, vlogs, podcasts about history or science. Neither kind fills the screen; each card says which it
-          is (<em>For learners</em> or <em>Native</em>) and, when it can tell, its format. Searches for new content look for
-          both, and most of them for native content on topics you like and on a few you haven't tried.
+          is (<em>For learners</em> or <em>Native</em>) and, when it can tell, its format. The mix follows you: half and half to
+          start with, then more native content the more readily you take to it (never less than about a third of either kind).
+          Searches for new content look for both, mostly native content on topics you like, a few you haven't tried, and the
+          kinds of video you finish.
         </p>
         <p>
           Your level decides what comes first, not what you're allowed to see: a few things above it are placed in the list on
@@ -347,12 +352,27 @@ const TOPICS: Topic[] = [
         <H3>Your taste: learned from what you do</H3>
         <p>
           Like a video site's feed, suggestions learn what you enjoy, with no likes needed. Videos you finish or come back to, and
-          articles you read most of, count for their channel or site, their topic and their length. Things you leave after a few
-          seconds, or mark <em>Not interested</em>, count against. Recent behaviour counts most. Channels you've never tried get tried:
-          each channel has an estimate of how likely you are to enjoy it, sure for ones you know well and open for new ones, and each
-          day the ranking draws from it, so promising new channels get their chance and ones you've given up on stop appearing. The card <em>What your suggestions learned</em> on Today
-          shows what it has picked up, and the reasons on each card say why it was suggested ("you often watch …", "similar to
-          things you enjoyed").
+          articles you read most of, count for their channel or site, their format (documentaries, interviews, vlogs …), their
+          topic and their length. Things you leave after a few seconds, or mark <em>Not interested</em>, count against. Recent
+          behaviour counts most, and what you've been into in the last few weeks counts on its own, so a new interest shows up
+          within days. Each thing you enjoyed is also kept as an interest of its own, so football and cooking don't blur into
+          one: a card close to one of them says so (<em>because you watched …</em>), and a copy of something you've already
+          watched, re-uploaded by another channel, sinks.
+        </p>
+        <p>
+          Channels you've never tried get tried: each channel has an estimate of how likely you are to enjoy it, sure for ones you
+          know well and open for new ones, and each day the ranking draws from it, so promising new channels get their chance and
+          ones you've given up on stop appearing. Some places in each list are kept for something new to try, more of them if
+          new channels you try usually work out for you, fewer if they rarely do. The card <em>What your suggestions learned</em>{" "}
+          on Today shows what it has picked up (your time per kind, what you've been into lately, the formats you finish), and the
+          reasons on each card say why it was suggested ("you often watch …", "because you watched …", "a kind you enjoy").
+        </p>
+        <H3>Up next</H3>
+        <p>
+          Beside a video or podcast episode, and at the end of a text, <strong>Up next</strong> suggests what to go on with: the
+          next one in its series first, then more from the same channel, show or site, then things on a similar topic (now and
+          then a podcast episode or an article on the same subject). Each is chosen for your level and taste like every other
+          suggestion.
         </p>
         <H3>Rate how hard things are</H3>
         <p>
@@ -403,7 +423,7 @@ const TOPICS: Topic[] = [
     id: "watch",
     title: "Watch & listen",
     summary: "Videos with a clickable transcript.",
-    keywords: "video youtube player transcript subtitles captions add video local files media history watched shadow",
+    keywords: "video youtube player transcript subtitles captions add video local files media history watched shadow playlist favourites favorites watch later",
     body: (
       <>
         <p>
@@ -437,6 +457,15 @@ const TOPICS: Topic[] = [
           without captions in your language, or in another language, stay where they are with a note (they can still be
           watched, but nothing in them is clickable). If YouTube doesn't answer, your library's results still show, and
           scrolling on (or <strong>Try again</strong>) asks it again. <strong>← Back to suggestions</strong> closes the search.
+        </p>
+        <H3>Whole playlists: Watch later and Favourites</H3>
+        <p>
+          The search finds whole YouTube playlists too (the <strong>Playlists</strong> chip shows only those), and pasting a
+          playlist link opens it. On a playlist, the bookmark saves every video to <strong className="text-ink">Watch later</strong>,
+          in order, and the heart keeps it in <strong className="text-ink">Favourites</strong>, a tab of its own on Watch. A
+          playlist can be on both. Either way its videos open without the network, the player shows the next one, and the next
+          videos' levels are checked for you. Taking it off one list leaves it on the other; taken off both, only the videos you
+          never touched go.
         </p>
         <H3>Adding videos</H3>
         <p>
@@ -546,14 +575,14 @@ const TOPICS: Topic[] = [
     body: (
       <>
         <p>
-          <Go to="/grammar">Grammar</Go> has a reference for German, Spanish and Japanese, from beginner to intermediate: numbered
+          <Go to="/grammar">Grammar</Go> has a reference for every language in the catalogue, from beginner to intermediate: numbered
           sections with tables, a short explanation and real example sentences with translations. Colours show the kind of topic:{" "}
           <span className="font-semibold text-sky-300">structure</span>, <span className="font-semibold text-amber-300">verb forms</span>{" "}
           and <span className="font-semibold text-rose-300">watch-out contrasts</span>, and each ends with a one-page summary.
         </p>
         <Bullets>
           {[
-            "It opens on the language you're learning; the tabs show the others.",
+            "It shows the language you're learning now, and only that one: switch language at the top of the app to see another.",
             "Search (dative, ser, て form …) or filter by kind.",
             "The speaker button reads an example aloud; Aa makes its words clickable for lookups.",
             "Japanese examples show the reading in kana underneath.",
@@ -617,19 +646,18 @@ const TOPICS: Topic[] = [
     id: "level",
     title: "Your level",
     summary: "Always shown as a range, because no test is exact.",
-    keywords: "level lab vocabulary test reading listening speaking estimate range cefr jlpt hours",
+    keywords: "level lab test vocabulary reading estimate range cefr jlpt hours",
     body: (
       <>
         <p>
-          Before you take a test, your level is estimated from your hours, which is a rough guide. <Go to="/level">Level</Go> (the Level
-          Lab) has short tests you take yourself:
+          Before you take the test, your level is estimated from your hours, which is a rough guide. <Go to="/level">Level</Go> (the Level
+          Lab) has one short test you take yourself, in about 4 minutes:
         </p>
         <Bullets>
           {[
-            "Vocabulary (about 5 minutes): do you know these words? Some answers are checked with a meaning question.",
-            "Reading: fill in the missing parts of words in short texts.",
-            "Listening: type what you hear.",
-            "Speaking: repeat sentences after hearing them.",
+            "Pick the meaning of each word, or say you don't know it. Each next word is the one that tells the most about your level.",
+            "A few made-up words are mixed in to see how often you guess, and how quickly you answer counts a little.",
+            "It gives your vocabulary size, your CEFR band (and JLPT for Japanese) and your reading level.",
           ]}
         </Bullets>
         <p>
@@ -727,7 +755,7 @@ const TOPICS: Topic[] = [
     body: (
       <>
         <p>
-          The speaker buttons (lookup panel, sentences, tutor replies, shadowing, grammar examples, the Level Lab listening check) use a
+          The speaker buttons (lookup panel, sentences, tutor replies, shadowing, grammar examples) use a
           neural voice of the language itself, so German sounds German even when your computer only has English voices. The laptop makes
           each clip with Microsoft's speech service (no account) and keeps it, so a sentence is sent once and replays offline.
         </p>
@@ -837,7 +865,7 @@ const TOPICS: Topic[] = [
         <Bullets>
           {[
             "Videos can't be saved for offline (they stream from YouTube or the laptop). Manga reads at home only.",
-            "Android's in-app browser has no speech recognition: for the tutor and speaking checks, type instead (recording yourself in shadowing works).",
+            "Android's in-app browser has no speech recognition: for the tutor, type instead (recording yourself in shadowing works).",
             "AI explanations work at home only (the laptop asks the AI service).",
             "Over mobile data the phone can't reach the laptop; it syncs when you're back on the home Wi-Fi.",
           ]}

@@ -635,7 +635,8 @@ const PROVIDER_SHORT: Record<string, string> = {
   wikipedia: "Wikipedia",
 };
 
-/** A whole playlist in the results: opens its page (its videos in order); the bookmark saves all of it to Watch later. */
+/** A whole playlist in the results: opens its page (its videos in order); the bookmark saves all of it to Watch later,
+ * the heart to Favourites. */
 function PlaylistCard({ lang, result }: { lang: string; result: SearchResult }) {
   const playlistId = result.playlist_id as string;
   return (
@@ -648,14 +649,19 @@ function PlaylistCard({ lang, result }: { lang: string; result: SearchResult }) 
         <PlaylistPicture videoId={result.thumbnail_video} count={result.video_count} className="px-2 pt-3" />
         <PlaylistCardText result={result} />
       </Link>
-      <SavePlaylistButton
-        lang={lang}
-        playlistId={playlistId}
-        title={result.title}
-        saved={result.saved}
-        variant="icon"
-        className="absolute top-5 left-4 transition group-hover:-translate-y-0.5"
-      />
+      <div className="absolute top-5 left-4 flex gap-1.5 transition group-hover:-translate-y-0.5">
+        {(["later", "favourites"] as const).map((list) => (
+          <SavePlaylistButton
+            key={list}
+            lang={lang}
+            playlistId={playlistId}
+            title={result.title}
+            saved={(result.lists ?? []).includes(list)}
+            list={list}
+            variant="icon"
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -667,7 +673,8 @@ function PlaylistCardText({ result }: { result: SearchResult }) {
       <span className="truncate text-xs text-ink-3">{result.channel ?? ""}</span>
       <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs text-ink-2">
         <span className="font-semibold text-ink-2">Playlist</span>
-        {result.saved && <span className="text-accent">saved to Watch later</span>}
+        {(result.lists ?? []).includes("later") && <span className="text-accent">in Watch later</span>}
+        {(result.lists ?? []).includes("favourites") && <span className="text-rose-300">in Favourites</span>}
         <span className="text-ink-3">YouTube</span>
       </span>
     </div>

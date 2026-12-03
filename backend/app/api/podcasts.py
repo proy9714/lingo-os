@@ -27,10 +27,14 @@ class Refresh(BaseModel):
 
 @router.get("/search")
 def search(lang: str = Query(..., min_length=2, max_length=8), q: str = Query("", max_length=200), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Shows in the Apple Podcasts directory (learner podcasts in your language when there's no search)."""
+    """Shows in the Apple Podcasts directory (with no search: podcasts for learners in your language and, in turn
+    with them, ones for native speakers on topics that lean toward what you finish)."""
+    from app.services import taste
+
     require_language(conn, lang)
     followed = {s["feed_url"] for s in podcasts.shows(conn, lang)}
-    return {"results": [{**r, "following": r["feed_url"] in followed} for r in podcasts.search(lang, q)]}
+    formats = None if q.strip() else taste.profile(conn, lang).formats
+    return {"results": [{**r, "following": r["feed_url"] in followed} for r in podcasts.search(lang, q, formats=formats)]}
 
 
 @router.get("")

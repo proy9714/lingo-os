@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { ApiError, api } from "./client";
 import { forget, resetOrders } from "../lib/stableOrder";
-import type { FeedPage, FeedShelf, GrammarReference, LevelFilter, Language, LibraryState, Settings, Shelf, UpNext } from "./types";
+import type { FeedPage, FeedShelf, GrammarReference, LevelFilter, Language, LibraryState, PlaylistListName, RelatedList, Settings, Shelf, UpNext } from "./types";
 import { useSyncState } from "../sync/remote";
 
 /** Polling stops while the laptop or server is out of reach (it starts again once it answers). */
@@ -307,7 +307,7 @@ export function useContentMutation<TVars, TData>(fn: (vars: TVars) => Promise<TD
   });
 }
 
-const SUGGESTION_KEYS = [["feed"], ["recommend"], ["content"], ["content-item"], ["discover-pool"], ["taste"], ["evidence"]];
+const SUGGESTION_KEYS = [["feed"], ["recommend"], ["related"], ["content"], ["content-item"], ["discover-pool"], ["taste"], ["evidence"]];
 
 /** Take an item off every suggestion list in the cache at once, before the server answers. */
 async function removeFromSuggestions(qc: ReturnType<typeof useQueryClient>, id: number) {
@@ -317,6 +317,7 @@ async function removeFromSuggestions(qc: ReturnType<typeof useQueryClient>, id: 
     data ? { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((i) => i.id !== id) })) } : data,
   );
   qc.setQueriesData<UpNext>({ queryKey: ["recommend"] }, (data) => (data ? { ...data, picks: data.picks.filter((i) => i.id !== id) } : data));
+  qc.setQueriesData<RelatedList>({ queryKey: ["related"] }, (data) => (data ? { ...data, items: data.items.filter((i) => i.id !== id) } : data));
 }
 
 /** Not interested: hidden from suggestions for good. */
@@ -363,18 +364,18 @@ export const usePlaylist = (lang: string, id: string) =>
     staleTime: 30_000,
   });
 
-/** The playlists saved to Watch later, with how far you've got through each. */
-export const useSavedPlaylists = (lang: string) =>
+/** The playlists saved to one list (Watch later or Favourites), with how far you've got through each. */
+export const useSavedPlaylists = (lang: string, list: PlaylistListName) =>
   useQuery({
-    queryKey: ["playlists", lang],
-    queryFn: () => api.savedPlaylists(lang),
+    queryKey: ["playlists", lang, list],
+    queryFn: () => api.savedPlaylists(lang, list),
   });
 
-/** Save a whole playlist to Watch later, or take it off. */
+/** Save a whole playlist to Watch later or Favourites, or take it off that list. */
 export function useSavePlaylist(lang: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; saved: boolean }) => api.savePlaylist(lang, v.id, v.saved),
+    mutationFn: (v: { id: string; saved: boolean; list: PlaylistListName }) => api.savePlaylist(lang, v.id, v.saved, v.list),
     onSettled: () => {
       for (const key of [["playlist"], ["playlists"], ["search"], ["content"], ["feed"]]) void qc.invalidateQueries({ queryKey: key });
     },
@@ -644,6 +645,10 @@ export function useRateDifficulty() {
 }
 
 export const useTaste = (lang: string) => useQuery({ queryKey: ["taste", lang], queryFn: () => api.taste(lang), staleTime: 60_000 });
+
+/** Up next beside a video or episode, and after a text: the next in its series, more from its source, similar topics. */
+export const useRelated = (id: number, n = 8) =>
+  useQuery({ queryKey: ["related", id, n], queryFn: () => api.related(id, n), staleTime: 60_000, enabled: Number.isFinite(id) && id > 0 });
 
 // The grammar reference ships inside the app (frontend/src/generated/grammar, written by `lingo grammar export`), one
 // small file per language loaded when its page opens: instant, and it works offline on the computer and the phone.

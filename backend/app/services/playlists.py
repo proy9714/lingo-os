@@ -1,14 +1,17 @@
-"""YouTube playlists: open one to see its videos in order, save a whole one to Watch later, take it off again.
+"""YouTube playlists: open one to see its videos in order, save a whole one to Watch later or to Favourites, take it off.
 
-A saved playlist is a `collections` row (kind youtube_playlist; metadata: playlist_id, saved_at, count). Each of its
-videos is a content item whose metadata `playlists` maps the playlist's id to the video's place in it (from 1), so a
-video in two saved playlists belongs to both. Saving a single video for later (metadata saved_at) is separate: Watch
-later lists those one by one and each saved playlist once, with how far you've got through it.
+A saved playlist is a `collections` row (kind youtube_playlist; metadata: playlist_id, saved_at, count, lists). `lists`
+says which lists it's on: "later" (Watch later), "favourites" (Favourites) or both; a playlist saved before Favourites
+existed has no `lists` and is on Watch later. Each of its videos is a content item whose metadata `playlists` maps the
+playlist's id to the video's place in it (from 1), so a video in two saved playlists belongs to both. Saving a single
+video for later (metadata saved_at) is separate: Watch later lists those one by one and each saved playlist once, with
+how far you've got through it; Favourites lists the favourite playlists the same way.
 
 Saving reads the whole playlist from YouTube (up to MAX_SAVE videos) and stores its videos at once, so the playlist
 opens without the network afterwards; the levels of the next videos you'll watch (MEASURE_AHEAD of each saved
 playlist) are then checked in the background (jobs/playlists.py). Taking a playlist off leaves alone every video you
-opened, watched or saved on its own; the others go back to being plain suggestions.
+opened, watched or saved on its own; the others go back to being plain suggestions. Taking it off one list while it's
+on the other only changes `lists`: its videos stay.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from app.timeutil import to_iso, utc_now
 PAGE = 50
 MAX_SAVE = 1000
 MEASURE_AHEAD = 24
+LISTS = ("later", "favourites")  # Watch later, Favourites
 CACHE_SECONDS = 10 * 60
 
 _CACHE: dict[tuple[str, str, int, int], tuple[float, tuple[youtube.Playlist, list[tuple[int, youtube.Listing]]]]] = {}
@@ -50,6 +54,20 @@ def member_path(playlist_id: str) -> str:
 
 def url_of(playlist_id: str) -> str:
     return f"https://www.youtube.com/playlist?list={playlist_id}"
+
+
+def lists_of(meta: dict[str, Any]) -> list[str]:
+    """The lists a saved playlist is on, in LISTS order (one saved before Favourites existed is on Watch later)."""
+    if not meta.get("saved_at"):
+        return []
+    on = set(meta.get("lists", ["later"]) or [])
+    return [name for name in LISTS if name in on]
+
+
+def _check_list(name: str) -> str:
+    if name not in LISTS:
+        raise PlaylistError(f"Unknown list '{name}': use one of {', '.join(LISTS)}.")
+    return name
 
 
 # ------------------------------------------------------------------ reading from YouTube
@@ -87,20 +105,20 @@ def saved_row(conn: Connection, lang: str, playlist_id: str) -> dict[str, Any] |
     return {"id": row[0], "title": row[1], "channel": row[2], "url": row[3], "metadata": json.loads(row[4] or "{}")}
 
 
-def saved_ids(conn: Connection, lang: str, playlist_ids: list[str]) -> set[str]:
-    """Which of these playlists you've saved (search marks them)."""
+def saved_lists(conn: Connection, lang: str, playlist_ids: list[str]) -> dict[str, list[str]]:
+    """Which of these playlists you've saved, and on which lists (search marks them)."""
     if not playlist_ids:
-        return set()
+        return {}
     marks = ",".join(f":p{n}" for n in range(len(playlist_ids)))
     rows = conn.execute(
         text(
-            "SELECT json_extract(metadata_json, '$.playlist_id') FROM collections WHERE language_code = :l "
+            "SELECT json_extract(metadata_json, '$.playlist_id'), metadata_json FROM collections WHERE language_code = :l "
             f"AND kind = 'youtube_playlist' AND json_extract(metadata_json, '$.saved_at') IS NOT NULL "
             f"AND json_extract(metadata_json, '$.playlist_id') IN ({marks})"
         ),
         {"l": lang, **{f"p{n}": p for n, p in enumerate(playlist_ids)}},
     ).all()
-    return {r[0] for r in rows}
+    return {r[0]: lists_of(json.loads(r[1] or "{}")) for r in rows}
 
 
 def _entry(index: int, video_id: str, title: str, channel: str | None, duration: int | None,
@@ -190,6 +208,7 @@ def page(conn: Connection, lang: str, playlist_id: str, offset: int = 0, limit: 
         enqueue(conn, "fetch_subtitles", {"lang": lang}, lane="net")
     return {
         "playlist_id": playlist_id, "url": url_of(playlist_id), **head, "saved": saved is not None,
+        "lists": lists_of(saved["metadata"]) if saved else [],
         "saved_at": saved["metadata"].get("saved_at") if saved else None,
         "summary": summary(conn, playlist_id) if saved else None,
         "measuring": measuring, "entries": entries, "offset": offset, "more": more,
@@ -229,8 +248,11 @@ def summary(conn: Connection, playlist_id: str) -> dict[str, Any]:
     }
 
 
-def saved_list(conn: Connection, lang: str) -> list[dict[str, Any]]:
-    """Your saved playlists, most recently saved first, each with how far you've got through it."""
+def saved_list(conn: Connection, lang: str, list_name: str | None = None) -> list[dict[str, Any]]:
+    """Your saved playlists (those on `list_name` when given), most recently saved first, each with how far you've got
+    through it."""
+    if list_name is not None:
+        _check_list(list_name)
     rows = conn.execute(
         text(
             "SELECT id, title, creator, metadata_json FROM collections WHERE language_code = :l AND kind = 'youtube_playlist' "
@@ -244,8 +266,11 @@ def saved_list(conn: Connection, lang: str) -> list[dict[str, Any]]:
         playlist_id = meta.get("playlist_id")
         if not playlist_id or not youtube.PLAYLIST_ID.match(playlist_id):
             continue
+        lists = lists_of(meta)
+        if list_name is not None and list_name not in lists:
+            continue
         out.append({
-            "playlist_id": playlist_id, "url": url_of(playlist_id), "title": title, "channel": channel,
+            "playlist_id": playlist_id, "url": url_of(playlist_id), "title": title, "channel": channel, "lists": lists,
             "count": meta.get("count"), "thumbnail_video": meta.get("thumbnail_video"), "saved_at": meta.get("saved_at"),
             "summary": summary(conn, playlist_id),
         })
@@ -256,11 +281,13 @@ def saved_list(conn: Connection, lang: str) -> list[dict[str, Any]]:
 
 
 def save(conn: Connection, lang: str, playlist_id: str,
-         found: tuple[youtube.Playlist, list[tuple[int, youtube.Listing]]] | None = None) -> dict[str, Any]:
-    """Save the whole playlist to Watch later (again: brought up to date with YouTube, keeping when you first saved it).
-    `found` is the playlist as read from YouTube; read it before the write starts (fetch_all) so the database isn't
-    held while YouTube answers."""
+         found: tuple[youtube.Playlist, list[tuple[int, youtube.Listing]]] | None = None,
+         list_name: str = "later") -> dict[str, Any]:
+    """Save the whole playlist to Watch later, or to Favourites with list_name "favourites" (again, or onto the other
+    list: brought up to date with YouTube, keeping when you first saved it). `found` is the playlist as read from
+    YouTube; read it before the write starts (fetch_all) so the database isn't held while YouTube answers."""
     path = member_path(playlist_id)
+    _check_list(list_name)
     head, videos = found if found is not None else fetch_all(lang, playlist_id)
     if not videos:
         raise PlaylistError("This playlist has no videos that can be watched.")
@@ -273,8 +300,10 @@ def save(conn: Connection, lang: str, playlist_id: str,
         {"l": lang, "p": playlist_id},
     ).first()
     old = json.loads(existing[1] or "{}") if existing else {}
+    lists = set(lists_of(old)) | {list_name}
     meta = {
         **old, "playlist_id": playlist_id, "saved_at": old.get("saved_at") or now, "refreshed_at": now,
+        "lists": [name for name in LISTS if name in lists],
         "count": head.count or len(videos), "channel_url": head.channel_url,
         "thumbnail_video": head.thumbnail_video or videos[0][1].video_id, "saved_videos": len(videos),
     }
@@ -330,10 +359,25 @@ def fetch_all(lang: str, playlist_id: str) -> tuple[youtube.Playlist, list[tuple
     return head, unique
 
 
-def unsave(conn: Connection, lang: str, playlist_id: str) -> dict[str, Any]:
-    """Take the playlist off Watch later. Its videos you opened, watched, saved on their own or have in another saved
-    playlist stay as they are; the rest become suggestions again (and are cleared away like any other in time)."""
+def unsave(conn: Connection, lang: str, playlist_id: str, list_name: str | None = None) -> dict[str, Any]:
+    """Take the playlist off `list_name` (Watch later or Favourites), or off both when it's None. While it's still on
+    the other list nothing else changes. Taken off its last list, its videos you opened, watched, saved on their own or
+    have in another saved playlist stay as they are; the rest become suggestions again (cleared away like any other in
+    time)."""
     path = member_path(playlist_id)
+    if list_name is not None:
+        _check_list(list_name)
+        row = saved_row(conn, lang, playlist_id)
+        remaining = [name for name in lists_of(row["metadata"]) if name != list_name] if row else []
+        if row and remaining:
+            conn.execute(
+                text("UPDATE collections SET metadata_json = :m WHERE id = :id"),
+                {"m": json.dumps({**row["metadata"], "lists": remaining}), "id": row["id"]},
+            )
+            videos = conn.execute(
+                text("SELECT COUNT(*) FROM content_items WHERE json_extract(metadata_json, :path) IS NOT NULL"), {"path": path}
+            ).scalar_one()
+            return {"playlist_id": playlist_id, "saved": True, "lists": remaining, "videos": videos}
     rows = conn.execute(
         text(
             "SELECT id FROM collections WHERE language_code = :l AND kind = 'youtube_playlist' "
@@ -361,7 +405,7 @@ def unsave(conn: Connection, lang: str, playlist_id: str) -> dict[str, Any]:
         )
     for (collection_id,) in rows:
         conn.execute(text("DELETE FROM collections WHERE id = :id"), {"id": collection_id})
-    return {"playlist_id": playlist_id, "saved": False, "videos": len(members)}
+    return {"playlist_id": playlist_id, "saved": False, "lists": [], "videos": len(members)}
 
 
 # ------------------------------------------------------------------ levels, checked in the background

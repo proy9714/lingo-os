@@ -72,7 +72,10 @@ NATIVE_QUERIES = {
     "bn": ("খবর", "ইতিহাস", "বিজ্ঞান", "আলাপ", "কমেডি", "গল্প"),
     "ar": ("أخبار", "تاريخ", "علوم", "حوارات", "كوميديا", "قصص"),
 }
+# what each of those topics is, in the same order for every language (the taste model's format names)
+NATIVE_FORMATS = ("news", "history", "science", "interview", "comedy", "story")
 NATIVE_PER_DAY = 4  # topics browsed per day (Apple's directory allows only so many requests a minute)
+BROWSE_TASTE = 1.5  # how strongly a format you finish pulls its topic into the day's browse: a weight of e^(1.5 × affinity)
 BROWSE_CACHE_SECONDS, SEARCH_CACHE_SECONDS = 6 * 3600, 600
 _FOUND: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
 
@@ -99,9 +102,28 @@ def _alternate(a: list[Any], b: list[Any]) -> list[Any]:
     return _round_robin([a, b])
 
 
-def search(lang: str, query: str | None, limit: int = 20, http: Any = httpx) -> list[dict[str, Any]]:
+def _browse_topics(natives: tuple[str, ...], day: int, formats: dict[str, float] | None) -> list[str]:
+    """The day's native topics to browse. Without taste, a plain rotation; with it (`formats`: what the taste model
+    learned you finish), a weighted draw for the day, so topics you like come up on more days and the rest still do."""
+    import math
+    import random
+
+    count = min(NATIVE_PER_DAY, len(natives))
+    if not formats or not any(abs(v) >= 0.05 for v in formats.values()):
+        return [natives[(day + n) % len(natives)] for n in range(count)]
+    rng = random.Random(day)
+    keyed = []
+    for n, topic in enumerate(natives):
+        fmt = NATIVE_FORMATS[n] if n < len(NATIVE_FORMATS) else None
+        weight = math.exp(BROWSE_TASTE * formats.get(fmt, 0.0)) if fmt else 1.0
+        keyed.append((rng.random() ** (1.0 / weight), n, topic))  # a weighted shuffle (Efraimidis–Spirakis)
+    return [topic for _, _, topic in sorted(keyed, reverse=True)[:count]]
+
+
+def search(lang: str, query: str | None, limit: int = 20, http: Any = httpx, formats: dict[str, float] | None = None) -> list[dict[str, Any]]:
     """Shows matching `query`, from your language's countries at once. With no query: podcasts for learners and,
-    mixed in turn with them, podcasts made for native speakers on a few topics (news, history, science, talk …)."""
+    mixed in turn with them, podcasts made for native speakers on a few topics (news, history, science, talk …),
+    leaning toward the kinds you finish when `formats` gives them."""
     import time
     from concurrent.futures import ThreadPoolExecutor
     from datetime import date
@@ -116,7 +138,7 @@ def search(lang: str, query: str | None, limit: int = 20, http: Any = httpx) -> 
     else:
         natives = NATIVE_QUERIES.get(lang, ())
         day = date.today().toordinal()
-        topics = [natives[(day + n) % len(natives)] for n in range(min(NATIVE_PER_DAY, len(natives)))] if natives else []
+        topics = _browse_topics(natives, day, formats) if natives else []
         asks = [(learner_term, country, "learner") for country in countries] + [(t, countries[0], t) for t in topics]
     key = (lang, typed.casefold())
     cached = _FOUND.get(key)
@@ -464,16 +486,24 @@ def ensure_local_audio(conn: Connection, cfg: AppConfig, item_id: int, http: Any
     return target
 
 
-def to_transcribe(conn: Connection, lang: str, limit: int = 2) -> list[int]:
-    """The best-placed episodes still without a transcript (estimated): Whisper measures these first."""
+def to_transcribe(conn: Connection, lang: str, limit: int = 2, order: list[int] | None = None) -> list[int]:
+    """The episodes still without a transcript (their level only estimated) that Whisper measures first: in the order
+    of your own Listen list when `order` gives it (item ids, best first: what you're most likely to play), else by how
+    well their estimated level fits. Episodes not on your list come after the ones that are."""
+    if limit <= 0:
+        return []
     rows = conn.execute(
         text(
             "SELECT ci.id FROM content_items ci JOIN content_scores cs ON cs.content_item_id = ci.id "
             "WHERE ci.language_code = :l AND ci.type = 'podcast_episode' AND cs.estimated = 1 "
             "AND ci.status NOT IN ('dismissed', 'archived', 'finished') "
             "AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = 'transcribe' AND json_extract(j.payload_json, '$.item_id') = ci.id) "
-            "ORDER BY cs.i1_score DESC, ci.published_at DESC LIMIT :n"
+            "ORDER BY cs.i1_score DESC, ci.published_at DESC"
         ),
-        {"l": lang, "n": limit},
+        {"l": lang},
     ).scalars().all()
-    return list(rows)
+    rows = list(rows)
+    if order:
+        position = {item_id: n for n, item_id in enumerate(order)}
+        rows.sort(key=lambda item_id: position.get(item_id, len(position)))  # stable: the rest keep the fit order
+    return rows[:limit]

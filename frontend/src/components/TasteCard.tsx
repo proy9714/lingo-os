@@ -1,7 +1,34 @@
 import { Link } from "@tanstack/react-router";
 
 import { useTaste } from "../api/hooks";
+import type { TasteSummary } from "../api/types";
 import { Chip, Panel, PanelTitle, Skeleton } from "./ui";
+
+const FORMAT_NAMES: Record<string, string> = {
+  lesson: "lessons", news: "news", documentary: "documentaries", interview: "interviews", vlog: "vlogs", travel: "travel",
+  cooking: "cooking", science: "science", history: "history", story: "stories", music: "music", comedy: "comedy",
+  sport: "sport", tech: "tech", culture: "culture", talk: "talk shows", encyclopedia: "encyclopedia articles",
+};
+const KIND_NAMES = { video: "Videos", podcast: "Podcasts", reading: "Reading", manga: "Manga" } as const;
+const KIND_TONES = { video: "bg-accent", podcast: "bg-emerald-400", reading: "bg-sky-400", manga: "bg-fuchsia-400" } as const;
+
+/** Where your time went lately, per kind of content: Today's short list gives each kind places in proportion. */
+function KindMix({ kinds }: { kinds: NonNullable<TasteSummary["kinds"]> }) {
+  return (
+    <div>
+      <h3 className="mb-1.5 text-xs font-semibold text-ink-3">Your time lately</h3>
+      <div className="flex h-2 overflow-hidden rounded-full bg-white/8" aria-hidden="true">
+        {kinds.map((k) => (
+          <div key={k.kind} className={KIND_TONES[k.kind]} style={{ width: `${Math.max(1.5, k.share * 100)}%` }} />
+        ))}
+      </div>
+      <p className="mt-1.5 text-xs text-ink-2">
+        {kinds.map((k) => `${KIND_NAMES[k.kind]} ${k.share >= 0.01 ? Math.round(k.share * 100) : "<1"}%`).join(" · ")}
+        <span className="text-ink-3"> · Today's picks follow this mix, with room for the rest</span>
+      </p>
+    </div>
+  );
+}
 
 /** What the suggestions have learned from you: channels and topics you enjoy, and your calibrated level. */
 export function TasteCard({ lang }: { lang: string }) {
@@ -39,6 +66,24 @@ export function TasteCard({ lang }: { lang: string }) {
                 {taste.topics.slice(0, 10).join(" · ")}
               </p>
             </div>
+          )}
+          {(taste.lately?.length ?? 0) > 0 && (
+            <div>
+              <h3 className="mb-1.5 text-xs font-semibold text-ink-3">Lately</h3>
+              <p lang={lang} className="text-ink-2">
+                {taste.lately!.slice(0, 8).join(" · ")}
+              </p>
+            </div>
+          )}
+          {(taste.kinds?.length ?? 0) > 0 && <KindMix kinds={taste.kinds!} />}
+          {((taste.formats?.length ?? 0) > 0 || taste.native_share !== undefined) && (
+            <p className="text-xs text-ink-3">
+              {(taste.formats?.length ?? 0) > 0 && `You finish: ${taste.formats!.map((f) => FORMAT_NAMES[f.format] ?? f.format).join(", ")}. `}
+              {(taste.fewer_formats?.length ?? 0) > 0 && `Less often: ${taste.fewer_formats!.map((f) => FORMAT_NAMES[f.format] ?? f.format).join(", ")}. `}
+              {taste.native_share !== undefined &&
+                `Your lists aim for about ${Math.round(taste.native_share * 100)}% made for native speakers`}
+              {taste.explore_every ? `, and one place in ${taste.explore_every} for something new to try.` : "."}
+            </p>
           )}
           {(taste.less_of.length > 0 || taste.lengths.length > 0) && (
             <p className="text-xs text-ink-3">

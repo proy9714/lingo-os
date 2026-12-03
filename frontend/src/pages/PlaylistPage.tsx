@@ -16,8 +16,8 @@ const CHECK_AHEAD = 24; // as services/playlists.py MEASURE_AHEAD: the next vide
 
 /**
  * A YouTube playlist: its videos in order, each with its level once known and whether you've watched it. Save it and the
- * whole playlist goes to Watch later (in order, readable offline); the next videos' levels are then checked in the
- * background and filled in here.
+ * whole playlist goes to Watch later or Favourites (in order, readable offline); the next videos' levels are then
+ * checked in the background and filled in here.
  */
 export function PlaylistPage() {
   const { playlistId } = useParams({ from: "/watch/playlist/$playlistId" });
@@ -105,7 +105,14 @@ export function PlaylistPage() {
                 {started ? `Continue: #${target.index}` : "Play from the start"}
               </button>
             )}
-            <SavePlaylistButton lang={code} playlistId={head.playlist_id} title={head.title} saved={head.saved} />
+            <SavePlaylistButton lang={code} playlistId={head.playlist_id} title={head.title} saved={head.lists.includes("later")} list="later" />
+            <SavePlaylistButton
+              lang={code}
+              playlistId={head.playlist_id}
+              title={head.title}
+              saved={head.lists.includes("favourites")}
+              list="favourites"
+            />
             <a
               href={head.url}
               target="_blank"
@@ -117,7 +124,8 @@ export function PlaylistPage() {
           </div>
           {!head.saved && (
             <p className="text-xs text-ink-3">
-              Saving puts every video in Watch later, in this order, as one playlist; the next ones' levels are checked for you.
+              Saving puts every video in Watch later or Favourites, in this order, as one playlist; the next ones' levels are
+              checked for you.
             </p>
           )}
           {open.isError && (

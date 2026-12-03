@@ -92,6 +92,16 @@ def recommend(
     return up_next(conn, lang, n)
 
 
+@router.get("/content/{item_id}/related")
+def related(item_id: int, n: int = Query(8, ge=1, le=24), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Up next, beside a video or episode and after a text: the next in its series, more from its channel or site, and
+    things on a similar topic, ranked for you like every other suggestion."""
+    try:
+        return ranking.related(conn, item_id, n)
+    except content.ContentError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 class SeenRequest(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
 
