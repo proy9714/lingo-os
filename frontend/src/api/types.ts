@@ -29,7 +29,8 @@ export interface SearchResult {
   also: string[];
   /** its place in its provider's own list */
   position: number;
-  state: "measuring" | "ready" | "no_captions" | "failed" | "other_language" | "unchecked";
+  /** "playlist": a whole YouTube playlist (not measured itself: it opens on its own page) */
+  state: "measuring" | "ready" | "no_captions" | "failed" | "other_language" | "unchecked" | "playlist";
   error: string | null;
   title: string;
   url: string | null;
@@ -39,6 +40,14 @@ export interface SearchResult {
   video_id: string | null;
   channel: string | null;
   duration_sec: number | null;
+  /** set for a playlist result */
+  playlist_id: string | null;
+  /** how many videos the playlist has, when YouTube says */
+  video_count: number | null;
+  /** a video whose picture stands for the playlist */
+  thumbnail_video: string | null;
+  /** a playlist you've saved to Watch later */
+  saved: boolean;
   /** relevance × fit for your level × taste; null while its level is still being checked */
   rank: number | null;
   /** right for your level and not seen yet: marked, never moved or filtered */
@@ -95,6 +104,73 @@ export interface SearchState {
   /** your taste has been taken into account in `rank` */
   ranked: boolean;
   timing: { first_result_ms: number | null; elapsed_ms: number };
+}
+
+/** One video of a playlist, at its place in it (from 1); `item` once the video is in the app. */
+export interface PlaylistEntry {
+  index: number;
+  video_id: string;
+  title: string;
+  channel: string | null;
+  duration_sec: number | null;
+  item: {
+    id: number;
+    coverage: number | null;
+    band: string | null;
+    estimated: boolean;
+    expected_unknown: number | null;
+    watched: boolean;
+    progress: number;
+    transcript_kind: string | null;
+    captions: string | null;
+    /** saved to Watch later on its own too */
+    later: boolean;
+  } | null;
+}
+
+/** How far you've got through a saved playlist, and its level so far (from the videos checked). */
+export interface PlaylistSummary {
+  videos: number;
+  watched: number;
+  /** videos whose level has been checked */
+  measured: number;
+  /** mean share of known words in the checked videos */
+  coverage: number | null;
+  bands: Record<string, number>;
+  /** the first video you haven't watched, in the playlist's order */
+  next: { id: number; title: string; video_id: string; index: number; progress: number } | null;
+}
+
+/** A page of a YouTube playlist (services/playlists.py): a saved one is read from the app, another from YouTube. */
+export interface PlaylistPage {
+  playlist_id: string;
+  url: string;
+  title: string;
+  channel: string | null;
+  channel_url: string | null;
+  /** how many videos YouTube says it has */
+  count: number | null;
+  thumbnail_video: string | null;
+  saved: boolean;
+  saved_at: string | null;
+  summary: PlaylistSummary | null;
+  /** the levels of the next videos are being checked in the background */
+  measuring: boolean;
+  entries: PlaylistEntry[];
+  offset: number;
+  more: boolean;
+}
+
+/** A playlist saved to Watch later. */
+export interface SavedPlaylist {
+  playlist_id: string;
+  url: string;
+  title: string;
+  channel: string | null;
+  count: number | null;
+  thumbnail_video: string | null;
+  saved_at: string | null;
+  summary: PlaylistSummary;
 }
 
 export interface WordMove {

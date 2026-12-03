@@ -350,6 +350,37 @@ export function useLater() {
   });
 }
 
+const PLAYLIST_PAGE = 50; // the server's page size for a playlist (services/playlists.py PAGE)
+
+/** A YouTube playlist's videos in order, a page at a time; polls while the next videos' levels are being checked. */
+export const usePlaylist = (lang: string, id: string) =>
+  useInfiniteQuery({
+    queryKey: ["playlist", lang, id],
+    queryFn: ({ pageParam }) => api.playlist(lang, id, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.more ? last.offset + PLAYLIST_PAGE : undefined),
+    refetchInterval: (query) => (query.state.data?.pages[0]?.measuring ? 4000 : false),
+    staleTime: 30_000,
+  });
+
+/** The playlists saved to Watch later, with how far you've got through each. */
+export const useSavedPlaylists = (lang: string) =>
+  useQuery({
+    queryKey: ["playlists", lang],
+    queryFn: () => api.savedPlaylists(lang),
+  });
+
+/** Save a whole playlist to Watch later, or take it off. */
+export function useSavePlaylist(lang: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; saved: boolean }) => api.savePlaylist(lang, v.id, v.saved),
+    onSettled: () => {
+      for (const key of [["playlist"], ["playlists"], ["search"], ["content"], ["feed"]]) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
 /** Mark something as already watched (or undo it). It leaves the suggestions at once and joins the Watched tab. */
 export function useMarkWatched() {
   const qc = useQueryClient();

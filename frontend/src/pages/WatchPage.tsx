@@ -1,12 +1,13 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
 import { api } from "../api/client";
-import { useActiveLanguage, useContentMutation, useEvidence, useLibrary, useMarkWatched, usePool } from "../api/hooks";
+import { useActiveLanguage, useContentMutation, useEvidence, useLibrary, useMarkWatched, usePool, useSavedPlaylists } from "../api/hooks";
 import type { ContentItem } from "../api/types";
 import { DifficultyRating } from "../components/DifficultyRating";
 import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { LaterList } from "../components/Later";
+import { playlistIdFrom } from "../components/Playlists";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
@@ -24,7 +25,9 @@ export function WatchPage() {
   const searching = useSearchShown(code);
   const pool = usePool(code).data;
   const watched = useLibrary(code, "watch", "watched", "").data?.pages[0]?.total;
-  const later = useLibrary(code, "watch", "later", "").data?.pages[0]?.total;
+  const laterVideos = useLibrary(code, "watch", "later", "").data?.pages[0]?.total;
+  const laterPlaylists = useSavedPlaylists(code).data?.playlists.length ?? 0;
+  const later = (laterVideos ?? 0) + laterPlaylists;
 
   return (
     <div className="flex flex-col gap-5">
@@ -79,17 +82,21 @@ export function WatchPage() {
 
 function AddVideoPanel({ lang }: { lang: string }) {
   const [url, setUrl] = useState("");
+  const playlistId = playlistIdFrom(url);
+  const navigate = useNavigate();
   const add = useContentMutation((link: string) => api.addYouTube(lang, link));
   const scan = useContentMutation(() => api.scanMedia());
   return (
     <Panel aria-labelledby="t-add" className="grid gap-6 md:grid-cols-2">
       <div>
-        <PanelTitle id="t-add">Add a YouTube video</PanelTitle>
+        <PanelTitle id="t-add">Add a YouTube video or playlist</PanelTitle>
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (url.trim()) add.mutate(url.trim(), { onSuccess: () => setUrl("") });
+            // a playlist link (without a video in it) opens the playlist: watch it in order, or save all of it
+            if (playlistId && !/[?&]v=|youtu\.be\//.test(url)) void navigate({ to: "/watch/playlist/$playlistId", params: { playlistId } });
+            else if (url.trim()) add.mutate(url.trim(), { onSuccess: () => setUrl("") });
           }}
         >
           <label className="text-xs font-medium text-ink-2" htmlFor="yt-url">
@@ -100,13 +107,21 @@ function AddVideoPanel({ lang }: { lang: string }) {
               id="yt-url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=…"
+              placeholder="A video or playlist link: https://www.youtube.com/…"
               className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/14 bg-surface px-3 text-sm text-ink placeholder:text-ink-3"
             />
             <Button type="submit" variant="primary" disabled={add.isPending || !url.trim()}>
               {add.isPending ? "Adding…" : "Add"}
             </Button>
           </div>
+          {playlistId && /[?&]v=|youtu\.be\//.test(url) && (
+            <p className="text-sm text-ink-2">
+              This video is part of a playlist.{" "}
+              <Link to="/watch/playlist/$playlistId" params={{ playlistId }} className="font-semibold text-accent underline">
+                Open the whole playlist
+              </Link>
+            </p>
+          )}
           {add.isError && <p role="alert" className="text-sm text-red-200">{add.error.message}</p>}
           {add.data && (
             <p className="text-sm text-good">

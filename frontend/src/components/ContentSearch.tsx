@@ -8,6 +8,7 @@ import { displayTitle } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { LevelChip, readingMinutes, videoThumb } from "./cards";
 import { ListFooter } from "./ListFooter";
+import { PlaylistPicture, SavePlaylistButton, playlistIdFrom } from "./Playlists";
 import { GRID, Spinner } from "./Suggestions";
 import { Button, Skeleton, cx } from "./ui";
 
@@ -65,14 +66,15 @@ export function useSearchShown(lang: string): boolean {
 }
 
 /**
- * Search YouTube and your library (Watch), or the news, Wikipedia and your library (Read), in the language you're
- * learning. The places searched answer side by side and each one's results show the moment it answers, in the order
+ * Search YouTube (videos and whole playlists) and your library (Watch), or the news, Wikipedia and your library (Read),
+ * in the language you're learning. The places searched answer side by side and each one's results show the moment it answers, in the order
  * they came; each result's level is then checked in the background and filled in on its card. Nothing found is left
  * out: results that suit your level are marked, and "Best for you" puts them first. Scrolling on asks every place
  * for its next page (backend services/search.py).
  */
 export function ContentSearch({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const shown = useShownSearch(lang);
   const searchId = shown.id;
   const [query, setQuery] = useState(shown.q);
@@ -102,6 +104,12 @@ export function ContentSearch({ lang, languageName, kind }: { lang: string; lang
   const run = (q: string) => {
     const clean = q.trim().replace(/\s+/g, " ");
     if (!clean) return;
+    // a pasted playlist link opens that playlist (a link to a video in a playlist is searched like any other words)
+    const playlistId = kind === "video" && !/[?&]v=|youtu\.be\//.test(clean) ? playlistIdFrom(clean) : null;
+    if (playlistId) {
+      void navigate({ to: "/watch/playlist/$playlistId", params: { playlistId } });
+      return;
+    }
     setQuery(clean);
     const next = [clean, ...recent.filter((r) => r.toLowerCase() !== clean.toLowerCase())].slice(0, RECENT_MAX);
     setRecent(next);
@@ -279,7 +287,9 @@ function SearchBox({
               else onClear();
             }
           }}
-          placeholder={kind === "video" ? `Search YouTube in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`}
+          placeholder={
+            kind === "video" ? `Search YouTube videos and playlists in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
+          }
           className="focus-in-frame min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
           enterKeyHint="search"
         />
@@ -390,7 +400,27 @@ const STATE_NOTE: Record<SearchResult["state"], string | null> = {
   no_captions: "No captions in the language",
   other_language: "Seems to be in another language",
   failed: "Couldn't be read here",
+  playlist: null,
 };
+
+type Shown = "all" | "videos" | "playlists";
+
+/**
+ * "All", as on YouTube: the videos in their order with a playlist after every sixth (from the third); the rest of the
+ * playlists show under "Playlists", and join "All" at the end once no more videos are coming. Cards already on screen
+ * never move: a playlist only takes a place once the videos before it are there.
+ */
+function mixPlaylists(results: SearchResult[], videosComing: boolean): SearchResult[] {
+  const videos = results.filter((r) => !r.playlist_id);
+  const playlists = results.filter((r) => r.playlist_id);
+  const out: SearchResult[] = [];
+  let next = 0;
+  videos.forEach((video, n) => {
+    out.push(video);
+    if (n % 6 === 2 && next < playlists.length) out.push(playlists[next++]);
+  });
+  return videosComing ? out : [...out, ...playlists.slice(next)];
+}
 
 /** "Best for you": checked and right for your level first, then by fit and taste, still-measuring ones last. */
 function bestFirst(a: SearchResult, b: SearchResult): number {
@@ -417,6 +447,7 @@ function Results({
 }) {
   const qc = useQueryClient();
   const [sorted, setSorted] = useState<string[] | null>(null);
+  const [type, setType] = useState<Shown>("all");
   const more = useMutation({
     mutationFn: () => api.searchMore(state.id),
     onSuccess: (next) => qc.setQueryData(["search", next.id], next),
@@ -433,13 +464,17 @@ function Results({
   // re-armed whenever results arrive or a place finishes answering, so a short page loads the next one
   const scroll = useInfiniteList(pager, state.results.length * 16 + state.running);
 
+  const playlistsAsked = state.providers.some((p) => p.name === "playlists");
+  const videosComing = state.providers.some((p) => p.name !== "playlists" && (p.state === "running" || p.more));
   const shown = useMemo(() => {
-    if (!sorted) return state.results;
-    const byKey = new Map(state.results.map((r) => [r.key, r]));
+    const kept = state.results.filter((r) => (type === "videos" ? !r.playlist_id : type === "playlists" ? Boolean(r.playlist_id) : true));
+    if (!sorted) return type === "all" && playlistsAsked ? mixPlaylists(kept, videosComing) : kept;
+    const byKey = new Map(kept.map((r) => [r.key, r]));
     const first = sorted.map((key) => byKey.get(key)).filter((r): r is SearchResult => Boolean(r));
     const placed = new Set(sorted);
-    return [...first, ...state.results.filter((r) => !placed.has(r.key))];
-  }, [state.results, sorted]);
+    return [...first, ...kept.filter((r) => !placed.has(r.key))];
+  }, [state.results, sorted, type, playlistsAsked, videosComing]);
+  const playlistCount = state.results.filter((r) => r.playlist_id).length;
 
   const picks = state.results.filter((r) => r.pick).length;
   const checked = state.results.length - state.pending;
@@ -462,6 +497,19 @@ function Results({
           )}
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
+          {playlistsAsked && (
+            <div role="group" aria-label="Show" className="flex gap-1">
+              <SortButton pressed={type === "all"} onClick={() => setType("all")} hint="Videos, with a few playlists among them">
+                All
+              </SortButton>
+              <SortButton pressed={type === "videos"} onClick={() => setType("videos")} hint="Only single videos">
+                Videos
+              </SortButton>
+              <SortButton pressed={type === "playlists"} onClick={() => setType("playlists")} hint="Only whole playlists: open one, or save all of it">
+                {`Playlists${playlistCount ? ` · ${playlistCount}` : ""}`}
+              </SortButton>
+            </div>
+          )}
           {state.results.length > 1 && (
             <div role="group" aria-label="Order" className="flex gap-1">
               <SortButton pressed={!sorted} onClick={() => setSorted(null)} hint="In the order the results arrived">
@@ -496,9 +544,14 @@ function Results({
         <ul className={GRID}>
           {shown.map((result, n) => (
             <li key={result.key} className="anim-in" style={{ "--i": n % 18 } as React.CSSProperties}>
-              <ResultCard lang={lang} result={result} kind={state.kind} />
+              {result.playlist_id ? <PlaylistCard lang={lang} result={result} /> : <ResultCard lang={lang} result={result} kind={state.kind} />}
             </li>
           ))}
+          {shown.length === 0 && !searching && type !== "all" && (
+            <li className="col-span-full rounded-2xl border border-white/10 bg-white/[0.035] p-5 text-sm text-ink-2">
+              No {type === "playlists" ? "playlists" : "single videos"} found for “{state.query}”.
+            </li>
+          )}
           {searching &&
             Array.from({ length: state.results.length === 0 ? 6 : 3 }, (_, n) => (
               <li key={`wait-${n}`} aria-hidden="true">
@@ -574,7 +627,52 @@ function ProviderBar({ providers }: { providers: SearchProvider[] }) {
   );
 }
 
-const PROVIDER_SHORT: Record<string, string> = { library: "Your library", youtube: "YouTube", news: "News", wikipedia: "Wikipedia" };
+const PROVIDER_SHORT: Record<string, string> = {
+  library: "Your library",
+  youtube: "YouTube",
+  playlists: "YouTube",
+  news: "News",
+  wikipedia: "Wikipedia",
+};
+
+/** A whole playlist in the results: opens its page (its videos in order); the bookmark saves all of it to Watch later. */
+function PlaylistCard({ lang, result }: { lang: string; result: SearchResult }) {
+  const playlistId = result.playlist_id as string;
+  return (
+    <div className="group relative h-full">
+      <Link
+        to="/watch/playlist/$playlistId"
+        params={{ playlistId }}
+        className="relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] text-left transition group-hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.08]"
+      >
+        <PlaylistPicture videoId={result.thumbnail_video} count={result.video_count} className="px-2 pt-3" />
+        <PlaylistCardText result={result} />
+      </Link>
+      <SavePlaylistButton
+        lang={lang}
+        playlistId={playlistId}
+        title={result.title}
+        saved={result.saved}
+        variant="icon"
+        className="absolute top-5 left-4 transition group-hover:-translate-y-0.5"
+      />
+    </div>
+  );
+}
+
+function PlaylistCardText({ result }: { result: SearchResult }) {
+  return (
+    <div className="flex flex-1 flex-col gap-1 p-3">
+      <span className="line-clamp-2 text-[15px] leading-snug font-semibold">{displayTitle(result.title)}</span>
+      <span className="truncate text-xs text-ink-3">{result.channel ?? ""}</span>
+      <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs text-ink-2">
+        <span className="font-semibold text-ink-2">Playlist</span>
+        {result.saved && <span className="text-accent">saved to Watch later</span>}
+        <span className="text-ink-3">YouTube</span>
+      </span>
+    </div>
+  );
+}
 
 function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult; kind: "video" | "article" }) {
   const navigate = useNavigate();

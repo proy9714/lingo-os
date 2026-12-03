@@ -68,7 +68,7 @@ def fake(monkeypatch):
             )
         result["state"] = "ready"
 
-    for name in ("library", "youtube", "news", "wikipedia"):
+    for name in ("library", "youtube", "playlists", "news", "wikipedia"):
         monkeypatch.setitem(search.FETCH, name, provider(name))
     monkeypatch.setattr(search, "_measure", measure)
     yield type("Fake", (), {"calls": calls, "gates": gates, "pages": pages, "errors": errors, "outcomes": outcomes})
@@ -215,7 +215,7 @@ def test_the_search_api_answers_at_once_and_pages(client, fake) -> None:
     started = client.post("/api/search", json={"lang": "de", "kind": "video", "q": "Berlin"})
     assert started.status_code == 200 and time.monotonic() - began < 2  # not held up by the slow provider
     body = started.json()
-    assert body["running"] >= 1 and {p["name"] for p in body["providers"]} == {"library", "youtube"}
+    assert body["running"] >= 1 and {p["name"] for p in body["providers"]} == {"library", "youtube", "playlists"}
     fake.gates["youtube"].set()
     wait_for(lambda: client.get(f"/api/search/{body['id']}").json()["running"] == 0)
     assert client.post(f"/api/search/{body['id']}/more").status_code == 200
