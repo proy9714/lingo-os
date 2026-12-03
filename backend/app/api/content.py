@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
@@ -431,6 +431,23 @@ def mark_watched(item_id: int, body: Watched, conn: Connection = Depends(get_con
     """Already watched / completed: the item leaves the suggestions and shows under Watched. `watched: false` undoes it."""
     try:
         item = content.set_watched(conn, item_id, body.watched)
+    except content.ContentError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    taste.invalidate(item["language"])
+    ranking.invalidate()
+    return item
+
+
+class Opinion(BaseModel):
+    opinion: Literal["like", "dislike"] | None = None
+
+
+@router.post("/content/{item_id}/opinion")
+def set_opinion(item_id: int, body: Opinion, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Like or dislike it (`opinion: null` takes it back). The suggestions learn from both; a disliked item is never
+    suggested again (it stays in your history)."""
+    try:
+        item = content.set_opinion(conn, item_id, body.opinion)
     except content.ContentError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     taste.invalidate(item["language"])

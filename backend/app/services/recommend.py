@@ -85,6 +85,7 @@ def candidates(conn: Connection, lang: str, shelf: str | None = None, *, shown_o
                 "AND EXISTS (SELECT 1 FROM item_impressions ii WHERE ii.content_item_id = ci.id) "
                 if shown_only
                 else "AND ci.status NOT IN ('dismissed', 'archived', 'finished') "
+                "AND COALESCE(json_extract(ci.metadata_json, '$.opinion'), '') <> 'dislike' "
                 "AND (ci.analysis_status = 'done' OR cs.estimated = 1) "
                 f"AND NOT (ci.type IN ({WATCHED_TYPES}) AND {content.WATCHED_SQL})"
             )
@@ -98,6 +99,7 @@ def candidates(conn: Connection, lang: str, shelf: str | None = None, *, shown_o
         if shown_only:
             item["_dismissed"] = bool(meta.get("dismissed_by_you"))
             item["_marked"] = bool(meta.get("marked_watched"))
+            item["_opinion"] = meta.get("opinion")
         item["image"] = meta.get("image")
         item["site"] = meta.get("site")
         item["later"] = bool(meta.get("saved_at"))  # saved to watch, read or listen to later
@@ -397,7 +399,8 @@ def learn_weights(conn: Connection, lang: str, *, force: bool = False) -> dict[s
     for item in shown:
         opened = bool(item.get("opened"))
         engaged = taste.engagement({
-            "type": item["type"], "dismissed_by_you": item["_dismissed"], "seconds": item["seconds"], "marked": item["_marked"],
+            "type": item["type"], "dismissed_by_you": item["_dismissed"], "opinion": item["_opinion"], "seconds": item["seconds"],
+            "marked": item["_marked"],
             "opened": opened, "duration_sec": item["duration_sec"], "status": item["status"], "sessions": item["watched"],
             "progress": item["progress"],
         }) if opened else None
@@ -558,7 +561,7 @@ def related(conn: Connection, item_id: int, n: int = 8) -> dict[str, Any]:
     """Up next, beside a video or episode and after a text, like a video site's "up next": the next one in its series,
     more from its channel, show or site, and things on a similar topic (mostly of the same kind, with a couple of the
     others mixed in), each also as good for you as the rest of your suggestions (the same score: level, taste, words).
-    Nothing you've finished, dismissed or watched."""
+    Nothing you've finished, dismissed, disliked or watched."""
     from app.services.catalog import name_key
 
     row = conn.execute(

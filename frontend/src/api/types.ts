@@ -587,6 +587,9 @@ export interface VoiceList {
   error: string | null;
 }
 
+/** What you thought of something while watching, reading or listening (the thumbs beside it). */
+export type Opinion = "like" | "dislike";
+
 export interface ContentItem {
   id: number;
   published_at?: string | null;

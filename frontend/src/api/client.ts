@@ -1,6 +1,7 @@
 import type {
   Annotation,
   ContentItem,
+  Opinion,
   VoiceList,
   CatalogLanguage,
   StartingPoint,
@@ -422,6 +423,8 @@ export const api = {
     request<ContentItem>(`/api/content/${id}/later`, { method: "POST", body: json({ later }) }),
   markWatched: (id: number, watched = true) =>
     request<ContentItem>(`/api/content/${id}/watched`, { method: "POST", body: json({ watched }) }),
+  setOpinion: (id: number, opinion: Opinion | null) =>
+    request<ContentItem>(`/api/content/${id}/opinion`, { method: "POST", body: json({ opinion }) }),
 
   // Phase 4
   aiStatus: () => request<AiStatus>("/api/ai/status"),

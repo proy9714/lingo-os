@@ -1,8 +1,9 @@
 """What you like to watch, listen to and read, learned from what you do (no ratings needed, like a video site's feed).
 
 Signals, per item, weighted by how recent they are (half-life 120 days):
+  + liked it (the thumbs up beside a video, episode or text): the strongest yes
   + finished it, watched most of it, came back to it, read a good part of it
-  − opened it and left almost at once, or dismissed it ("Not interested")
+  − disliked it (thumbs down), opened it and left almost at once, or dismissed it ("Not interested")
   − (weakly) a card you were shown again and again and never opened
 From these the model learns:
   channels and sites   how much you engage with each one (shrunk toward neutral until there's enough evidence)
@@ -75,6 +76,7 @@ NEW_TRY_PRIOR = (1.0, 1.0)  # Beta prior on enjoying the first thing you try fro
 SHARE_HALF_LIFE_DAYS = 45.0  # time spent per kind of content, and the native share
 NATIVE_RANGE = (0.3, 0.8)
 PASSED_WEIGHT = 0.15  # a card passed by (shown, never opened) is weak evidence against its format and audience
+LIKED = 1.3  # a thumbs up: as strong as watching all of it and coming back
 EXPLORE_RANGE = (4, 8)
 KINDS = ("video", "podcast", "reading", "manga")
 VERBS = {"video": "watched", "podcast": "listened to", "reading": "read", "manga": "read"}
@@ -123,9 +125,13 @@ def format_of(item: dict[str, Any], learner_owners: frozenset[str] = frozenset()
 
 
 def engagement(item: dict[str, Any]) -> float | None:
-    """From −1 (didn't like it) to +1.3 (watched all of it, came back)."""
-    if item["dismissed_by_you"]:
+    """From −1 (didn't like it) to +1.3 (liked it, or watched all of it and came back). A like or dislike you gave
+    outweighs what the time spent suggests."""
+    opinion = item.get("opinion")
+    if opinion == "dislike" or item["dismissed_by_you"]:
         return -1.0
+    if opinion == "like":
+        return LIKED
     seconds = item["seconds"] or 0
     if item.get("marked") and seconds < 60:
         # "already watched / read" without doing it here: you chose it somewhere, but nothing says how much you liked it
@@ -350,18 +356,20 @@ def _signals(conn: Connection, lang: str) -> list[dict[str, Any]]:
             "SELECT ci.id, ci.type, ci.creator, json_extract(ci.metadata_json, '$.site'), ci.duration_sec, ci.word_count, "
             "ci.status, ci.progress, COALESCE(json_extract(ci.metadata_json, '$.dismissed_by_you'), 0), ci.last_opened_at, "
             "COALESCE(SUM(s.active_seconds), 0), COUNT(s.id), MAX(s.started_at), "
-            "COALESCE(json_extract(ci.metadata_json, '$.dismissed_at'), ci.last_opened_at, ci.added_at), "
+            "COALESCE(json_extract(ci.metadata_json, '$.dismissed_at'), json_extract(ci.metadata_json, '$.opinion_at'), "
+            "ci.last_opened_at, ci.added_at), "
             "COALESCE(json_extract(ci.metadata_json, '$.marked_watched'), 0), ci.title, "
-            "json_extract(ci.metadata_json, '$.audience'), MIN(s.started_at) "
+            "json_extract(ci.metadata_json, '$.audience'), MIN(s.started_at), json_extract(ci.metadata_json, '$.opinion') "
             "FROM content_items ci LEFT JOIN activity_sessions s ON s.content_item_id = ci.id "
             "WHERE ci.language_code = :l AND (s.id IS NOT NULL OR ci.last_opened_at IS NOT NULL "
             "OR json_extract(ci.metadata_json, '$.dismissed_by_you') = 1 "
+            "OR json_extract(ci.metadata_json, '$.opinion') IS NOT NULL "
             "OR json_extract(ci.metadata_json, '$.marked_watched') = 1) GROUP BY ci.id"
         ),
         {"l": lang},
     ).all()
     keys = ("id", "type", "creator", "site", "duration_sec", "word_count", "status", "progress", "dismissed_by_you", "last_opened_at",
-            "seconds", "sessions", "last_session", "other_time", "marked", "title", "_meta_audience", "first_session")
+            "seconds", "sessions", "last_session", "other_time", "marked", "title", "_meta_audience", "first_session", "opinion")
     out = []
     for row in rows:
         item = dict(zip(keys, row))

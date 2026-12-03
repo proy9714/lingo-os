@@ -35,9 +35,9 @@ export function HelpPage() {
         <div>
           <h1 className="text-[28px] font-bold tracking-tight md:text-[34px]">Help</h1>
           <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-2">
-            Lingo OS helps you learn German, Spanish and Japanese by watching and reading things you enjoy, at the right level.
-            It picks what to watch and read next, makes every word clickable, tracks your time, and adapts as you improve.
-            Everything stays on this computer.
+            Lingo OS helps you learn a language by watching, listening to and reading things you enjoy, at the right level. It
+            picks what to do next, makes every word clickable, counts your time, and gets better at choosing for you the more
+            you use it. Everything stays on this computer.
           </p>
         </div>
         <label className="flex max-w-xl items-center gap-2 rounded-2xl border border-white/12 bg-black/25 px-4">
@@ -49,7 +49,7 @@ export function HelpPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search help: phone, suggestions, shortcuts, level…"
+            placeholder="Search help: suggestions, like, level, phone…"
             className="min-h-12 w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
           />
         </label>
@@ -146,7 +146,7 @@ function Code({ children }: { children: ReactNode }) {
   return <code className="rounded bg-black/40 px-1.5 py-0.5 text-[13px] text-ink">{children}</code>;
 }
 
-function Go({ to, hash, children }: { to: "/" | "/watch" | "/read" | "/manga" | "/speak" | "/words" | "/grammar" | "/level" | "/settings" | "/reports" | "/connect"; hash?: string; children: ReactNode }) {
+function Go({ to, hash, children }: { to: "/" | "/watch" | "/listen" | "/read" | "/downloads" | "/manga" | "/speak" | "/words" | "/grammar" | "/level" | "/settings" | "/reports" | "/connect"; hash?: string; children: ReactNode }) {
   return (
     <Link to={to} hash={hash} className="font-semibold text-accent hover:underline">
       {children}
@@ -166,6 +166,48 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
   );
 }
 
+/** A worked example, set apart from the explanation around it. */
+function Example({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm">
+      <p className="mb-1 text-xs font-semibold tracking-wide text-accent uppercase">Example</p>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+const STRENGTH = {
+  "strong-for": { label: "Strongly: more like this", tone: "bg-emerald-400/20 text-good", bar: 4 },
+  for: { label: "More like this", tone: "bg-emerald-400/14 text-good", bar: 3 },
+  "some-for": { label: "A little: more like this", tone: "bg-emerald-400/8 text-good", bar: 1 },
+  "some-against": { label: "A little: less like this", tone: "bg-rose-400/10 text-rose-200", bar: 1 },
+  "strong-against": { label: "Strongly: less like this", tone: "bg-rose-400/20 text-rose-200", bar: 4 },
+} as const;
+
+/** What you do, and how much it moves your suggestions toward or away from things like it. */
+function Signals({ rows }: { rows: [string, keyof typeof STRENGTH][] }) {
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {rows.map(([what, strength]) => {
+        const s = STRENGTH[strength];
+        return (
+          <li key={what} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-black/20 px-3 py-2 text-sm">
+            <span className="text-ink">{what}</span>
+            <span className={cx("inline-flex items-center gap-2 rounded-full px-2.5 py-0.5 text-xs font-semibold", s.tone)}>
+              <span aria-hidden="true" className="flex gap-0.5">
+                {[1, 2, 3, 4].map((n) => (
+                  <span key={n} className={cx("h-2 w-1.5 rounded-sm", n <= s.bar ? "bg-current" : "bg-current opacity-20")} />
+                ))}
+              </span>
+              {s.label}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Bullets({ children }: { children: ReactNode[] }) {
   return (
     <ul className="flex list-disc flex-col gap-1.5 pl-5 marker:text-ink-3">
@@ -180,6 +222,57 @@ function Bullets({ children }: { children: ReactNode[] }) {
 
 const TOPICS: Topic[] = [
   {
+    id: "how",
+    title: "How Lingo OS works",
+    summary: "The idea in one minute, and what a day with the app looks like.",
+    keywords: "overview idea how it works basics introduction comprehensible input known words percent learn",
+    body: (
+      <>
+        <p>
+          You pick up a language best from things you <strong className="text-ink">mostly understand</strong>, with a few new words
+          in them. Too easy and there's nothing to learn; too hard and you give up. Lingo OS finds the things in between, about
+          subjects you enjoy, and keeps finding more as you improve.
+        </p>
+        <H3>How it knows what you understand</H3>
+        <p>
+          The app keeps track of the words you know: from your level test, from the words you mark as you go, and from everything
+          you've watched and read. Every video, podcast episode and article is checked word by word against that list.
+        </p>
+        <Example>
+          A 10-minute video contains 1,000 words, and you know 930 of them: it's <strong>93% known</strong>. You'll follow what's
+          going on, and the 70 words you don't know are new words you can work out from the story, many of them heard more than
+          once. That's <em>Just right</em>. A cartoon at 99% would be relaxing but teach you little; the news at 80% would be a
+          struggle.
+        </Example>
+        <H3>A day with the app</H3>
+        <Steps>
+          {[
+            <>
+              <strong className="text-ink">Open Today.</strong> The big card is the best thing for you right now, and more picks
+              wait below it.
+            </>,
+            <>
+              <strong className="text-ink">Watch, listen or read.</strong> Click any word you don't know: its meaning appears on
+              the side. Mark it <em>Learning</em> or <em>Known</em>.
+            </>,
+            <>
+              <strong className="text-ink">Say what you thought</strong>, if you like: a thumbs up or down at the top of the page,
+              and how hard it was when you finish.
+            </>,
+            <>
+              <strong className="text-ink">That's it.</strong> Your time is counted on its own, and everything you do teaches the
+              app what you know, how hard is right for you and what you enjoy. Tomorrow's suggestions are a little better.
+            </>,
+          ]}
+        </Steps>
+        <Tip>
+          There are no flashcards. Words you're learning come back inside new videos and articles, right around when you'd start
+          to forget them. Meeting a word again in a real sentence is what makes it stick.
+        </Tip>
+      </>
+    ),
+  },
+  {
     id: "start",
     title: "Getting started",
     summary: "Five minutes to a useful setup.",
@@ -190,23 +283,23 @@ const TOPICS: Topic[] = [
           {[
             <>
               <strong className="text-ink">Pick a language</strong> with the buttons at the top (add more with <strong>+</strong>).
-              Everything (suggestions, words, time, level) is kept separately per language, and the colours change with it.
+              Everything (suggestions, words, time, level) is kept separately for each language, and the colours change with it.
+            </>,
+            <>
+              <strong className="text-ink">Take the test</strong> (optional, about 4 minutes): <Go to="/level">Level</Go> → Test.
+              Without it the app guesses your level from your hours, which is rougher.
             </>,
             <>
               <strong className="text-ink">Bring in your history</strong> (optional): <Go to="/settings">Settings</Go> → Immersion
-              Tracker → Import. Your past hours count toward your level, and videos you've already watched are never suggested.
+              Tracker → Import. Your past hours count, and videos you've already watched are never suggested.
             </>,
             <>
-              <strong className="text-ink">Measure your level</strong> (optional, about 5 minutes): <Go to="/level">Level</Go> → vocabulary
-              test. Without it, your level is estimated from your hours, which is rougher.
+              <strong className="text-ink">Open Today</strong> and press the big card. New suggestions keep arriving in the
+              background, so the lists fill up within a few minutes.
             </>,
             <>
-              <strong className="text-ink">Open Today</strong> and press the big card: that's the best thing to watch or read next. New
-              suggestions keep arriving in the background.
-            </>,
-            <>
-              <strong className="text-ink">Click any word you don't know</strong> while watching or reading. Mark it as{" "}
-              <em>Learning</em> or <em>Known</em>; that's how the app learns what you know.
+              <strong className="text-ink">Click any word you don't know</strong> while watching or reading, and mark it as{" "}
+              <em>Learning</em> or <em>Known</em>. That's how the app learns what you know.
             </>,
           ]}
         </Steps>
@@ -221,13 +314,12 @@ const TOPICS: Topic[] = [
     id: "languages",
     title: "Languages",
     summary: "Add, switch and remove the languages you learn.",
-    keywords: "language add remove switch french italian romanian portuguese russian korean chinese mandarin variety download dictionary",
+    keywords: "language add remove switch french italian romanian portuguese russian korean chinese mandarin hindi bengali arabic variety download dictionary",
     body: (
       <>
         <p>
           Lingo OS teaches Mandarin Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Russian, German, Japanese, Korean,
-          Italian and Romanian. <Go to="/settings">Settings</Go> → Languages lists them by number of speakers. Arabic reads right to left, and its
-          words are looked up without vowel marks and without the article or pronoun endings glued to them (والناس → ناس).
+          Italian and Romanian. <Go to="/settings">Settings</Go> → Languages lists them by number of speakers.
         </p>
         <Steps>
           {[
@@ -237,9 +329,9 @@ const TOPICS: Topic[] = [
               articles come from.
             </>,
             <>
-              The app downloads what the language needs once, in the background: a language model that finds each word's
-              dictionary form, and a dictionary (10 to 70 MB together). The language appears as soon as it's ready, and the
-              first suggestions start arriving a few minutes later.
+              The app downloads what the language needs once, in the background: a dictionary, and a helper that recognises each
+              word in all its forms (10 to 70 MB together). The language appears as soon as it's ready, and the first suggestions
+              arrive a few minutes later.
             </>,
             <>
               <em>Remove</em> hides a language. Your words, time and history in it are kept: add it again and everything is back.
@@ -247,8 +339,8 @@ const TOPICS: Topic[] = [
           ]}
         </Steps>
         <Tip>
-          Mandarin words show their pinyin in the lookup panel; Korean verbs are looked up by their dictionary form (먹었어요 →
-          먹다). The Grammar page has a reference for each language.
+          Words are looked up by their dictionary form, so different forms of one word count as one: Korean 먹었어요 is looked up as
+          먹다, Arabic والناس as ناس. Mandarin words show their pinyin, and Arabic reads right to left.
         </Tip>
       </>
     ),
@@ -257,19 +349,20 @@ const TOPICS: Topic[] = [
     id: "today",
     title: "The Today page",
     summary: "Your home page: what to do next, and how you're doing.",
-    keywords: "home dashboard up next featured goal streak hours progress",
+    keywords: "home dashboard up next featured goal streak hours progress why this",
     body: (
       <>
         <Bullets>
           {[
             <>
-              <strong className="text-ink">The big card</strong> is the single best pick for you right now: a video or something to
-              read. <em>Watch now</em> / <em>Read now</em> opens it; <em>Not interested</em> hides it for good.
+              <strong className="text-ink">The big card</strong> is the single best pick for you right now: a video, an episode or
+              something to read. <em>Watch now</em> / <em>Read now</em> opens it, <em>Not interested</em> hides it for good, and{" "}
+              <em>Why this?</em> explains in words why it was chosen.
             </>,
             <>
-              <strong className="text-ink">Also up next</strong> lists more picks, mixing videos, podcasts and reading in proportion to
-              the time you've spent on each lately (a kind you haven't tried still gets a place), and never more than two from one
-              channel.
+              <strong className="text-ink">Also up next</strong> lists more picks, mixing videos, podcasts and reading in the same
+              proportions as the time you spend on each (a kind you haven't tried still gets a place), and never more than two from
+              one channel.
             </>,
             <>
               <strong className="text-ink">Videos for you</strong> and <strong className="text-ink">Articles &amp; books for you</strong>{" "}
@@ -280,8 +373,9 @@ const TOPICS: Topic[] = [
               hours, and your level.
             </>,
             <>
-              <strong className="text-ink">Your progress</strong> (further down): the last 7 days, your level, the weekly report, recent
-              sessions, all languages and monthly hours.
+              <strong className="text-ink">Your progress</strong> (further down): the last 7 days, your level, what your
+              suggestions have learned about you, the weekly report, recent sessions, all your languages and monthly hours. When
+              words you're learning move up on their own, <em>Words you've got</em> lists them above the suggestions.
             </>,
           ]}
         </Bullets>
@@ -291,14 +385,20 @@ const TOPICS: Topic[] = [
   {
     id: "suggestions",
     title: "How suggestions work",
-    summary: "Why you see what you see, and where new content comes from.",
-    keywords: "recommend recommendation i+1 level band known percent coverage background search find new content sources feeds youtube watched dismiss not interested taste learn preferences rating difficulty very easy hard estimated catalogue channels up next related series because format documentary interview native explore variety podcast",
+    summary: "Why you see what you see, in plain words, with examples.",
+    keywords: "recommend recommendation i+1 level band known percent coverage taste learn preferences estimated channels up next related series exploring challenge native learners variety why this background search find new content sources youtube",
     body: (
       <>
         <p>
-          Every video and text is analysed word by word against what you know. The <strong className="text-ink">% known</strong> on a
-          card is how much of it you should understand. The best picks are mostly known, with a handful of new words to learn from
-          (often called <em>i+1</em>). Each card has a label:
+          Every suggestion answers one question: <em>of everything you could watch, read or listen to next, what will you
+          understand, enjoy and learn the most from?</em> The app asks three smaller questions about each thing, then mixes the
+          list so it never gets repetitive.
+        </p>
+
+        <H3>1. Can you follow it?</H3>
+        <p>
+          The <strong className="text-ink">% known</strong> on a card is how much of it you should understand. Each card also gets
+          a label:
         </p>
         <ul className="grid gap-2 sm:grid-cols-2">
           {Object.entries(BANDS).map(([key, band]) => (
@@ -308,65 +408,113 @@ const TOPICS: Topic[] = [
             </li>
           ))}
         </ul>
+        <p>
+          What counts as <em>Just right</em> is personal. It starts where research on language learning puts it (roughly 90 to 98%
+          known) and then moves with your difficulty ratings: rate a few things "too easy" and harder ones come up. Listening and
+          reading are tuned separately, because the same words are harder to catch by ear than on a page. Something slightly too
+          easy is treated as better than something slightly too hard.
+        </p>
+        <p>
+          Not everything has been checked word by word yet. Until it is, a video's level is guessed from the same channel's other
+          videos (or a podcast's from the show's other episodes), and its card says <strong>≈ estimated</strong>. The most promising
+          ones are checked in the background, and anything you open is checked straight away.
+        </p>
+
+        <H3>2. Will you enjoy it?</H3>
+        <p>
+          The app pays attention to what you do, the way a video site does. Finishing something, coming back to it or giving it a
+          thumbs up counts in its favour; leaving after a few seconds, a thumbs down or <em>Not interested</em> counts against
+          it. From that it learns which <strong className="text-ink">channels, sites and shows</strong> you like, which{" "}
+          <strong className="text-ink">topics</strong>, which <strong className="text-ink">formats</strong> (documentaries,
+          interviews, vlogs, news, lessons …) and what <strong className="text-ink">length</strong> you usually finish.
+        </p>
+        <Example>
+          You finish three cooking videos from one channel and leave a football match after 20 seconds. Soon you see more from
+          that channel, more cooking from other channels too, and less football. Each interest is kept on its own, so if you also
+          love history documentaries, you get cooking <em>and</em> history, not a blend of the two.
+        </Example>
+        <p>
+          What you've done lately counts most, so a new interest shows up within days, and old habits fade over a few months. The
+          small line on each card says why it was picked: <em>"you often watch …"</em>, <em>"because you watched …"</em>,{" "}
+          <em>"a kind you enjoy"</em>. A copy of something you've already watched, re-uploaded by another channel, sinks far
+          down the list.
+        </p>
+
+        <H3>3. Will it teach you something useful?</H3>
+        <Bullets>
+          {[
+            <>
+              <strong className="text-ink">New words you're ready for.</strong> Common words you don't know yet are worth more than
+              rare ones, and a word that comes up several times is easier to pick up. A video that says <em>Bahnhof</em> five times
+              teaches it; one rare word said once probably won't stick.
+            </>,
+            <>
+              <strong className="text-ink">Words you're starting to forget.</strong> Words you're learning are brought back just as
+              they begin to fade. You marked <em>Spiegel</em> as Learning two weeks ago and haven't met it since: a good video that
+              uses it moves up.
+            </>,
+            <>
+              <strong className="text-ink">Not too fast.</strong> A video spoken much faster than the ones you usually finish counts
+              as harder than its words alone say.
+            </>,
+            <>
+              <strong className="text-ink">Carrying on.</strong> Books and articles you've started, and the next episode of a series
+              you're following, come first.
+            </>,
+          ]}
+        </Bullets>
+
+        <H3>Putting it together: an example</H3>
+        <p>Three videos are waiting, and your "just right" for listening is about 93% known:</p>
+        <ul className="grid gap-2 md:grid-cols-3">
+          {[
+            ["Video A", "Comes first", "93% known, from a channel you like, with useful new words, and it brings back three words you were starting to forget."],
+            ["Video B", "Further down", "98% known, from your favourite channel. Fun, but you'd learn almost nothing new."],
+            ["Video C", "Further down still", "86% known and packed with new words. You'd learn a lot, but you'd struggle to follow it."],
+          ].map(([name, place, text]) => (
+            <li key={name} className="rounded-xl bg-black/20 px-3.5 py-3 text-sm">
+              <p className="font-semibold text-ink">
+                {name} <span className="font-normal text-ink-3">· {place}</span>
+              </p>
+              <p className="mt-1">{text}</p>
+            </li>
+          ))}
+        </ul>
+        <p>
+          If you watch C anyway and rate it <em>Comfortable</em>, your "just right" moves a little toward harder, and next time
+          videos like C rank higher. Press <strong>Why this?</strong> under Today's top pick to see this reasoning for a real
+          suggestion.
+        </p>
+
+        <H3>Mixing it up</H3>
+        <p>Sorted by score alone, the list would be ten videos from one channel about one topic. So the list is built place by place:</p>
+        <Bullets>
+          {[
+            "One channel or site gets at most 2 of any 8 places in a row, and each video it already has on the screen makes the next one a little less likely. Even your favourite channel shares the screen with many others.",
+            "Things made for learners (lessons, slow and clear videos) are mixed with things made for native speakers (documentaries, interviews, vlogs, the news). It starts half and half, then leans toward whichever you take to, but never all one kind. Each card says which it is.",
+            <>
+              Every few places there's <em>something new to try</em>: a channel you've never watched, or something whose level is
+              only estimated. More of these if new things usually work out for you, fewer if they rarely do.
+            </>,
+            <>
+              A few things above your level are placed on purpose, marked <strong>Challenge</strong>, and now and then something easy
+              (<strong>Easy practice</strong>). The level filter (Easy · Just right · Hard) shows any of them on their own.
+            </>,
+            "On Today, when little of your daily goal is left, things that fit the time left come first.",
+          ]}
+        </Bullets>
+
         <H3>What is never suggested</H3>
         <Bullets>
           {[
-            "Videos you've watched: tracked in the app, or listed in your Immersion Tracker history (matched by link or title, so re-uploads are caught too).",
-            "Anything you've finished, and anything you marked Not interested (the × on a card).",
+            "Videos you've watched, in the app or in your Immersion Tracker history (matched by link or title, so re-uploads are caught too).",
+            "Anything you've finished or marked as already watched or read.",
+            <>
+              Anything you gave a thumbs down, or marked <em>Not interested</em> (the × on a card).
+            </>,
           ]}
         </Bullets>
-        <H3>What comes first</H3>
-        <p>
-          Picks that fit your level best come first, then the ranking weighs what each one would do for you:
-        </p>
-        <Bullets>
-          {[
-            "What it teaches: a video whose new words are common, useful ones ranks above one full of rare words.",
-            "Words due again: words you're learning come back through content, spaced out the way memory works (a day after you first meet one, then 2, 4, 8… days). Each is weighted by how long since you last met it. Still no flashcards.",
-            "Speed: a video spoken much faster than the ones you usually finish counts as harder than its words alone say.",
-            "Cards you pass by: a suggestion you've scrolled past a few times without opening sinks a little each time, and so, slowly, does a channel you always skip.",
-            "Books and articles you've started come first, so you can carry on.",
-          ]}
-        </Bullets>
-        <p>
-          Then the list is mixed for variety: no run of the same channel, topic or length, and no channel or site takes more than 2
-          of any 8 neighbouring places while others are waiting. Within a screenful a channel also tires: each video of it already
-          shown makes the next one a little less likely, so even the channel you like most shares the screen with many others,
-          and a good channel further down the list still reaches the first screen. On Today, when little of your daily goal is
-          left, things that fit the time left come first.
-        </p>
-        <H3>Made for learners, and made for native speakers</H3>
-        <p>
-          Lessons and slow, clear videos for learners are mixed with things made for native speakers: documentaries,
-          interviews, the news, vlogs, podcasts about history or science. Neither kind fills the screen; each card says which it
-          is (<em>For learners</em> or <em>Native</em>) and, when it can tell, its format. The mix follows you: half and half to
-          start with, then more native content the more readily you take to it (never less than about a third of either kind).
-          Searches for new content look for both, mostly native content on topics you like, a few you haven't tried, and the
-          kinds of video you finish.
-        </p>
-        <p>
-          Your level decides what comes first, not what you're allowed to see: a few things above it are placed in the list on
-          purpose, marked <strong>Challenge</strong>, and now and then something easy (<strong>Easy practice</strong>). The level
-          filter (Easy · Just right · Hard) shows any of them on their own.
-        </p>
-        <H3>Your taste: learned from what you do</H3>
-        <p>
-          Like a video site's feed, suggestions learn what you enjoy, with no likes needed. Videos you finish or come back to, and
-          articles you read most of, count for their channel or site, their format (documentaries, interviews, vlogs …), their
-          topic and their length. Things you leave after a few seconds, or mark <em>Not interested</em>, count against. Recent
-          behaviour counts most, and what you've been into in the last few weeks counts on its own, so a new interest shows up
-          within days. Each thing you enjoyed is also kept as an interest of its own, so football and cooking don't blur into
-          one: a card close to one of them says so (<em>because you watched …</em>), and a copy of something you've already
-          watched, re-uploaded by another channel, sinks.
-        </p>
-        <p>
-          Channels you've never tried get tried: each channel has an estimate of how likely you are to enjoy it, sure for ones you
-          know well and open for new ones, and each day the ranking draws from it, so promising new channels get their chance and
-          ones you've given up on stop appearing. Some places in each list are kept for something new to try, more of them if
-          new channels you try usually work out for you, fewer if they rarely do. The card <em>What your suggestions learned</em>{" "}
-          on Today shows what it has picked up (your time per kind, what you've been into lately, the formats you finish), and the
-          reasons on each card say why it was suggested ("you often watch …", "because you watched …", "a kind you enjoy").
-        </p>
+
         <H3>Up next</H3>
         <p>
           Beside a video or podcast episode, and at the end of a text, <strong>Up next</strong> suggests what to go on with: the
@@ -374,42 +522,26 @@ const TOPICS: Topic[] = [
           then a podcast episode or an article on the same subject). Each is chosen for your level and taste like every other
           suggestion.
         </p>
-        <H3>Rate how hard things are</H3>
+
+        <H3>Where new things come from</H3>
         <p>
-          Under every video and at the end of every page you read: <strong>Very easy · Easy · Comfortable · Hard · Very hard</strong>.
-          Each rating moves your "just right" level right away, separately for videos and for reading, and every suggestion is
-          re-ranked. Rating a few videos you've already watched (Watch → Watched) is the quickest way to tune it. Click a rating
-          again to remove it.
-        </p>
-        <H3>Already watched or read it?</H3>
-        <p>
-          Hover a suggestion (or tap it on a phone) and press <strong>✓</strong>, or <strong>Already watched</strong> /{" "}
-          <strong>Already read</strong> on Today's top pick: it leaves your suggestions and joins your history. On a video's own
-          page, <strong>Mark as completed</strong> does the same, and in the reader, <strong>Mark as read</strong>. The message
-          that confirms it has an <strong>Undo</strong> and asks <em>How hard was it?</em>: one tap rates it, which tunes your
-          level just like the ratings below. <strong>Not watched yet</strong> on the Watched tab brings a video back.
-        </p>
-        <p>
-          Your taste learns from it too: something you chose to watch or read elsewhere counts as a mild "liked" for its channel or
-          site and topic (less than finishing it here, since the app can't see how much you enjoyed it).
-        </p>
-        <H3>A big catalogue, found in the background</H3>
-        <p>
-          The app lists whole YouTube channels: those from the Comprehensible Input Wiki, the ones you watch, and new ones whose
-          videos turn out to be at your level. A little more of each channel's back catalogue is listed on each search, so there
-          are hundreds of videos to choose from. Until a video has been measured word by word, its level is{" "}
-          <strong>estimated</strong> from the channel's other videos and marked <strong>≈ … estimated</strong>. The best ones are
-          measured in the background, and any video is measured the moment you open it. Videos about another language
-          (a channel that teaches German and Japanese, say) are left out.
-        </p>
-        <p>
-          Searches start on their own as soon as you open the app (when a list is low), when a list runs low, or when you scroll
-          to its end, and run while you keep using the app. New finds join Today, Watch and Read as each channel or site is
-          read, without waiting for the whole search to finish. A badge{" "}
+          The app keeps looking for new things in the background, so the lists don't run dry: whole YouTube channels (the ones in
+          the Comprehensible Input Wiki, the ones you watch, and new ones whose videos turn out to be at your level), news and
+          learner websites, and new episodes of the podcasts you follow. It searches when a list runs low or you scroll to its
+          end, and leans toward the kinds of thing you finish while still trying new topics. Sites whose articles suit you get
+          more of the reading; sites that keep turning out too hard get less. New finds appear as they arrive, and a badge{" "}
           <span className="rounded-lg bg-accent/14 px-2 py-0.5 text-xs font-semibold text-accent">Finding new content</span> shows in
-          the top bar while one runs. Articles come from news and learner sites (RSS feeds); sites whose articles suit you get
-          most of the reading, including their older articles, and sites that keep turning out too hard are read less. YouTube is
-          asked for videos at most every 45 minutes, and left alone for a while if it asks to slow down (an hour at first, up to 12 hours if it keeps asking).
+          the top bar while it works. YouTube is asked at most every 45 minutes, and if it asks the app to slow down, the app
+          waits (an hour at first, up to 12 hours if it keeps asking).
+        </p>
+
+        <H3>It keeps learning</H3>
+        <p>
+          Once a day the app checks which suggestions you actually opened and finished, and adjusts how much each of the reasons
+          above counts for you. If you always go for videos that bring back your words and skip the ones packed with new words,
+          bringing words back starts to count for more. A handful of clicks only nudges it; it takes many to change it a lot.
+          The card <em>What your suggestions learned</em> on Today shows what it has picked up so far. All of this happens on
+          your own computer.
         </p>
         <Tip>
           Want more right now? Scroll to the end of the list on Watch or Read and press <strong>Find more now</strong>. To turn the
@@ -420,16 +552,95 @@ const TOPICS: Topic[] = [
     ),
   },
   {
+    id: "feedback",
+    title: "Telling the app what you think",
+    summary: "Thumbs up and down, Not interested, Already watched, how hard it was: what each one does.",
+    keywords: "like dislike thumbs up down thumb not interested dismiss hide more less rating difficulty very easy hard already watched read completed undo taste",
+    body: (
+      <>
+        <p>
+          You never have to rate anything: the app learns from what you watch, read and finish. But when you have an opinion,
+          telling it makes your suggestions better faster.
+        </p>
+        <H3>Thumbs up, thumbs down</H3>
+        <p>
+          At the top of every video, podcast episode and article there's a <strong className="text-ink">👍</strong> and a{" "}
+          <strong className="text-ink">👎</strong>.
+        </p>
+        <Bullets>
+          {[
+            <>
+              <strong className="text-ink">Thumbs up: more like this.</strong> Its channel, site or show, its topic and its format
+              count as things you love, as strongly as anything can, even if you only watched a minute of it.
+            </>,
+            <>
+              <strong className="text-ink">Thumbs down: less like this.</strong> It's never suggested again, and its channel, topic
+              and format count against, as strongly as anything can. If you'd already watched it, it stays in your history.
+            </>,
+          ]}
+        </Bullets>
+        <Example>
+          Two minutes into a cooking vlog you press 👍: more cooking and more of that channel come up, straight away. You press 👎
+          on a loud prank video: it's gone, and prank videos and that channel come up less from now on.
+        </Example>
+        <p>
+          Press the same thumb again to take it back, or <strong>Undo</strong> in the message that appears. Changed your mind?
+          Press the other thumb.
+        </p>
+        <H3>Everything that teaches your taste</H3>
+        <p>From the strongest "more of this" to the strongest "less of this":</p>
+        <Signals
+          rows={[
+            ["👍 Thumbs up", "strong-for"],
+            ["Watched it and came back to it later", "strong-for"],
+            ["Watched or read most of it", "for"],
+            ["Watched a third of it, or read a quarter", "some-for"],
+            ["Marked as already watched or read, without doing it here", "some-for"],
+            ["Opened it and left almost at once", "some-against"],
+            ["Scrolled past its card again and again", "some-against"],
+            ["👎 Thumbs down, or × Not interested", "strong-against"],
+          ]}
+        />
+        <H3>The other buttons</H3>
+        <Bullets>
+          {[
+            <>
+              <strong className="text-ink">× Not interested</strong> (on a card, before you open it): hides it for good and counts
+              like a thumbs down.
+            </>,
+            <>
+              <strong className="text-ink">✓ Already watched / Already read</strong> on a card, or{" "}
+              <strong className="text-ink">Mark as completed / Mark as read</strong> on its page: it leaves your suggestions and
+              joins your history. The message that confirms it has an <strong>Undo</strong> and asks <em>How hard was it?</em>.{" "}
+              <strong>Not watched yet</strong> on the Watched tab brings a video back.
+            </>,
+            <>
+              <strong className="text-ink">How hard was it?</strong> (Very easy · Easy · Comfortable · Hard · Very hard, under every
+              video and at the end of every page you read): this changes <em>how hard</em> your suggestions are, not what they're
+              about. Each rating moves your "just right" level right away, separately for listening and reading. Rating a few
+              things you've already watched (Watch → Watched) is the quickest way to tune it. Click a rating again to remove it.
+            </>,
+          ]}
+        </Bullets>
+        <Tip>
+          Likes, dislikes and the other buttons are saved by the app's server (this computer, or your cloud server), so on the
+          phone they need it to be in reach.
+        </Tip>
+      </>
+    ),
+  },
+  {
     id: "watch",
-    title: "Watch & listen",
+    title: "Watch",
     summary: "Videos with a clickable transcript.",
     keywords: "video youtube player transcript subtitles captions add video local files media history watched shadow playlist favourites favorites watch later",
     body: (
       <>
         <p>
           <Go to="/watch">Watch</Go> opens on <strong className="text-ink">For you</strong>: videos at your level, best first. Scroll
-          down and more load on their own. <strong className="text-ink">Watched</strong> lists everything you've seen (including
-          your tracker history) and is never mixed into suggestions.
+          down and more load on their own. <strong className="text-ink">Watch later</strong> holds what you saved with the bookmark,{" "}
+          <strong className="text-ink">Favourites</strong> the playlists you love, and <strong className="text-ink">Watched</strong>{" "}
+          everything you've seen (including your tracker history), which is never mixed into suggestions.
         </p>
         <H3>In the player</H3>
         <Bullets>
@@ -439,6 +650,11 @@ const TOPICS: Topic[] = [
             <>
               <strong className="text-ink">Shadow this line</strong> sends the current line to Speak → Shadowing, so you can repeat it
               aloud.
+            </>,
+            <>
+              At the top: <strong className="text-ink">👍 / 👎</strong> to say whether you like it (see{" "}
+              <a href="#feedback" className="font-semibold text-accent hover:underline">Telling the app what you think</a>),
+              the bookmark for Watch later, and <strong className="text-ink">Mark as completed</strong>.
             </>,
             "Watching time counts only while the video actually plays.",
           ]}
@@ -477,6 +693,42 @@ const TOPICS: Topic[] = [
     ),
   },
   {
+    id: "podcasts",
+    title: "Podcasts",
+    summary: "Shows you follow, episodes picked for your level, and a player that keeps going.",
+    keywords: "podcast podcasts listen listening audio episode show follow rss whisper transcription listen later listened",
+    body: (
+      <>
+        <Steps>
+          {[
+            <>
+              <strong className="text-ink">Follow a show or two</strong> on <Go to="/listen">Podcasts</Go>: pick from the podcasts for
+              learners it lists, search for one you like, or paste a show's feed address.
+            </>,
+            <>
+              <strong className="text-ink">For you</strong> then suggests episodes from the shows you follow, chosen like every
+              other suggestion: right for your level, the next episode of a show you're working through, and new episodes first.
+            </>,
+            <>
+              Press play: the episode keeps playing in a small player at the bottom while you use the rest of the app. Open it to
+              see the transcript, where every word is clickable, and the 👍 / 👎 at the top.
+            </>,
+          ]}
+        </Steps>
+        <p>
+          The other tabs: <strong className="text-ink">Listen later</strong> (episodes you saved), <strong className="text-ink">Shows</strong>{" "}
+          (the shows you follow, checked for new episodes every 12 hours) and <strong className="text-ink">Listened</strong>.
+          Listening time counts while an episode plays.
+        </p>
+        <p>
+          Some shows publish a transcript with each episode. For the others, the app can make one on this computer with Whisper,
+          a few episodes a day, in the order you're likely to play them: turn it on in <Go to="/settings">Settings</Go> →
+          Transcription. Until an episode has a transcript, its level is estimated from the show's other episodes.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "read",
     title: "Read",
     summary: "Articles from the web, books, PDFs and your own texts.",
@@ -485,8 +737,8 @@ const TOPICS: Topic[] = [
       <>
         <p>
           <Go to="/read">Read</Go> opens on <strong className="text-ink">For you</strong>: web articles found for your level, plus
-          books on your shelf, best first, with an endless scroll. <strong className="text-ink">Your shelf</strong> holds what you've
-          added or opened.
+          books on your shelf, best first, with an endless scroll. <strong className="text-ink">Read later</strong> holds what you
+          saved, and <strong className="text-ink">Your shelf</strong> what you've added or opened.
         </p>
         <Bullets>
           {[
@@ -503,13 +755,34 @@ const TOPICS: Topic[] = [
             "The reader shows one page at a time. Every word is clickable, and your place is remembered.",
             "Web articles keep their pictures: the lead picture on top, and the others where they were in the text.",
             <>
-              <strong className="text-ink">Mark as read</strong> at the top of the reader moves a text to your history, with a quick
+              At the top of the reader: <strong className="text-ink">👍 / 👎</strong> to say whether you like it, the bookmark for
+              Read later, and <strong className="text-ink">Mark as read</strong>, which moves it to your history with a quick
               difficulty rating.
             </>,
             "Reading time counts while the page is open and you're active on it (it stops after a while without scrolling or clicking).",
             "Scanned PDFs without a text layer, and books with DRM, can't be opened.",
           ]}
         </Bullets>
+      </>
+    ),
+  },
+  {
+    id: "downloads",
+    title: "Downloads: use it offline",
+    summary: "Save texts, episodes and transcripts to use with no connection.",
+    keywords: "download downloads offline save no internet airplane flight transcript episode manga",
+    body: (
+      <>
+        <p>
+          Press <strong className="text-ink">Download</strong> on a text, a podcast episode or a manga volume, or{" "}
+          <strong className="text-ink">Save transcript</strong> on a YouTube video, and it's kept to use with no connection:
+          reading, listening and looking up the words in it all work offline. (A YouTube video itself still needs the internet;
+          its saved transcript lets you read along.)
+        </p>
+        <p>
+          <Go to="/downloads">Downloads</Go> lists everything saved and how much space it takes. Saved things are kept inside the
+          browser or the phone app, not as files in a folder: remove them there.
+        </p>
       </>
     ),
   },
@@ -676,7 +949,7 @@ const TOPICS: Topic[] = [
       <>
         <Bullets>
           {[
-            "Watching, reading, manga, the tutor and shadowing are counted automatically, only while you're actually doing them.",
+            "Watching, listening, reading, manga, the tutor and shadowing are counted automatically, only while you're actually doing them.",
             <>
               Did something away from the app (a podcast, a book, a conversation)? Press <strong className="text-ink">Log time</strong> in
               the top bar, or <Kbd>Ctrl</Kbd> + <Kbd>L</Kbd>.
@@ -701,9 +974,10 @@ const TOPICS: Topic[] = [
     body: (
       <>
         <p>
-          The review measures your week (time, what you finished, words you learned) and adjusts your suggestions a little: harder if
-          things were too easy, easier if you kept stopping. It moves at most 2 points a week, so nothing changes suddenly. It also
-          updates the tutor's brief for the next week and writes a report.
+          The review looks at your week (time, what you finished, what you dropped early, how often you looked words up) and
+          adjusts your suggestions a little: harder if things were too easy, easier if you kept stopping or looking up lots of
+          words. It moves in small steps, never more than 2 points a week: from about 93% known to about 94%, say, so nothing
+          changes suddenly. It also updates the tutor's brief for the next week and writes a report.
         </p>
         <p>
           Run it from <Go to="/reports">Reports</Go>, or let it run every Sunday (see <Code>scripts\schedule-windows.ps1</Code>).
@@ -965,6 +1239,7 @@ const TOPICS: Topic[] = [
           {[
             "Play YouTube videos and fetch their captions, and search YouTube when looking for new videos.",
             "Read the news and learner sites listed in config/sources.yaml, and the Comprehensible Input Wiki page for your language (at most once a week).",
+            "Check the podcasts you follow for new episodes, search the podcast directory, and download episodes you play.",
             "Ask the AI service you set up, only when you request an explanation or use the tutor.",
             "Send a sentence to Microsoft's speech service the first time it's read aloud (Settings → Voices can switch this off).",
             "Talk to your own paired phone over your home Wi-Fi, encrypted, if you turned phone sync on.",
@@ -990,7 +1265,8 @@ const TOPICS: Topic[] = [
                 ["Video player", <><Kbd>←</Kbd> <Kbd>→</Kbd></>, "Previous / next line"],
                 ["Video player", <Kbd key="r">R</Kbd>, "Repeat the current line"],
                 ["Reader, manga", <><Kbd>←</Kbd> <Kbd>→</Kbd></>, "Previous / next page"],
-                ["Vocabulary test", <><Kbd>Y</Kbd> / <Kbd>N</Kbd></>, "I know it / I don't"],
+                ["Level test", <><Kbd>1</Kbd> – <Kbd>4</Kbd></>, "Pick that meaning"],
+                ["Level test", <><Kbd>N</Kbd> or <Kbd>0</Kbd></>, "I don't know it"],
                 ["Tutor", <Kbd key="en">Enter</Kbd>, "Send (Shift + Enter for a new line)"],
               ] as [string, ReactNode, string][]
             ).map(([where, keys, what], n) => (
@@ -1021,8 +1297,16 @@ const TOPICS: Topic[] = [
         </Faq>
         <Faq q="Suggestions are too easy or too hard">
           <p>
-            Take the vocabulary test in <Go to="/level">Level</Go>: it is much more precise than the estimate from hours. Marking
+            Take the test in <Go to="/level">Level</Go>: it is much more precise than the estimate from hours. Then rate a few
+            things you've watched or read (Very easy … Very hard): each rating moves your "just right" level at once. Marking
             words as Known or Learning while you watch also helps, and the weekly review adjusts difficulty a little each week.
+          </p>
+        </Faq>
+        <Faq q="I keep seeing a channel or topic I don't like">
+          <p>
+            Press <strong>×</strong> (Not interested) on its cards, or 👎 at the top of one you opened. Each one counts strongly
+            against that channel, topic and format, so it comes up less and less. A 👍 on things you do like helps just as much
+            in the other direction.
           </p>
         </Faq>
         <Faq q="A video has no transcript">
