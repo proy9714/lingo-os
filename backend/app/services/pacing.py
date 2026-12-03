@@ -54,6 +54,15 @@ class Stopped(Exception):
     """The work was given up before it started (an earlier result said to stop)."""
 
 
+# Set while the app is stopping (main.py). Fetches still waiting their turn are given up, so the app closes in
+# seconds instead of finishing every queued request first, and whoever asked for them is told (AppStopping).
+STOPPING = threading.Event()
+
+
+class AppStopping(Exception):
+    """The app is stopping: the work was given up, and the job that wanted it runs again next time."""
+
+
 def fan_out(
     items: Iterable[T],
     fetch: Callable[[T], R],
@@ -65,37 +74,46 @@ def fan_out(
     """Run `fetch(item)` on up to `workers` threads; yield (item, result, error) in the items' order as each is ready.
 
     Stop iterating (break) to give up on what hasn't started yet: queued work is cancelled, and work that is waiting
-    for its turn is skipped."""
+    for its turn is skipped. When the app is stopping (STOPPING), the same happens by itself and AppStopping is
+    raised instead of the next result."""
     items = list(items)
     if not items:
         return
     stop = threading.Event()
 
     def run(item: T) -> R:
-        if stop.is_set():
+        if stop.is_set() or STOPPING.is_set():
             raise Stopped()
         if pacer:
             pacer.wait()
-        if stop.is_set():
+        if stop.is_set() or STOPPING.is_set():
             raise Stopped()
         return fetch(item)
 
+    def outcome(get: Callable[[], R]) -> tuple[R | None, BaseException | None]:
+        try:
+            result, error = get(), None
+        except Exception as exc:  # noqa: BLE001 - handed to the caller
+            result, error = None, exc
+        if STOPPING.is_set():
+            raise AppStopping()
+        return result, error
+
+    if STOPPING.is_set():
+        raise AppStopping()
     if workers <= 1:  # the same behaviour without threads (and what tests with fake fetchers see)
         for item in items:
-            try:
-                yield item, run(item), None
-            except Exception as exc:  # noqa: BLE001 - handed to the caller
-                yield item, None, exc
+            yield item, *outcome(lambda: run(item))
         return
 
     pool = ThreadPoolExecutor(max_workers=min(workers, len(items)), thread_name_prefix=name)
-    futures: list[Future[R]] = [pool.submit(run, item) for item in items]
     try:
+        try:
+            futures: list[Future[R]] = [pool.submit(run, item) for item in items]
+        except RuntimeError as exc:  # "cannot schedule new futures after interpreter shutdown": Python is exiting
+            raise AppStopping() from exc
         for item, future in zip(items, futures):
-            try:
-                yield item, future.result(), None
-            except Exception as exc:  # noqa: BLE001 - handed to the caller
-                yield item, None, exc
+            yield item, *outcome(future.result)
     finally:
         stop.set()
         pool.shutdown(wait=True, cancel_futures=True)

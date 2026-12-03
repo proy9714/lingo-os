@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { useActiveLanguage, useContentMutation, useEvidence, useLibrary, useMarkWatched, usePool } from "../api/hooks";
 import type { ContentItem } from "../api/types";
 import { DifficultyRating } from "../components/DifficultyRating";
-import { ContentSearch } from "../components/ContentSearch";
+import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { LaterList } from "../components/Later";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs } from "../components/ui";
@@ -21,7 +21,7 @@ export function WatchPage() {
   const { code, language } = useActiveLanguage();
   const [tab, setTab] = useTabParam<WatchTab>(["for-you", "later", "watched"]);
   const [adding, setAdding] = useState(false);
-  const [searching, setSearching] = useState(false);
+  const searching = useSearchShown(code);
   const pool = usePool(code).data;
   const watched = useLibrary(code, "watch", "watched", "").data?.pages[0]?.total;
   const later = useLibrary(code, "watch", "later", "").data?.pages[0]?.total;
@@ -47,7 +47,7 @@ export function WatchPage() {
         </div>
       )}
 
-      <ContentSearch key={code} lang={code} languageName={language?.name ?? ""} kind="video" onActive={setSearching} />
+      <ContentSearch key={code} lang={code} languageName={language?.name ?? ""} kind="video" />
 
       {!searching && (
         <>

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { api } from "../api/client";
+import { ApiError, api } from "../api/client";
 import type { SearchProvider, SearchResult, SearchState } from "../api/types";
 import { displayTitle } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
@@ -41,6 +41,29 @@ function useDebounced<T>(value: T, ms: number): T {
   return debounced;
 }
 
+/** The search on screen, kept in the address (?q=…&s=…&lang=…) like the page's tab, so Back from a result you opened,
+ * and a reload, return to the results instead of the suggestions. A search in another language than the one you're
+ * learning now (you switched since) isn't shown. */
+function useShownSearch(lang: string) {
+  const params = useSearch({ strict: false }) as { q?: unknown; s?: unknown; lang?: unknown };
+  const navigate = useNavigate();
+  const set = (next: { q?: string; s?: string; lang?: string }) =>
+    void navigate({ to: ".", search: ((prev: Record<string, unknown>) => ({ ...prev, ...next })) as never, replace: true });
+  const mine = params.lang === lang;
+  return {
+    q: mine && typeof params.q === "string" ? params.q : "",
+    id: mine && typeof params.s === "string" ? params.s : null,
+    stale: params.s !== undefined && !mine,
+    show: (q: string, id: string) => set({ q, s: id, lang }),
+    hide: () => set({ q: undefined, s: undefined, lang: undefined }),
+  };
+}
+
+/** Whether search results are showing in place of the page's own lists (Watch, Read). */
+export function useSearchShown(lang: string): boolean {
+  return useShownSearch(lang).id !== null;
+}
+
 /**
  * Search YouTube and your library (Watch), or the news, Wikipedia and your library (Read), in the language you're
  * learning. The places searched answer side by side and each one's results show the moment it answers, in the order
@@ -48,27 +71,17 @@ function useDebounced<T>(value: T, ms: number): T {
  * out: results that suit your level are marked, and "Best for you" puts them first. Scrolling on asks every place
  * for its next page (backend services/search.py).
  */
-export function ContentSearch({
-  lang,
-  languageName,
-  kind,
-  onActive,
-}: {
-  lang: string;
-  languageName: string;
-  kind: "video" | "article";
-  onActive: (active: boolean) => void;
-}) {
+export function ContentSearch({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
   const qc = useQueryClient();
-  const [query, setQuery] = useState("");
-  const [searchId, setSearchId] = useState<string | null>(null);
+  const shown = useShownSearch(lang);
+  const searchId = shown.id;
+  const [query, setQuery] = useState(shown.q);
   const [recent, setRecent] = useState(() => readRecent(lang, kind));
   const start = useMutation({
     mutationFn: (q: string) => api.search(lang, kind, q),
     onSuccess: (state) => {
       qc.setQueryData(["search", state.id], state);
-      setSearchId(state.id);
-      onActive(true);
+      shown.show(state.query, state.id);
     },
   });
   const results = useQuery({
@@ -77,7 +90,15 @@ export function ContentSearch({
     enabled: Boolean(searchId),
     // quickly while places are still answering, slower while levels are being checked, then not at all
     refetchInterval: (q) => ((q.state.data?.running ?? 0) > 0 ? 600 : (q.state.data?.pending ?? 0) > 0 ? 1500 : false),
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
   });
+  // back on a search the app no longer holds (it was restarted, or it's been a while): the same words find it again
+  const expired = results.error instanceof ApiError && results.error.status === 404;
+  useEffect(() => {
+    if (shown.stale) shown.hide();
+    else if (expired && shown.q && !start.isPending) start.mutate(shown.q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expired, shown.stale]);
   const run = (q: string) => {
     const clean = q.trim().replace(/\s+/g, " ");
     if (!clean) return;
@@ -93,9 +114,8 @@ export function ContentSearch({
     writeRecent(lang, kind, next);
   };
   const clear = () => {
-    setSearchId(null);
+    shown.hide();
     setQuery("");
-    onActive(false);
     void qc.invalidateQueries({ queryKey: ["feed"] });
   };
   return (
@@ -118,7 +138,7 @@ export function ContentSearch({
         </p>
       )}
       {start.isPending && <SkeletonGrid count={6} label="Searching" />}
-      {results.isError && !results.data && (
+      {results.isError && !results.data && !expired && (
         <p role="alert" className="text-sm text-red-200">
           {results.error.message}
         </p>

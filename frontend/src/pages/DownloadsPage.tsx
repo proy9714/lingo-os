@@ -6,7 +6,7 @@ import { DownloadButton } from "../components/DownloadButton";
 import { Chip, Panel, PanelTitle } from "../components/ui";
 import { formatBytes, useSavedDownloads, type SavedEntry } from "../sync/downloads";
 import { storageUsed } from "../sync/packs";
-import { remoteConfig } from "../sync/remote";
+import { isNativeApp, remoteConfig } from "../sync/remote";
 
 const GROUPS: { title: string; match: (e: SavedEntry) => boolean }[] = [
   { title: "Podcasts and audio", match: (e) => e.kind === "media" && (e.type === "podcast_episode" || e.type === "audio") },
@@ -41,6 +41,11 @@ export function DownloadsPage() {
           Saved on this {remoteConfig() ? "phone" : "computer"} to use with no connection: reading, lookups in the words you
           meet, and listening work offline. Press <strong className="text-ink">Download</strong> on a text, a manga volume,
           an episode or a video with a transcript to add it here.
+        </p>
+        <p className="mt-1.5 text-sm text-ink-2">
+          {isNativeApp()
+            ? "They're kept inside the app, not as files in a folder. Remove them here; clearing the app's storage in the phone's settings removes them too."
+            : "They're kept inside this browser, not as files in a folder, so only this browser has them. Remove them here; clearing this site's data in the browser removes them too."}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Chip>{entries.length} saved · {formatBytes(total)}</Chip>
