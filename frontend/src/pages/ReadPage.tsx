@@ -6,7 +6,7 @@ import { LaterList } from "../components/Later";
 import { api } from "../api/client";
 import { useActiveLanguage, useContentMutation, useLibrary, usePool } from "../api/hooks";
 import type { ContentItem } from "../api/types";
-import { ContentSearch } from "../components/ContentSearch";
+import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { SuggestionGrid } from "../components/Suggestions";
 import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
@@ -29,7 +29,7 @@ export function ReadPage() {
   const { code, language } = useActiveLanguage();
   const [tab, setTab] = useTabParam<ReadTab>(["for-you", "later", "shelf"]);
   const [adding, setAdding] = useState(false);
-  const [searching, setSearching] = useState(false);
+  const searching = useSearchShown(code);
   const pool = usePool(code).data;
   const shelfCount = useLibrary(code, "read", "mine", "").data?.pages[0]?.total;
   const later = useLibrary(code, "read", "later", "").data?.pages[0]?.total;
@@ -51,7 +51,7 @@ export function ReadPage() {
 
       {adding && <AddPanel lang={code} />}
 
-      <ContentSearch key={code} lang={code} languageName={language?.name ?? ""} kind="article" onActive={setSearching} />
+      <ContentSearch key={code} lang={code} languageName={language?.name ?? ""} kind="article" />
 
       {!searching && (
         <>

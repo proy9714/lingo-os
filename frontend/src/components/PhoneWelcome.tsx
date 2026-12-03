@@ -1,4 +1,4 @@
-import { Pairing } from "../pages/ConnectPage";
+import { Pairing } from "./Pairing";
 import { Logo } from "./Logo";
 
 const STEPS = [

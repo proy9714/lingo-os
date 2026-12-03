@@ -1,7 +1,17 @@
 // Save an item on this device for offline use (texts, books, manga, podcast episodes, transcripts), or remove it.
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { cancelDownload, downloadItem, removeDownload, useSavedDownloads, type DownloadTarget } from "../sync/downloads";
+import { useUi } from "../state/ui";
+import {
+  cancelDownload,
+  downloadItem,
+  removeDownload,
+  storagePlace,
+  useDownloads,
+  useSavedDownloads,
+  type DownloadTarget,
+} from "../sync/downloads";
 import { Icon } from "./Icon";
 import { cx } from "./ui";
 
@@ -11,13 +21,26 @@ const READ_ALONG = new Set(["youtube", "video"]); // the video itself can't be s
 
 export function DownloadButton({ item, compact = false }: { item: DownloadTarget; compact?: boolean }) {
   const { saved, jobs } = useSavedDownloads();
+  const showToast = useUi((s) => s.showToast);
+  const navigate = useNavigate();
   const job = jobs[item.id];
   const entry = saved[item.id];
   const [confirm, setConfirm] = useState(false);
+  const place = storagePlace();
   const base = cx(
     "inline-flex items-center gap-1.5 rounded-full text-xs font-semibold transition",
     compact ? "px-2.5 py-1.5" : "px-3.5 py-2",
   );
+
+  const save = async () => {
+    await downloadItem(item);
+    if (!useDownloads.getState().saved[item.id]) return; // cancelled, or it didn't work (the error shows below)
+    // there's no file to look for: say where it went, and where to find it again
+    showToast(`${READ_ALONG.has(item.type) ? "Transcript saved" : "Saved"} ${place}, not as a file in a folder`, {
+      label: "Downloads",
+      run: () => void navigate({ to: "/downloads" }),
+    });
+  };
 
   if (job && !job.error) {
     return (
@@ -25,7 +48,7 @@ export function DownloadButton({ item, compact = false }: { item: DownloadTarget
         type="button"
         onClick={() => cancelDownload(item.id)}
         className={cx(base, "bg-white/8 text-ink-2 hover:bg-white/12")}
-        title="Cancel the download"
+        title={`Saving ${place}, not as a file. Press to cancel.`}
       >
         <span className="relative inline-block size-3.5 rounded-full border-2 border-white/20">
           <span
@@ -38,6 +61,7 @@ export function DownloadButton({ item, compact = false }: { item: DownloadTarget
     );
   }
   if (entry) {
+    const transcriptOnly = entry.kind === "media" && !entry.hasRecording;
     return confirm ? (
       <span className="inline-flex items-center gap-1">
         <button
@@ -56,10 +80,10 @@ export function DownloadButton({ item, compact = false }: { item: DownloadTarget
         type="button"
         onClick={() => setConfirm(true)}
         className={cx(base, "bg-emerald-400/15 text-good hover:bg-emerald-400/25")}
-        title={entry.kind === "media" && !entry.hasRecording ? "The transcript is saved for offline reading" : "Saved on this device"}
+        title={`${transcriptOnly ? "The transcript is saved" : "Saved"} ${place} for offline use, not as a file. Downloads lists everything saved.`}
       >
         <Icon name="check" size={14} />
-        {!compact && (entry.kind === "media" && !entry.hasRecording ? "Transcript saved" : "Saved offline")}
+        {!compact && (transcriptOnly ? "Transcript saved" : "Saved offline")}
       </button>
     );
   }
@@ -67,9 +91,13 @@ export function DownloadButton({ item, compact = false }: { item: DownloadTarget
     <span className="inline-flex flex-col items-start gap-1">
       <button
         type="button"
-        onClick={() => void downloadItem(item)}
+        onClick={() => void save()}
         className={cx(base, "border border-white/16 bg-white/8 text-ink hover:bg-white/12")}
-        title={READ_ALONG.has(item.type) ? "Save the transcript to read along offline" : "Save it on this device to use offline"}
+        title={
+          READ_ALONG.has(item.type)
+            ? `Save the transcript ${place} to read along offline (not as a file)`
+            : `Save it ${place} to use offline (not as a file)`
+        }
       >
         <Icon name="download" size={14} />
         {!compact && (READ_ALONG.has(item.type) ? "Save transcript" : "Download")}

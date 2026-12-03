@@ -186,6 +186,12 @@ export async function downloadItem(target: DownloadTarget): Promise<void> {
   }
 }
 
+/** Where saved things are kept, in words: the app's own storage in the browser or the phone app, never a file in a
+ * folder, so the Download buttons and the Downloads page say so instead of leaving you looking for one (issue #13). */
+export function storagePlace(): string {
+  return isNativeApp() ? "in the app on this phone" : "in this browser";
+}
+
 export function cancelDownload(id: number) {
   cancelled.add(id);
 }

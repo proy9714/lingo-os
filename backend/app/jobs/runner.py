@@ -5,6 +5,7 @@ import logging
 import threading
 import traceback
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import OperationalError
 
 from app.config import AppConfig
+from app.services.pacing import AppStopping
 from app.timeutil import to_iso, utc_now
 
 
@@ -145,6 +147,12 @@ class Runner(threading.Thread):
             result = handler(JobContext(self.engine, self.cfg, job_id, payload))
             status, error = "done", None
         except Exception as exc:  # a failed job must not kill the worker
+            if isinstance(exc, AppStopping) or self.stopping.is_set():
+                # cut short by the app stopping (Ctrl+C), not a failure: it goes back in the queue, without a traceback
+                logging.getLogger(__name__).info("job %s (%s) stopped with the app; it runs again next time", job_id, kind)
+                with suppress(OperationalError), self.engine.begin() as conn:
+                    conn.execute(text("UPDATE jobs SET status = 'queued' WHERE id = :id AND status = 'running'"), {"id": job_id})
+                return
             # the app shows `error` to the learner as it is: one plain sentence. The traceback goes to the log.
             logging.getLogger(__name__).warning("job %s (%s) failed:\n%s", job_id, kind, traceback.format_exc())
             message = str(exc).strip()

@@ -32,7 +32,7 @@ from app.etag import ETagMiddleware
 from app.sync.hub import SYNC_PORT
 from app.sync.server import Listener
 from app.engine.profile import sync_baselines
-from app.services import hosting
+from app.services import hosting, pacing
 
 
 def bootstrap(cfg: AppConfig, *, refresh_profiles: bool = True) -> Engine:
@@ -70,6 +70,7 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
 
     @asynccontextmanager
     async def lifespan(app_: FastAPI):
+        pacing.STOPPING.clear()
         runners = start_runners(engine, cfg) if run_jobs else []
         with engine.connect() as conn:  # phone sync listens on the Wi-Fi only when turned on in Settings
             # a laptop set to use the cloud server steps aside: the phone syncs with the server (app/services/hosting.py)
@@ -85,6 +86,8 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
             # in a thread, so the server answers at once: the first page's answers are got ready meanwhile
             threading.Thread(target=_warm_up, args=(engine, cfg, cloud), name="lingo-warm-up", daemon=True).start()
         yield
+        if runners:  # background work in flight gives up what hasn't started (tests run without runners, so never set it)
+            pacing.STOPPING.set()
         app_.state.sync_listener.stop()
         for runner in runners:
             runner.stop()
