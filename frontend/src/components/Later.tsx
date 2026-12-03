@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 
-import { useLibrary } from "../api/hooks";
+import { useLibrary, useSavedPlaylists } from "../api/hooks";
 import type { ContentItem, FeedShelf } from "../api/types";
 import { displayTitle } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
@@ -11,6 +11,7 @@ import { BANDS, LaterButton, laterList, targetOf } from "./cards";
 import { Icon } from "./Icon";
 import { Panel, Skeleton, cx } from "./ui";
 import { ListFooter } from "./ListFooter";
+import { SavedPlaylists } from "./Playlists";
 
 const READ = new Set(["epub", "pdf", "article", "text"]);
 
@@ -39,20 +40,29 @@ export function LaterList({ lang, shelf }: { lang: string; shelf: FeedShelf }) {
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const more = useInfiniteList(list, items.length);
   const name = laterList(shelf === "watch" ? "video" : shelf === "listen" ? "podcast" : "reading");
+  // whole playlists saved to Watch later are listed once each, above the single videos
+  const playlists = useSavedPlaylists(lang).data?.playlists.length ?? 0;
+  const withPlaylists = shelf === "watch" && playlists > 0;
 
   if (list.isPending) return <Skeleton className="h-48 rounded-[20px]" />;
   if (list.isError && !list.data) return <Panel role="alert">Could not load {name}: {list.error.message}</Panel>;
   if (items.length === 0) {
+    if (withPlaylists) return <SavedPlaylists lang={lang} />;
     return (
       <Panel>
         <p className="flex items-center gap-2 text-sm text-ink-2">
-          <Icon name="bookmark" size={16} /> Nothing saved yet. Press the bookmark on any card (or on its page) to keep it here for later.
+          <Icon name="bookmark" size={16} /> Nothing saved yet. Press the bookmark on any card (or on its page) to keep it here for later
+          {shelf === "watch" ? ", or save a whole playlist from the search." : "."}
         </p>
       </Panel>
     );
   }
   return (
     <div className="flex flex-col gap-3">
+      {withPlaylists && <SavedPlaylists lang={lang} />}
+      {withPlaylists && (
+        <h2 className="mt-2 px-1 text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">Videos · {list.data?.pages[0]?.total ?? items.length}</h2>
+      )}
       <p className="px-1 text-sm text-ink-3">
         {name}: {items.length < (list.data?.pages[0]?.total ?? 0) ? `${list.data?.pages[0]?.total} saved` : `${items.length} saved`}, newest first.
         They leave this list once you've finished them.

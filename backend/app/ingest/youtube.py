@@ -114,28 +114,32 @@ def _channel_url(entry: dict[str, Any], info: dict[str, Any]) -> str | None:
     return info.get("channel_url") or info.get("uploader_url")
 
 
-def _flat(url: str, limit: int, start: int = 1, lang: str | None = None) -> list[Listing]:
+def _flat_info(url: str, limit: int, start: int = 1, lang: str | None = None) -> dict[str, Any]:
     # YouTube translates titles into the interface language (English by default): ask in the learner's language
     extra: dict[str, Any] = {"extractor_args": {"youtube": {"lang": [lang]}}} if lang else {}
     try:
         with _ydl(extract_flat="in_playlist", playliststart=start, playlistend=start + limit - 1, noplaylist=False, **extra) as ydl:
-            info = ydl.extract_info(url, download=False)
+            return ydl.extract_info(url, download=False) or {}
     except Exception as exc:
         raise YouTubeError(short_error(exc)) from exc
-    out = []
-    for entry in (info or {}).get("entries") or []:
-        video_id = entry.get("id")
-        if not video_id or len(video_id) != 11:
-            continue
-        out.append(
-            Listing(
-                video_id=video_id,
-                title=entry.get("title") or video_id,
-                channel=entry.get("channel") or entry.get("uploader") or info.get("channel") or info.get("uploader"),
-                duration=int(entry["duration"]) if entry.get("duration") else None,
-                channel_url=_channel_url(entry, info or {}),
-            )
-        )
+
+
+def _listing(entry: dict[str, Any], info: dict[str, Any]) -> Listing | None:
+    video_id = entry.get("id")
+    if not video_id or len(video_id) != 11:
+        return None
+    return Listing(
+        video_id=video_id,
+        title=entry.get("title") or video_id,
+        channel=entry.get("channel") or entry.get("uploader") or info.get("channel") or info.get("uploader"),
+        duration=int(entry["duration"]) if entry.get("duration") else None,
+        channel_url=_channel_url(entry, info),
+    )
+
+
+def _flat(url: str, limit: int, start: int = 1, lang: str | None = None) -> list[Listing]:
+    info = _flat_info(url, limit, start, lang)
+    out = [listing for entry in info.get("entries") or [] if (listing := _listing(entry, info))]
     return out[:limit]
 
 
@@ -153,6 +157,93 @@ def channel_uploads(channel_url: str, limit: int = 10, start: int = 1, lang: str
         if url.endswith(suffix):
             url = url[: -len(suffix)]
     return _flat(url + "/videos", limit, start, lang=lang)
+
+
+# ------------------------------------------------------------------ playlists
+
+# YouTube's own "Type: Playlist" search filter (the `sp` parameter of its results page)
+PLAYLISTS_FILTER = "EgIQAw%3D%3D"
+# a playlist id: PL… (made by someone), OLAK5uy_… (an album), UU…/UL… (a channel's uploads). Mixes (RD…), Watch later
+# (WL) and Liked (LL) are made per viewer and can't be listed without signing in.
+PLAYLIST_ID = re.compile(r"^(?:PL|OLAK5uy_|UU|UL|FL|EL|OL)[A-Za-z0-9_-]{10,64}$")
+_LIST_PARAM = re.compile(r"[?&]list=([A-Za-z0-9_-]+)")
+_THUMB_VIDEO = re.compile(r"/vi(?:_webp)?/([A-Za-z0-9_-]{11})/")
+UNAVAILABLE_TITLES = {"[Private video]", "[Deleted video]", "[Unavailable video]"}
+
+
+@dataclass
+class Playlist:
+    """A playlist as a search lists it, or (with `count`) as its own page describes it."""
+
+    playlist_id: str
+    title: str
+    channel: str | None
+    channel_url: str | None
+    thumbnail_video: str | None  # a video whose picture stands for the playlist (usually its first)
+    count: int | None = None
+
+
+def parse_playlist_id(value: str) -> str | None:
+    """The playlist in a link (…/playlist?list=PL…, or a video link with &list=PL…) or a bare playlist id."""
+    value = value.strip()
+    match = _LIST_PARAM.search(value)
+    candidate = match.group(1) if match else value
+    return candidate if PLAYLIST_ID.match(candidate) else None
+
+
+def _thumbnail_video(item: dict[str, Any]) -> str | None:
+    for thumb in reversed(item.get("thumbnails") or []):
+        found = _THUMB_VIDEO.search(thumb.get("url") or "")
+        if found:
+            return found.group(1)
+    return None
+
+
+def search_playlists(query: str, limit: int = 10, lang: str | None = None, start: int = 1) -> list[Playlist]:
+    """YouTube's search with its "Playlists" filter: results start … start + limit - 1, as for search()."""
+    from urllib.parse import quote_plus
+
+    info = _flat_info(f"https://www.youtube.com/results?search_query={quote_plus(query)}&sp={PLAYLISTS_FILTER}", limit, start, lang)
+    out = []
+    for entry in info.get("entries") or []:
+        playlist_id = entry.get("id") or parse_playlist_id(entry.get("url") or "")
+        if not playlist_id or not PLAYLIST_ID.match(playlist_id):
+            continue
+        out.append(
+            Playlist(
+                playlist_id=playlist_id,
+                title=entry.get("title") or playlist_id,
+                channel=entry.get("channel") or entry.get("uploader"),
+                channel_url=_channel_url(entry, {}),
+                thumbnail_video=_thumbnail_video(entry),
+                count=int(entry["playlist_count"]) if entry.get("playlist_count") else None,
+            )
+        )
+    return out[:limit]
+
+
+def playlist(playlist_id: str, limit: int = 50, start: int = 1, lang: str | None = None) -> tuple[Playlist, list[tuple[int, Listing]]]:
+    """A playlist's title, channel and size, and its videos start … start + limit - 1 with their places in it (from 1).
+    Private and deleted videos keep their places but aren't listed."""
+    if not PLAYLIST_ID.match(playlist_id):
+        raise YouTubeError("That isn't a playlist that can be opened here.")
+    info = _flat_info(f"https://www.youtube.com/playlist?list={playlist_id}", limit, start, lang)
+    if not info:
+        raise YouTubeError("This playlist is not available")
+    videos = []
+    for offset, entry in enumerate(info.get("entries") or []):
+        listing = _listing(entry, info)
+        if listing and listing.title not in UNAVAILABLE_TITLES:
+            videos.append((start + offset, listing))
+    head = Playlist(
+        playlist_id=playlist_id,
+        title=info.get("title") or playlist_id,
+        channel=info.get("channel") or info.get("uploader"),
+        channel_url=info.get("channel_url") or info.get("uploader_url"),
+        thumbnail_video=_thumbnail_video(info) or (videos[0][1].video_id if videos else None),
+        count=int(info["playlist_count"]) if info.get("playlist_count") is not None else None,
+    )
+    return head, videos[:limit]
 
 
 def fetch_info(video_id: str) -> VideoInfo:

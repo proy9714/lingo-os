@@ -15,6 +15,7 @@ const page = <TPath extends string>(path: TPath, component: Component) =>
 const routeTree = rootRoute.addChildren([
   page("/", TodayPage),
   page("/watch", lazyRouteComponent(() => import("./pages/WatchPage"), "WatchPage")),
+  page("/watch/playlist/$playlistId", lazyRouteComponent(() => import("./pages/PlaylistPage"), "PlaylistPage")),
   page("/watch/$itemId", lazyRouteComponent(() => import("./pages/PlayerPage"), "PlayerPage")),
   page("/listen", lazyRouteComponent(() => import("./pages/PodcastPage"), "PodcastPage")),
   page("/listen/show/$showId", lazyRouteComponent(() => import("./pages/PodcastPage"), "PodcastShowPage")),

@@ -18,6 +18,7 @@ import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
 import { useShadowTarget } from "../state/shadow";
 import { DownloadButton } from "../components/DownloadButton";
+import { PlaylistNext } from "../components/Playlists";
 
 const SPEEDS = [0.75, 0.9, 1, 1.25];
 
@@ -434,6 +435,7 @@ export function PlayerPage() {
         </section>
       </div>
       <p className="px-1 text-xs text-ink-3">Space play/pause · ← → previous/next line · R replay line · L loop line · ↻ beside a line plays just that line. Watching time counts only while playing.</p>
+      {data.metadata?.playlists ? <PlaylistNext key={id} item={data} className="mt-2" /> : null}
     </div>
   );
 }

@@ -3,6 +3,8 @@
 A search asks its providers side by side (none waits for another):
   video    library    what's already in the app (instant)
            youtube    YouTube's own search through yt-dlp (no key), with titles as shown in your language
+           playlists  YouTube's search for whole playlists (its "Playlists" filter); a pasted playlist link finds that
+                      one. A playlist isn't measured: it opens on its own page (services/playlists.py)
   article  library    what's already in the app
            news       Bing News' RSS search in your language and region (no key); its links point at the articles
            wikipedia  Wikipedia's search in your language (no key)
@@ -50,14 +52,17 @@ from app.services import catalog, content, reading
 
 ALL_BANDS = ["too_easy", "comfortable", "i_plus_1", "stretch", "too_hard"]
 VIDEO_RESULTS = 18
+PLAYLIST_RESULTS = 12
 ARTICLE_RESULTS = 10  # per provider and page: the news and Wikipedia each give this many
 LIBRARY_RESULTS = 12
 KEEP_SECONDS = 30 * 60
 SEARCH_CACHE_SECONDS = 10 * 60  # the same words searched again within this time get the same results back
 SLOW_SECONDS = 12.0  # a provider that hasn't answered by then is shown as slow (its results still come when it does)
 MEASURERS = 4
-PROVIDERS = {"video": ("library", "youtube"), "article": ("library", "news", "wikipedia")}
-PROVIDER_NAMES = {"library": "Your library", "youtube": "YouTube", "news": "News", "wikipedia": "Wikipedia"}
+PROVIDERS = {"video": ("library", "youtube", "playlists"), "article": ("library", "news", "wikipedia")}
+PROVIDER_NAMES = {
+    "library": "Your library", "youtube": "YouTube", "playlists": "YouTube playlists", "news": "News", "wikipedia": "Wikipedia",
+}
 # Wikimedia asks automated clients to name themselves; this names the kind of client, nothing about the person
 WIKI_AGENT = "LingoOS/0.8 (personal language-learning app; +https://www.mediawiki.org/wiki/API:Etiquette)"
 PICK_BANDS = {"i_plus_1", "comfortable", "stretch"}
@@ -191,7 +196,9 @@ def _short(exc: BaseException) -> str:
 
 
 def result_key(result: dict[str, Any]) -> str:
-    """What makes two results the same: the video, else the article's address, else the item."""
+    """What makes two results the same: the video or playlist, else the article's address, else the item."""
+    if result.get("playlist_id"):
+        return f"pl:{result['playlist_id']}"
     if result.get("video_id"):
         return f"yt:{result['video_id']}"
     if result.get("url"):
@@ -211,6 +218,8 @@ def normalize_url(url: str) -> str:
 
 
 def _measurable(result: dict[str, Any], kind: str) -> bool:
+    if result.get("playlist_id"):
+        return False  # a playlist's level is that of its videos: checked once you save it
     return bool(result.get("video_id")) if kind == "video" else bool(result.get("url"))
 
 
@@ -222,7 +231,8 @@ def _add_results(engine: Engine, cfg: AppConfig, state: dict[str, Any], provider
         for position, raw in enumerate(found):
             result = {
                 "item_id": None, "video_id": None, "url": None, "title": "", "site": None, "image": None, "channel": None,
-                "duration_sec": None, "word_count": None, "snippet": None, "state": "measuring", "error": None, **raw,
+                "duration_sec": None, "word_count": None, "snippet": None, "state": "measuring", "error": None,
+                "playlist_id": None, "video_count": None, "thumbnail_video": None, **raw,
                 "provider": provider, "position": page * PAGE_SIZE.get(provider, len(found)) + position,
             }
             key = result_key(result)
@@ -350,6 +360,32 @@ def _youtube(engine: Engine, lang: str, query: str, page: int, kind: str = "vide
     return out
 
 
+def _playlists(engine: Engine, lang: str, query: str, page: int, kind: str = "video") -> list[dict[str, Any]]:  # noqa: ARG001
+    """Whole playlists, as YouTube's search lists them with its "Playlists" filter; a pasted playlist link is that one."""
+    link = "list=" in query
+    pasted = youtube.parse_playlist_id(query) if link or (" " not in query and re.search(r"[0-9_-]", query)) else None
+    found: list[youtube.Playlist] = []
+    if pasted:
+        if page:
+            return []
+        try:
+            found = [youtube.playlist(pasted, 1, 1, lang=lang)[0]]
+        except youtube.YouTubeError:
+            if link:
+                raise
+            # a word that only looked like a playlist id: search for it instead
+    if not found:
+        found = youtube.search_playlists(query, PLAYLIST_RESULTS, lang=lang, start=page * PLAYLIST_RESULTS + 1)
+    return [
+        {
+            "playlist_id": p.playlist_id, "title": p.title, "channel": p.channel, "channel_url": p.channel_url,
+            "thumbnail_video": p.thumbnail_video, "video_count": p.count, "state": "playlist",
+            "url": f"https://www.youtube.com/playlist?list={p.playlist_id}",
+        }
+        for p in found
+    ]
+
+
 def _json(value: str | None) -> dict[str, Any]:
     import json
 
@@ -462,9 +498,12 @@ def _with_known_articles(engine: Engine, lang: str, results: list[dict[str, Any]
 
 # (engine, language, words, page from 0, kind) -> results in the provider's order; replaceable in tests
 FETCH: dict[str, Callable[[Engine, str, str, int, str], list[dict[str, Any]]]] = {
-    "youtube": _youtube, "news": _news, "wikipedia": _wikipedia, "library": _library,
+    "youtube": _youtube, "playlists": _playlists, "news": _news, "wikipedia": _wikipedia, "library": _library,
 }
-PAGE_SIZE = {"youtube": VIDEO_RESULTS, "news": ARTICLE_RESULTS, "wikipedia": ARTICLE_RESULTS, "library": LIBRARY_RESULTS}
+PAGE_SIZE = {
+    "youtube": VIDEO_RESULTS, "playlists": PLAYLIST_RESULTS, "news": ARTICLE_RESULTS, "wikipedia": ARTICLE_RESULTS,
+    "library": LIBRARY_RESULTS,
+}
 
 
 # ------------------------------------------------------------------ suggestions while typing
@@ -653,6 +692,7 @@ def snapshot(engine: Engine, search_id: str) -> dict[str, Any]:
         results = list(state["results"])
         providers = {name: dict(p) for name, p in state["providers"].items()}
     items = _items(engine, [r["item_id"] for r in results if r.get("item_id")])
+    saved = _saved_playlists(engine, state["language"], [r["playlist_id"] for r in results if r.get("playlist_id")])
     profile = state.get("taste") or None
     out = []
     for result in results:
@@ -666,6 +706,8 @@ def snapshot(engine: Engine, search_id: str) -> dict[str, Any]:
             "state": entry_state, "error": result["error"], "title": result["title"], "url": result.get("url"),
             "site": result.get("site"), "image": result.get("image"), "snippet": result.get("snippet"),
             "video_id": result.get("video_id"), "channel": result.get("channel"), "duration_sec": result.get("duration_sec"),
+            "playlist_id": result.get("playlist_id"), "video_count": result.get("video_count"),
+            "thumbnail_video": result.get("thumbnail_video"), "saved": result.get("playlist_id") in saved,
             "item": None, "rank": rank, "pick": False, "reasons": reasons,
         }
         if item is not None:
@@ -701,6 +743,15 @@ def snapshot(engine: Engine, search_id: str) -> dict[str, Any]:
         "ranked": state.get("taste") is not None,
         "timing": {"first_result_ms": state["first_result_ms"], "elapsed_ms": round((now - state["started"]) * 1000)},
     }
+
+
+def _saved_playlists(engine: Engine, lang: str, playlist_ids: list[str]) -> set[str]:
+    if not playlist_ids:
+        return set()
+    from app.services import playlists
+
+    with engine.connect() as conn:
+        return playlists.saved_ids(conn, lang, playlist_ids)
 
 
 def _items(engine: Engine, item_ids: list[int]) -> dict[int, dict[str, Any]]:

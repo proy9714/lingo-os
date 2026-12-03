@@ -63,6 +63,7 @@ only providers with more to give are failed ones, so a provider that is down isn
 |---|---|---|---|---|
 | Your library | Watch, Read | SQL `LIKE` over title, channel and site, with offset | 12 | Instant. Excludes dismissed and archived items. |
 | YouTube | Watch | yt-dlp flat search (`ytsearchN`) with `playliststart`/`playlistend` | 18 | No API key or quota, but YouTube's search pages are sequential: page *n* makes yt-dlp walk past the *n − 1* pages before it, so later pages take longer (~1.5–3 s for the first). YouTube can ask clients to slow down; the error then shows on the provider chip. |
+| YouTube playlists | Watch | yt-dlp flat search with YouTube's *playlists* filter (`sp=EgIQAw%3D%3D`), `playliststart`/`playlistend` | 12 | Same limits as YouTube. A pasted playlist link (`list=…`), or a bare playlist id, opens that playlist instead. Playlists aren't measured: the page shows them between the videos (one in every six, from the third) with an *All / Videos / Playlists* filter, and each opens on `/watch/playlist/{id}`. |
 | News | Read | Bing News RSS, `first=` offset | 10 | No key. The RSS answers with about 10 items, and its order is Bing's. Articles are downloaded and measured one by one; paywalled ones stay as `failed`, linking to their site. |
 | Wikipedia | Read | MediaWiki API `generator=search`, `gsroffset` | 10 | Requires a descriptive User-Agent (`WIKI_AGENT`, naming the kind of client and nothing about you); generic ones are refused. Offsets stop at 10,000. Chinese uses the right script variant. |
 | Apple Podcasts directory | Listen → Shows | none: `limit` only | 20 shown | Searched per country of the language, in parallel. With nothing typed, the learner search is mixed with 4 topics a day for native speakers (news, history, science, talk, comedy, stories). Answers are kept for 10 minutes (typed) or 6 hours (browsing). Apple limits requests per minute, which is why only a few topics are asked each day. |
@@ -147,4 +148,5 @@ and native mix, owner cap, challenges present, every item exactly once, discover
 | discovery searches | `backend/app/services/discover.py`, `config/sources.yaml`, `backend/app/ai/prompts/query_gen.md` |
 | podcast directory | `backend/app/services/podcasts.py` (`search`) |
 | search page | `frontend/src/components/ContentSearch.tsx` |
+| playlists: reading, saving to Watch later, the level check of the next videos | `backend/app/ingest/youtube.py` (`search_playlists`, `playlist`), `backend/app/services/playlists.py`, `backend/app/jobs/playlists.py`, `frontend/src/pages/PlaylistPage.tsx`, `frontend/src/components/Playlists.tsx` |
 | shared infinite scroll | `frontend/src/lib/useInfiniteList.ts`, `frontend/src/components/ListFooter.tsx` |

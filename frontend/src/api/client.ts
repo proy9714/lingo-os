@@ -6,6 +6,8 @@ import type {
   StartingPoint,
   WordMove,
   SearchState,
+  PlaylistPage,
+  SavedPlaylist,
   HistoryImportReport,
   ImportHistory,
   FeedPage,
@@ -112,7 +114,7 @@ function serverLost() {
 }
 
 function timeoutFor(path: string, method: string): number {
-  if (/^\/api\/(packs|ai|tutor|search|imports|data|discover|level)/.test(path)) return SLOW_REQUEST_MS;
+  if (/^\/api\/(packs|ai|tutor|search|playlists|imports|data|discover|level)/.test(path)) return SLOW_REQUEST_MS;
   return method === "GET" ? REQUEST_MS : SLOW_REQUEST_MS;
 }
 
@@ -220,6 +222,23 @@ export const api = {
   searchResults: (id: string) => request<SearchState>(`/api/search/${encodeURIComponent(id)}`),
   /** The next page from every provider that has more (one request per provider and page, however often it's asked). */
   searchMore: (id: string) => request<SearchState>(`/api/search/${encodeURIComponent(id)}/more`, { method: "POST" }),
+  /** A YouTube playlist's videos in order, a page at a time (a saved one is read from the app, without the network). */
+  playlist: (lang: string, id: string, offset = 0, extra: { after?: number; limit?: number } = {}) =>
+    request<PlaylistPage>(
+      `/api/playlists/${encodeURIComponent(id)}?${new URLSearchParams({
+        lang,
+        offset: String(offset),
+        ...(extra.after !== undefined ? { after: String(extra.after) } : {}),
+        ...(extra.limit !== undefined ? { limit: String(extra.limit) } : {}),
+      })}`,
+    ),
+  /** Save the whole playlist to Watch later (`saved: false` takes it off). */
+  savePlaylist: (lang: string, id: string, saved = true) =>
+    request<PlaylistPage & { added?: number; videos?: number }>(`/api/playlists/${encodeURIComponent(id)}/save`, {
+      method: "POST",
+      body: json({ lang, saved }),
+    }),
+  savedPlaylists: (lang: string) => request<{ playlists: SavedPlaylist[] }>(`/api/playlists?lang=${encodeURIComponent(lang)}`),
   podcastShows: (lang: string) => request<{ shows: PodcastShow[] }>(`/api/podcasts?lang=${encodeURIComponent(lang)}`),
   podcastSearch: (lang: string, q: string) =>
     request<{ results: PodcastSearchResult[] }>(`/api/podcasts/search?lang=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`),
