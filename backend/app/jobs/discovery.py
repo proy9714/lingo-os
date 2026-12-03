@@ -22,8 +22,8 @@ def update_content_job(ctx: JobContext) -> dict[str, Any]:
 
 
 def _podcasts(ctx: JobContext) -> dict[str, Any]:
-    """New episodes of the shows you follow; and Whisper transcribes the best-placed ones without a transcript, a few
-    a day (when transcription is on in Settings), so their level gets measured."""
+    """New episodes of the shows you follow; and Whisper transcribes a few a day that have no transcript yet (when
+    transcription is on in Settings), so their level gets measured: the ones highest on your own Listen list first."""
     from app.db import settings_store
     from app.ingest import whisper
     from app.jobs.runner import enqueue
@@ -34,14 +34,23 @@ def _podcasts(ctx: JobContext) -> dict[str, Any]:
     for lang in langs:
         ctx.progress(0.95, "checking your podcasts")
         with ctx.engine.begin() as conn:
-            out["added"] += podcasts.refresh(conn, lang)["added"]
+            added = podcasts.refresh(conn, lang)["added"]
             size = settings_store.get(conn, whisper.SETTING) or ""
-            if size in whisper.MODELS and whisper.model_ready(ctx.cfg, size):  # never a download in the background
-                for item_id in podcasts.to_transcribe(conn, lang, limit=int(settings_store.get(conn, "podcasts.auto_transcribe", 2) or 0)):
-                    enqueue(conn, "transcribe", {"item_id": item_id}, lane="gpu", dedupe=False)
-                    out["transcribing"] += 1
-    if out["added"]:
-        recommend.mark_stale()
+            limit = int(settings_store.get(conn, "podcasts.auto_transcribe", 2) or 0)
+        out["added"] += added
+        if added:
+            recommend.mark_stale()
+        if size not in whisper.MODELS or not whisper.model_ready(ctx.cfg, size) or limit <= 0:
+            continue  # never a download in the background
+        try:  # your Listen list, worked out outside the write so the app stays responsive meanwhile
+            with ctx.engine.connect() as conn:
+                order = [item["id"] for item in recommend.ranked(conn, lang, "listen")]
+        except Exception:  # noqa: BLE001 - the fit order is a fine fallback
+            order = None
+        with ctx.engine.begin() as conn:
+            for item_id in podcasts.to_transcribe(conn, lang, limit=limit, order=order):
+                enqueue(conn, "transcribe", {"item_id": item_id}, lane="gpu", dedupe=False)
+                out["transcribing"] += 1
     return out
 
 

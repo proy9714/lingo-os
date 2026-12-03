@@ -6,8 +6,10 @@ import type {
   StartingPoint,
   WordMove,
   SearchState,
+  PlaylistListName,
   PlaylistPage,
   SavedPlaylist,
+  SavedPlaylistChange,
   HistoryImportReport,
   ImportHistory,
   FeedPage,
@@ -16,9 +18,6 @@ import type {
   TasteSummary,
   PoolStatus,
   TutorTopic,
-  CTestResult,
-  CTestStart,
-  DictationStep,
   Evidence,
   TranscriptData,
   AddedDocument,
@@ -49,6 +48,7 @@ import type {
   GrammarBreakdown,
   ReaderPage,
   UpNext,
+  RelatedList,
   Language,
   LevelOverview,
   LookupResult,
@@ -232,13 +232,15 @@ export const api = {
         ...(extra.limit !== undefined ? { limit: String(extra.limit) } : {}),
       })}`,
     ),
-  /** Save the whole playlist to Watch later (`saved: false` takes it off). */
-  savePlaylist: (lang: string, id: string, saved = true) =>
-    request<PlaylistPage & { added?: number; videos?: number }>(`/api/playlists/${encodeURIComponent(id)}/save`, {
+  /** Save the whole playlist to Watch later or Favourites (`saved: false` takes it off that list; off both, it's gone). */
+  savePlaylist: (lang: string, id: string, saved = true, list: PlaylistListName = "later") =>
+    request<SavedPlaylistChange>(`/api/playlists/${encodeURIComponent(id)}/save`, {
       method: "POST",
-      body: json({ lang, saved }),
+      body: json({ lang, saved, list }),
     }),
-  savedPlaylists: (lang: string) => request<{ playlists: SavedPlaylist[] }>(`/api/playlists?lang=${encodeURIComponent(lang)}`),
+  /** Your saved playlists, or those on one list. */
+  savedPlaylists: (lang: string, list?: PlaylistListName) =>
+    request<{ playlists: SavedPlaylist[] }>(`/api/playlists?${new URLSearchParams({ lang, ...(list ? { list } : {}) })}`),
   podcastShows: (lang: string) => request<{ shows: PodcastShow[] }>(`/api/podcasts?lang=${encodeURIComponent(lang)}`),
   podcastSearch: (lang: string, q: string) =>
     request<{ results: PodcastSearchResult[] }>(`/api/podcasts/search?lang=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`),
@@ -324,14 +326,10 @@ export const api = {
   levelOverview: (lang: string) => request<LevelOverview>(`/api/level/${encodeURIComponent(lang)}/overview`),
   vocabTestStart: (lang: string) =>
     request<VocabStep & { assessment_id: number }>(`/api/level/${encodeURIComponent(lang)}/vocab/start`, { method: "POST" }),
-  vocabTestAnswer: (id: number, itemId: number, known: boolean) =>
-    request<VocabStep>(`/api/level/vocab/${id}/answer`, { method: "POST", body: json({ item_id: itemId, known }) }),
-  vocabTestMeaning: (id: number, itemId: number, choice: number | null) =>
-    request<VocabStep>(`/api/level/vocab/${id}/meaning`, { method: "POST", body: json({ item_id: itemId, choice }) }),
+  /** One tap: the meaning chosen (null = "I don't know"), and how long it took. */
+  vocabTestAnswer: (id: number, itemId: number, choice: number | null, ms: number | null) =>
+    request<VocabStep>(`/api/level/vocab/${id}/answer`, { method: "POST", body: json({ item_id: itemId, choice, ms }) }),
   vocabTestFinish: (id: number) => request<VocabStep>(`/api/level/vocab/${id}/finish`, { method: "POST" }),
-  ctestStart: (lang: string) => request<CTestStart>(`/api/level/${encodeURIComponent(lang)}/ctest/start`, { method: "POST" }),
-  ctestSubmit: (id: number, answers: Record<number, string>) =>
-    request<CTestResult>(`/api/level/ctest/${id}/submit`, { method: "POST", body: json({ answers }) }),
 
   // Phase 2
   content: (
@@ -367,15 +365,10 @@ export const api = {
     duration_ms?: number;
   }) => request<{ session_id: number; active_seconds: number }>("/api/activity/heartbeat", { method: "POST", body: json(body) }),
   stopSession: (session: string) => request<{ stopped: boolean }>("/api/activity/stop", { method: "POST", body: json({ session }) }),
-  dictationStart: (lang: string) => request<DictationStep>(`/api/level/${encodeURIComponent(lang)}/dictation/start`, { method: "POST" }),
-  dictationAnswer: (id: number, itemId: number, typed: string, plays: number) =>
-    request<DictationStep>(`/api/level/dictation/${id}/answer`, {
-      method: "POST",
-      body: json({ item_id: itemId, typed, plays }),
-    }),
 
   // Phase 3
   recommend: (lang: string, n = 12) => request<UpNext>(`/api/recommend?lang=${encodeURIComponent(lang)}&n=${n}`),
+  related: (id: number, n = 8) => request<RelatedList>(`/api/content/${id}/related?n=${n}`),
   uploadDocument: async (lang: string, file: File) => {
     const form = new FormData();
     form.append("lang", lang);
@@ -466,7 +459,6 @@ export const api = {
   mangaOcr: (id: number) => request<{ job_id: number }>(`/api/manga/${id}/ocr`, { method: "POST" }),
 
   // Phases 6–7
-  speakingStart: (lang: string) => request<DictationStep>(`/api/level/${encodeURIComponent(lang)}/speaking/start`, { method: "POST" }),
   tutorOptions: (lang: string) => request<TutorOptions>(`/api/tutor/options?lang=${encodeURIComponent(lang)}`),
   tutorTopics: (lang: string) => request<TutorTopic[]>(`/api/tutor/recent-items?lang=${encodeURIComponent(lang)}`),
   tutorSessions: (lang: string) => request<TutorSessionRow[]>(`/api/tutor/sessions?lang=${encodeURIComponent(lang)}`),

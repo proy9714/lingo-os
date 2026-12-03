@@ -41,13 +41,13 @@ export function LaterList({ lang, shelf }: { lang: string; shelf: FeedShelf }) {
   const more = useInfiniteList(list, items.length);
   const name = laterList(shelf === "watch" ? "video" : shelf === "listen" ? "podcast" : "reading");
   // whole playlists saved to Watch later are listed once each, above the single videos
-  const playlists = useSavedPlaylists(lang).data?.playlists.length ?? 0;
+  const playlists = useSavedPlaylists(lang, "later").data?.playlists.length ?? 0;
   const withPlaylists = shelf === "watch" && playlists > 0;
 
   if (list.isPending) return <Skeleton className="h-48 rounded-[20px]" />;
   if (list.isError && !list.data) return <Panel role="alert">Could not load {name}: {list.error.message}</Panel>;
   if (items.length === 0) {
-    if (withPlaylists) return <SavedPlaylists lang={lang} />;
+    if (withPlaylists) return <SavedPlaylists lang={lang} list="later" />;
     return (
       <Panel>
         <p className="flex items-center gap-2 text-sm text-ink-2">
@@ -59,7 +59,7 @@ export function LaterList({ lang, shelf }: { lang: string; shelf: FeedShelf }) {
   }
   return (
     <div className="flex flex-col gap-3">
-      {withPlaylists && <SavedPlaylists lang={lang} />}
+      {withPlaylists && <SavedPlaylists lang={lang} list="later" />}
       {withPlaylists && (
         <h2 className="mt-2 px-1 text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">Videos · {list.data?.pages[0]?.total ?? items.length}</h2>
       )}

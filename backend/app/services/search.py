@@ -708,6 +708,7 @@ def snapshot(engine: Engine, search_id: str) -> dict[str, Any]:
             "video_id": result.get("video_id"), "channel": result.get("channel"), "duration_sec": result.get("duration_sec"),
             "playlist_id": result.get("playlist_id"), "video_count": result.get("video_count"),
             "thumbnail_video": result.get("thumbnail_video"), "saved": result.get("playlist_id") in saved,
+            "lists": saved.get(result.get("playlist_id") or "", []),
             "item": None, "rank": rank, "pick": False, "reasons": reasons,
         }
         if item is not None:
@@ -745,13 +746,14 @@ def snapshot(engine: Engine, search_id: str) -> dict[str, Any]:
     }
 
 
-def _saved_playlists(engine: Engine, lang: str, playlist_ids: list[str]) -> set[str]:
+def _saved_playlists(engine: Engine, lang: str, playlist_ids: list[str]) -> dict[str, list[str]]:
+    """The saved playlists among these, each with the lists it's on (Watch later, Favourites)."""
     if not playlist_ids:
-        return set()
+        return {}
     from app.services import playlists
 
     with engine.connect() as conn:
-        return playlists.saved_ids(conn, lang, playlist_ids)
+        return playlists.saved_lists(conn, lang, playlist_ids)
 
 
 def _items(engine: Engine, item_ids: list[int]) -> dict[int, dict[str, Any]]:

@@ -46,6 +46,7 @@ DEFAULTS = {
 # FEED_MIN_RATE it is skipped, except every FEED_RETRY_EVERY runs (your level moves, so it gets another chance).
 FEED_TRIES, FEED_MIN_RATE, FEED_RETRY_EVERY = 6, 0.15, 5
 ARCHIVE_MIN_RATE = 0.4  # feeds at least this good get their older pages read too
+SITE_TASTE = 0.7  # a feed's share of each run's articles is multiplied by e^(0.7 × how much you read its site)
 FEED_WORKERS = 6  # feeds are on different sites: read them side by side
 ARTICLE_WORKERS, ARTICLE_GAP = 4, 0.3  # articles download a few at a time, starts spaced
 Progress = Callable[[float, str], None]
@@ -174,18 +175,61 @@ def _templated(templates: list[str], topics: list[str], level: str, run_number: 
     return out
 
 
-def _queries(spec: dict[str, Any], level: str, run_number: int, count: int = 3) -> list[str]:
+PREFER = 1.5  # how strongly a format you finish pulls the searches toward it (a weight of e^(1.5 × affinity))
+
+
+def _preferred(options: list[str], formats: dict[str, float], seed: str) -> list[str]:
+    """`options` (search templates or topics) in a weighted random order: the ones whose format you finish (from the
+    taste model: documentaries, interviews, cooking, sport …) are more likely to come first, the others still can."""
+    import math
+    import random
+
+    from app.services import variety
+
+    rng = random.Random(seed)
+    keyed = []
+    for option in options:
+        fmt = variety._labels_of(option.replace("{topic}", " ").replace("{level}", " "))[1]
+        weight = math.exp(PREFER * formats.get(fmt, 0.0)) if fmt else 1.0
+        keyed.append((rng.random() ** (1.0 / weight), option))  # a weighted shuffle (Efraimidis–Spirakis)
+    return [option for _, option in sorted(keyed, reverse=True)]
+
+
+def _queries(spec: dict[str, Any], level: str, run_number: int, count: int = 3, formats: dict[str, float] | None = None) -> list[str]:
     """This run's searches: some made for learners (`searches`), most for content made for native speakers
     (`native_searches`: documentaries, interviews, vlogs …), each run with other topics. Without native searches
-    configured, all are learner searches as before."""
+    configured, all are learner searches as before.
+
+    With `formats` (what the taste model learned you finish), half the native searches (rounded up) lean toward those
+    formats and topics; the rest keep rotating through all of them, so discovery follows you without narrowing."""
     learner_templates = spec.get("searches") or []
     native_templates = spec.get("native_searches") or []
     if not native_templates:
         return _templated(learner_templates, spec.get("topics") or [""], level, run_number, count)
     learner = max(1, count // 3) if count >= 2 else run_number % 2
     native = count - learner if learner_templates else count
-    return (_templated(learner_templates, spec.get("topics") or [""], level, run_number, learner)
-            + _templated(native_templates, spec.get("native_topics") or spec.get("topics") or [""], level, run_number, native))
+    native_topics = spec.get("native_topics") or spec.get("topics") or [""]
+    lessons = _templated(learner_templates, spec.get("topics") or [""], level, run_number, learner)
+    rotating = _templated(native_templates, native_topics, level, run_number, native)
+    if not formats or not any(abs(v) >= 0.05 for v in formats.values()) or native <= 0:
+        return lessons + rotating
+    templates = _preferred(native_templates, formats, f"t{run_number}")
+    topics = _preferred(native_topics, formats, f"s{run_number}")
+    leaning: list[str] = []
+    for n in range(len(templates) * len(topics)):
+        query = " ".join(templates[n % len(templates)].format(level=level, topic=topics[n % len(topics)]).split())
+        if query not in leaning and query not in lessons:
+            leaning.append(query)
+        if len(leaning) >= (native + 1) // 2:
+            break
+    out = lessons + leaning
+    for extra in range(len(native_templates) * len(native_topics)):  # the rotation fills the rest, without repeats
+        if len(out) >= learner + native:
+            break
+        for query in rotating if extra == 0 else _templated(native_templates, native_topics, level, run_number + extra, native):
+            if query not in out and len(out) < learner + native:
+                out.append(query)
+    return out
 
 
 AI_QUERIES = 4
@@ -218,6 +262,7 @@ def ai_queries(engine: Engine, cfg: AppConfig, lang: str, level: str) -> list[st
         "language": language, "level": level or "beginner", "count": AI_QUERIES,
         "topics": ", ".join(summary["topics"][:12]) or "everyday life",
         "channels": ", ".join(c["name"] for c in summary["channels"][:5]) or "none yet",
+        "formats": ", ".join(f["format"] for f in summary.get("formats", [])[:4]) or "not known yet",
     }
     try:
         result, _meta = Gateway(load_ai_config(cfg.root), engine).structured("content.query_gen", "query_gen", variables, Queries)
@@ -397,14 +442,14 @@ def _discover_videos(
     # 2. Searches at your level: new channels come from here.
     if not refused:
         # two template searches, then up to two written by your AI provider from what you enjoy
-        searches = _queries(spec, level, run_number, count=2 if use_ai else 3)
+        searches = _queries(spec, level, run_number, count=2 if use_ai else 3, formats=profile.formats)
         if written is not None:
             say(0.37, "using your AI provider's searches")
             try:
                 ai = written.result()
             except Exception:  # noqa: BLE001 - the template searches are enough without it
                 ai = []
-            searches += [q for q in ai[run_number % 2 :: 2][:2] if q not in searches] or _queries(spec, level, run_number + 7, 1)
+            searches += [q for q in ai[run_number % 2 :: 2][:2] if q not in searches] or _queries(spec, level, run_number + 7, 1, profile.formats)
         listings: list[tuple[youtube.Listing, str]] = []
         say(0.38, f"searching YouTube ({len(searches)} searches)")
         for query, found, error in fan_out(
@@ -474,16 +519,26 @@ def _discover_articles(
     dry_run: bool,
     start: float,
 ) -> None:
+    from app.services import taste
+
     configured = [f for f in spec.get("feeds") or [] if f.get("url")]
     with engine.connect() as conn:
         history = feed_stats(conn, lang)
+        profile = taste.profile(conn, lang)
 
     def worth_reading(feed: dict[str, Any]) -> bool:
         entry = history.get(feed["url"], {})
         return entry.get("tried", 0) < FEED_TRIES or _keep_rate(entry) >= FEED_MIN_RATE or run_number % FEED_RETRY_EVERY == 0
 
-    ordered = sorted((f for f in configured if worth_reading(f)), key=lambda f: -_keep_rate(history.get(f["url"], {})))
-    weights = {f["url"]: _keep_rate(history.get(f["url"], {})) for f in ordered}
+    def weight(feed: dict[str, Any]) -> float:
+        """How many of this run's articles a feed gets: how often its articles land at your level, times how much you
+        read the site (a site whose articles you finish gets up to about twice its share, one you leave less)."""
+        import math
+
+        return _keep_rate(history.get(feed["url"], {})) * math.exp(SITE_TASTE * profile.channel_affinity(feed.get("name") or feed["url"]))
+
+    ordered = sorted((f for f in configured if worth_reading(f)), key=lambda f: -weight(f))
+    weights = {f["url"]: weight(f) for f in ordered}
     total_weight = sum(weights.values()) or 1.0
     budget = int(settings["articles_per_run"])
     per_feed = int(settings["per_feed"])
@@ -502,7 +557,7 @@ def _discover_articles(
         # A feed that suits you and has run dry gets its archive read, a page further back each run.
         tally = history[url]
         pages = 0
-        while len(fresh) < quota and tally.get("archive", True) and weights[url] >= ARCHIVE_MIN_RATE and pages < 2 and not dry_run:
+        while len(fresh) < quota and tally.get("archive", True) and _keep_rate(tally) >= ARCHIVE_MIN_RATE and pages < 2 and not dry_run:
             page = int(tally.get("page", 2))
             try:
                 older = fetchers.feed(_paged(url, page))

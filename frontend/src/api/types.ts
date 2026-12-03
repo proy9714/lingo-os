@@ -46,8 +46,10 @@ export interface SearchResult {
   video_count: number | null;
   /** a video whose picture stands for the playlist */
   thumbnail_video: string | null;
-  /** a playlist you've saved to Watch later */
+  /** a playlist you've saved (to Watch later, Favourites or both: see `lists`) */
   saved: boolean;
+  /** the lists a saved playlist is on */
+  lists: PlaylistListName[];
   /** relevance × fit for your level × taste; null while its level is still being checked */
   rank: number | null;
   /** right for your level and not seen yet: marked, never moved or filtered */
@@ -106,6 +108,9 @@ export interface SearchState {
   timing: { first_result_ms: number | null; elapsed_ms: number };
 }
 
+/** Where a whole playlist can be saved: Watch later, Favourites (or both). */
+export type PlaylistListName = "later" | "favourites";
+
 /** One video of a playlist, at its place in it (from 1); `item` once the video is in the app. */
 export interface PlaylistEntry {
   index: number;
@@ -151,7 +156,9 @@ export interface PlaylistPage {
   /** how many videos YouTube says it has */
   count: number | null;
   thumbnail_video: string | null;
+  /** on Watch later, Favourites or both */
   saved: boolean;
+  lists: PlaylistListName[];
   saved_at: string | null;
   summary: PlaylistSummary | null;
   /** the levels of the next videos are being checked in the background */
@@ -161,12 +168,24 @@ export interface PlaylistPage {
   more: boolean;
 }
 
-/** A playlist saved to Watch later. */
+/** What saving a playlist to a list (or taking it off) answers: its first page once saved; taken off, what's left. */
+export interface SavedPlaylistChange extends Partial<PlaylistPage> {
+  playlist_id: string;
+  saved: boolean;
+  lists: PlaylistListName[];
+  /** videos new to the app */
+  added?: number;
+  /** taken off: how many videos it has */
+  videos?: number;
+}
+
+/** A playlist saved to Watch later, Favourites or both. */
 export interface SavedPlaylist {
   playlist_id: string;
   url: string;
   title: string;
   channel: string | null;
+  lists: PlaylistListName[];
   count: number | null;
   thumbnail_video: string | null;
   saved_at: string | null;
@@ -496,14 +515,29 @@ export interface VocabResult {
   pseudo_shown: number;
   pseudo_claimed: number;
   false_alarm_rate: number;
+  /** From version 2 of the test on (older results lack these). */
+  version?: number;
+  guess_rate?: number;
+  /** How much of each frequency band you know: an estimate with its 90% range, and what you answered there. */
+  curve?: VocabBand[];
+  words?: VocabTestWord[];
 }
 
-export interface CTestScores {
-  scores: Record<string, number>;
-  band: string;
-  band_low: string;
-  band_high: string;
-  overall: number;
+export interface VocabBand {
+  from: number;
+  to: number;
+  known: number;
+  low: number;
+  high: number;
+  asked: number;
+  right: number;
+}
+
+export interface VocabTestWord {
+  word: string;
+  rank: number;
+  meaning: string | null;
+  outcome: "knew" | "worked out" | "missed" | "didn't know";
 }
 
 export interface SkillEstimate {
@@ -511,7 +545,7 @@ export interface SkillEstimate {
   band_low?: string | null;
   band_high?: string | null;
   last_tested_at?: string | null;
-  result?: Partial<VocabResult & CTestScores>;
+  result?: Partial<VocabResult>;
 }
 
 export interface LevelOverview {
@@ -520,39 +554,21 @@ export interface LevelOverview {
   hours_estimate: HoursEstimate;
   skills: Record<string, SkillEstimate>;
   history: { id: number; skill: string; method: string; result: Record<string, unknown>; finished_at: string }[];
-  ctest_available: boolean;
 }
 
 export interface VocabItem {
   id: number;
   seq: number;
   word: string;
-  step: "yesno" | "meaning";
+  /** Four meanings; one is right (none, for a made-up word). */
+  options: string[];
   answered: number;
   typical_length: number;
-  options?: string[];
 }
 
 export type VocabStep =
   | { done: false; item: VocabItem; assessment_id?: number }
   | { done: true; result?: VocabResult; abandoned?: boolean; reason?: string };
-
-export interface CTestSegment {
-  text?: string;
-  gap?: number;
-  shown?: string;
-  size?: number;
-}
-
-export interface CTestStart {
-  assessment_id: number;
-  passages: { level: string; segments: CTestSegment[] }[];
-}
-
-export interface CTestResult {
-  result: CTestScores;
-  review: { id: number; expected: string; given: string; score: number }[];
-}
 
 // ---------------------------------------------------------------- Phase 2: library, player, listening
 
@@ -644,32 +660,6 @@ export interface Evidence {
   vocabulary_for_90_percent: number | null;
   coverage_target: number;
   job: Job | null;
-}
-
-export interface DictationItem {
-  id: number;
-  seq: number;
-  level: string;
-  speak: string;
-  total: number;
-  max_plays: number;
-}
-
-export interface DictationResult {
-  band: string;
-  band_low: string;
-  band_high: string;
-  averages: Record<string, number>;
-  overall: number;
-  sentences: number;
-}
-
-export interface DictationStep {
-  done: boolean;
-  assessment_id?: number;
-  item?: DictationItem;
-  feedback?: { sentence: string; accuracy: number; level: string };
-  result?: DictationResult;
 }
 
 export interface SystemCheck {
@@ -767,6 +757,15 @@ export interface UpNextPick {
   format?: string | null;
   /** off your level, shown on purpose: a challenge above it, or easy practice */
   reach?: "challenge" | "easy" | null;
+  /** in an Up next list: why it follows (the next in the series, more from the source, a similar topic, or just good for you) */
+  related?: "next" | "owner" | "topic" | "for_you";
+}
+
+/** Up next beside a video or episode and after a text (backend recommend.related). */
+export interface RelatedList {
+  item_id: number;
+  language: string;
+  items: UpNextPick[];
 }
 
 /** Which part of the library: everything, watched, what you added or opened, saved for later. */
@@ -1224,5 +1223,16 @@ export interface TasteSummary {
   less_of: { name: string; affinity: number }[];
   lengths: { bucket: string; affinity: number }[];
   topics: string[];
+  /** topics of what you enjoyed in the last weeks */
+  lately?: string[];
+  /** formats you finish (documentary, interview, vlog …) and ones you tend to leave */
+  formats?: { format: string; affinity: number }[];
+  fewer_formats?: { format: string; affinity: number }[];
+  /** the share of your recent time per kind of content: Today's places follow it */
+  kinds?: { kind: PickKind; share: number; minutes: number }[];
+  /** the share of content made for native speakers the lists aim for (0.3–0.8) */
+  native_share?: number;
+  /** one place in this many explores something new */
+  explore_every?: number;
   calibration: Record<"listening" | "reading", { ideal: number; default: number; ratings: number; counts: Record<string, number> }>;
 }

@@ -33,7 +33,9 @@ The router is `modes/_shared.md`; each mode's playbook is `modes/<mode>.md`.
 
 If asked for a mode that is not ready, say which phase delivers it and offer what is available now.
 
-Useful read-only commands for any mode: `uv run --project backend lingo dict list --json` (installed dictionaries).
+Useful read-only commands for any mode: `uv run --project backend lingo dict list --json` (installed dictionaries),
+`lingo level show --json` (recent Level Lab tests with every answer). `lingo level rescore` scores an older vocabulary
+test again with the current model as a dry run; add `--apply` only after the user says yes (docs/LEVEL_LAB.md).
 Never start a Level Lab test on the user's behalf. Tests are answered by the user in the app.
 
 ## Running the app

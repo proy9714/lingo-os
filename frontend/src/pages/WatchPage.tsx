@@ -7,7 +7,7 @@ import type { ContentItem } from "../api/types";
 import { DifficultyRating } from "../components/DifficultyRating";
 import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { LaterList } from "../components/Later";
-import { playlistIdFrom } from "../components/Playlists";
+import { FavouritePlaylists, playlistIdFrom } from "../components/Playlists";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
@@ -16,18 +16,19 @@ import { useUi } from "../state/ui";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { ListFooter } from "../components/ListFooter";
 
-type WatchTab = "for-you" | "later" | "watched";
+type WatchTab = "for-you" | "later" | "favourites" | "watched";
 
 export function WatchPage() {
   const { code, language } = useActiveLanguage();
-  const [tab, setTab] = useTabParam<WatchTab>(["for-you", "later", "watched"]);
+  const [tab, setTab] = useTabParam<WatchTab>(["for-you", "later", "favourites", "watched"]);
   const [adding, setAdding] = useState(false);
   const searching = useSearchShown(code);
   const pool = usePool(code).data;
   const watched = useLibrary(code, "watch", "watched", "").data?.pages[0]?.total;
   const laterVideos = useLibrary(code, "watch", "later", "").data?.pages[0]?.total;
-  const laterPlaylists = useSavedPlaylists(code).data?.playlists.length ?? 0;
+  const laterPlaylists = useSavedPlaylists(code, "later").data?.playlists.length ?? 0;
   const later = (laterVideos ?? 0) + laterPlaylists;
+  const favourites = useSavedPlaylists(code, "favourites").data?.playlists.length ?? 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -61,6 +62,7 @@ export function WatchPage() {
             items={[
               { value: "for-you", label: "For you", count: pool?.pools.watch ?? null },
               { value: "later", label: "Watch later", count: later || null },
+              { value: "favourites", label: "Favourites", count: favourites || null },
               { value: "watched", label: "Watched", count: watched ?? null },
             ]}
           />
@@ -70,6 +72,8 @@ export function WatchPage() {
               <SuggestionGrid key={code} lang={code} shelf="watch" />
             ) : tab === "later" ? (
               <LaterList lang={code} shelf="watch" />
+            ) : tab === "favourites" ? (
+              <FavouritePlaylists lang={code} />
             ) : (
               <WatchedTab lang={code} />
             )}

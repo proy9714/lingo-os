@@ -96,7 +96,7 @@ temporary test copy. Test servers can refuse phones altogether with `LINGO_PHONE
 
 - Videos stream from YouTube or the laptop/server; they can't be saved offline. Manga volumes can: **Save offline**
   stores their page images on the phone too (it takes a moment per page, while in reach).
-- Speech recognition (the tutor's microphone, the speaking check, shadowing) uses Android's own recogniser; the
+- Speech recognition (the tutor's microphone, shadowing) uses Android's own recogniser; the
   first time, Android asks to allow the microphone.
 - AI explanations and the tutor go through the laptop or server it's paired with: API keys stay there and are never
   sent to the phone.

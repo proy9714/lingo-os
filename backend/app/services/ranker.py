@@ -18,15 +18,19 @@ enjoy it, and is it at a level you can follow? A suggestion's score is
   recent     news and podcast episodes from the last few weeks
   skipped    a card you scrolled past several times without opening sinks; the evidence fades after a few weeks
 
-The weights start from hand-set values and are then learned from what you do (fit_weights): which cards you opened
-among those you were shown, a regularised logistic regression pulled toward the hand-set values until there's enough
-evidence, refitted at most daily.
+The weights start from hand-set values and are then learned from what you do (fit_weights): what the cards you were
+shown led to (not opened, opened and left, watched through: outcome()), recent cards counting more (half-life 60 days),
+a regularised logistic regression pulled toward the hand-set values until there's enough evidence, refitted at most
+daily.
 
 Then the list is built place by place (diversify): each place goes to the suggestion with the best score after a
-penalty for looking like the ones just placed (same channel, similar topic, same length, same kind) and for bringing
-back words the list already brings back. Every seventh place (starting with the third) goes to the most promising item
-the model knows least about (estimated, or a channel or show you haven't tried): exploring, so the model keeps
-learning what you like. Today's short list also prefers what fits the minutes left in your daily goal.
+penalty for looking like the ones just placed (same channel, similar topic, same length, same kind), for bringing back
+words the list already brings back and, within a screenful, for each item already placed from the same channel or
+site. The best waiting item of each of the next few channels competes for every place, so a channel far down the list
+still reaches the first screen. Exploring places (every 4th to 8th, from the third: as often as new channels tend to
+work out for you, taste.py) go to the most promising item the model knows least about (estimated, or a channel or show
+you haven't tried), so the model keeps learning what you like. Today's short list also prefers what fits the minutes
+left in your daily goal.
 """
 
 from __future__ import annotations
@@ -59,11 +63,17 @@ TAIL_LOOKAHEAD = 12  # past the top, places are chosen among fewer items, withou
 # (NATIVE_SHARE for native content) gets up to BALANCE_BONUS added to its log-score.
 BALANCE_WINDOW, NATIVE_SHARE, BALANCE_BONUS = 10, 0.5, 1.4
 OWNER_WINDOW, OWNER_CAP = 8, 2  # one channel or site: at most 2 of any 8 neighbouring places while others wait
+# Channel fatigue: within a screenful (OWNER_SCREEN places), each item already placed from the same channel or site costs
+# OWNER_FATIGUE of log-score, so a favourite comes back two or three times a screen, not every fourth place forever.
+OWNER_SCREEN, OWNER_FATIGUE = 24, 0.4
+OWNER_HEADS = 10  # per place, the best waiting item of the 10 best other channels or sites competes too
 RESERVE = 3  # per place, the best 3 waiting items of each audience compete too, however far down they are
+EXPLORE_RESERVE = 4  # at an exploring place, the best 4 waiting items the model is unsure about compete too
 WORD_OVERLAP_PENALTY = 0.35
 EXPLORE_FIRST, EXPLORE_EVERY, EXPLORE_BONUS = 2, 7, 0.8
 FIT_EVERY = timedelta(days=1)
 MIN_IMPRESSIONS = 30
+FIT_HALF_LIFE_DAYS = 60.0  # a card shown two months ago counts half as much as one shown today when the weights are fitted
 
 
 # ------------------------------------------------------------------ signals (kept)
@@ -399,11 +409,24 @@ def fitted_weights(conn: Connection, lang: str) -> dict[str, float]:
     return {k: float(stored.get("weights", {}).get(k, v)) for k, v in WEIGHTS.items()}
 
 
-def fit_weights(conn: Connection, lang: str, rows: list[tuple[dict[str, float], bool]], *, force: bool = False) -> dict[str, Any]:
-    """Fit the part weights to which shown cards you opened: logistic regression with a Gaussian prior centred on
-    the hand-set weights (so a few clicks nudge them, a few hundred can move them), by Newton's method.
+def outcome(opened: bool, engaged: float | None) -> float:
+    """What showing a card led to, 0..1: passed by (0), opened and left at once (≈0.15), watched or read some of it
+    (0.4…0.7), finished it or came back to it (1). Engagement as in taste.engagement; None when there's nothing to
+    tell how it went (opened, no time recorded yet)."""
+    if not opened:
+        return 0.0
+    if engaged is None:
+        return 0.5
+    return max(0.1, min(1.0, 0.4 + 0.6 * engaged))
 
-    `rows` holds, for each card you were shown, its parts and whether you opened it."""
+
+def fit_weights(conn: Connection, lang: str, rows: list[tuple], *, force: bool = False) -> dict[str, Any]:
+    """Fit the part weights to what the cards you were shown led to: logistic regression with a Gaussian prior centred
+    on the hand-set weights (so a few clicks nudge them, a few hundred can move them), by Newton's method.
+
+    `rows` holds, for each card you were shown, its parts, what it led to (True/False for opened or not, or a soft
+    outcome 0..1: see outcome(), so a card you opened and abandoned teaches less than one you finished) and optionally
+    a weight (recent cards count more: what you reach for changes, and the weights follow)."""
     import numpy as np
 
     from app.db import settings_store
@@ -412,22 +435,24 @@ def fit_weights(conn: Connection, lang: str, rows: list[tuple[dict[str, float], 
     stored = settings_store.get(conn, key) or {}
     if not force and stored.get("fitted_at") and utc_now() - from_iso(stored["fitted_at"]) < FIT_EVERY:
         return stored
-    if len(rows) < MIN_IMPRESSIONS or len({opened for _, opened in rows}) < 2:
+    labels = [float(row[1]) for row in rows]
+    if len(rows) < MIN_IMPRESSIONS or not any(y > 0 for y in labels) or not any(y == 0 for y in labels):
         out = {"fitted_at": to_iso(utc_now()), "weights": dict(WEIGHTS), "impressions": len(rows), "fitted": False}
         settings_store.put_now(conn, key, out)
         return out
     names = list(LEARNED)
-    x = np.array([[1.0] + [p.get(n, 0.0) for n in names] for p, _ in rows])
-    y = np.array([1.0 if opened else 0.0 for _, opened in rows])
+    x = np.array([[1.0] + [row[0].get(n, 0.0) for n in names] for row in rows])
+    y = np.array(labels)
+    s = np.array([float(row[2]) if len(row) > 2 else 1.0 for row in rows])
     prior = np.array([0.0] + [WEIGHTS[n] for n in names])
     precision = np.array([1e-4] + [4.0] * len(names))  # how firmly the weights hold to the hand-set values
     beta = prior.copy()
-    base_rate = min(0.95, max(0.05, y.mean()))
+    base_rate = min(0.95, max(0.05, float((s * y).sum() / max(s.sum(), 1e-9))))
     beta[0] = math.log(base_rate / (1 - base_rate))
     for _ in range(25):
         p = 1.0 / (1.0 + np.exp(-(x @ beta)))
-        gradient = x.T @ (y - p) - precision * (beta - prior)
-        hessian = -(x.T * (p * (1 - p))) @ x - np.diag(precision)
+        gradient = x.T @ (s * (y - p)) - precision * (beta - prior)
+        hessian = -(x.T * (s * p * (1 - p))) @ x - np.diag(precision)
         step = np.linalg.solve(hessian, gradient)
         beta -= step
         if np.max(np.abs(step)) < 1e-6:
@@ -440,7 +465,9 @@ def fit_weights(conn: Connection, lang: str, rows: list[tuple[dict[str, float], 
         "fitted_at": to_iso(utc_now()),
         "weights": weights,
         "impressions": len(rows),
-        "opened": int(y.sum()),
+        "opened": int((y > 0).sum()),
+        "engaged": round(float(y.sum()), 1),
+        "effective": round(float(s.sum()), 1),  # impressions after recent ones count more
         "fitted": True,
     }
     settings_store.put_now(conn, key, out)
@@ -540,16 +567,27 @@ def _place(
     balance: bool,
 ) -> list[dict[str, Any]]:
     """Choose each place among the next MMR_LOOKAHEAD items (TAIL_LOOKAHEAD past the first MMR_TOP places, where topics
-    are no longer compared, to keep long lists quick), plus (with `balance`) the best few of each audience and the
-    nearest item from a channel or site that isn't crowded, however far down they are: a lower-scored kind of content
-    can only win a place it's allowed to compete for."""
-    from collections import deque
+    are no longer compared, to keep long lists quick), plus items brought in from further down so that variety has
+    something to choose from: with `balance`, the best few of each audience and the best waiting item of each of the
+    OWNER_HEADS best other channels or sites; at an exploring place, the best few items the model is unsure about. A
+    lower-scored kind of content can only win a place it's allowed to compete for.
+
+    With `balance`, a channel or site also tires within a screenful (OWNER_SCREEN places): each of its items already
+    placed there costs OWNER_FATIGUE. Without it, the one channel you like most (or the one channel made for native
+    speakers that measures near your level) would take its OWNER_CAP of every OWNER_WINDOW places, all the way down.
+
+    `ctx` may carry what was learned about you: `native_share` (the share of native content you engage with) and
+    `explore_every` (how often a place explores)."""
+    import heapq
+    from collections import Counter, deque
     from itertools import islice
 
     order = list({id(item): item for item in pool}.values())  # each item once, even if it was given twice
     placed: set[int] = set()
     learning = (ctx or {}).get("learning", {})
     tried = (ctx or {}).get("tried", set())
+    native_share = float((ctx or {}).get("native_share", NATIVE_SHARE))
+    explore_every = max(2, int((ctx or {}).get("explore_every", EXPLORE_EVERY)))
     covered: set[int] = set()
     out: list[dict[str, Any]] = []
     # each pair is compared several times as the list is built: remember the traits and the comparisons
@@ -557,6 +595,10 @@ def _place(
     plain_traits = {key: value[:2] + (None,) + value[3:] for key, value in traits.items()} if vectors else traits
     keep = max(MMR_WINDOW, OWNER_WINDOW, BALANCE_WINDOW)
     compared: dict[tuple[int, int, bool], float] = {}
+
+    def owner_key(item: dict[str, Any]) -> str:
+        found = traits[id(item)]
+        return found[1] if found[0] else ""
 
     def resemblance(item: dict[str, Any], recent: list[dict[str, Any]], topics: bool) -> float:
         best = 0.0
@@ -572,12 +614,44 @@ def _place(
 
     value_of = {id(item): math.log(max(score_of(item), 1e-6)) for item in order}
     uncertain = {id(item) for item in order if is_uncertain(item, tried)} if explore and ctx is not None else set()
+    unsure: deque = deque(item for item in order if id(item) in uncertain)  # best first, like `order`
     by_audience: dict[str, deque] = {}
     by_owner: dict[str, deque] = {}  # each channel or site's items, best first: where an uncrowded one is found
     for item in order:
         if item.get("audience"):
             by_audience.setdefault(item["audience"], deque()).append(item)
-        by_owner.setdefault(traits[id(item)][1] if traits[id(item)][0] else "", deque()).append(item)
+        by_owner.setdefault(owner_key(item), deque()).append(item)
+    # the channels and sites by the value of their best waiting item (an entry goes stale when that item is placed: it
+    # is put back with the owner's next best when it comes up, which can only be lower)
+    heads = [(-value_of[id(queue[0])], key) for key, queue in by_owner.items() if key and queue]
+    heapq.heapify(heads)
+
+    def head_of(key: str) -> dict[str, Any] | None:
+        queue = by_owner.get(key)
+        while queue and id(queue[0]) in placed:
+            queue.popleft()
+        return queue[0] if queue else None
+
+    def best_owners(count: int) -> list[dict[str, Any]]:
+        """The best waiting item of each of the `count` channels or sites whose best waiting item is best."""
+        found: list[tuple[float, str]] = []
+        items: list[dict[str, Any]] = []
+        while heads and len(found) < count:
+            negative, key = heapq.heappop(heads)
+            head = head_of(key)
+            if head is None:
+                continue
+            if -value_of[id(head)] != negative:  # its best was placed since: back in with the next best
+                heapq.heappush(heads, (-value_of[id(head)], key))
+                continue
+            found.append((negative, key))
+            items.append(head)
+        for entry in found:
+            heapq.heappush(heads, entry)
+        return items
+
+    screen: deque = deque()  # the owners of the last OWNER_SCREEN places
+    on_screen: Counter = Counter()
     balancing = balance and len(by_audience) > 1
     first = 0  # order[:first] are all placed
     while len(out) < len(order):
@@ -585,7 +659,7 @@ def _place(
         position = len(out)
         topics = position < MMR_TOP
         lookahead = MMR_LOOKAHEAD if topics else TAIL_LOOKAHEAD
-        exploring = explore and ctx is not None and position >= EXPLORE_FIRST and (position - EXPLORE_FIRST) % EXPLORE_EVERY == 0
+        exploring = explore and ctx is not None and position >= EXPLORE_FIRST and (position - EXPLORE_FIRST) % explore_every == 0
         recent = recent_all[-MMR_WINDOW:]
         while first < len(order) and id(order[first]) in placed:
             first += 1
@@ -595,42 +669,49 @@ def _place(
             if id(order[scan]) not in placed:
                 window.append(order[scan])
             scan += 1
+        in_window = {id(i) for i in window}
+
+        def bring(items: Any) -> None:
+            for item in items:
+                if id(item) not in in_window:
+                    window.append(item)
+                    in_window.add(id(item))
+
+        if exploring:
+            while unsure and id(unsure[0]) in placed:
+                unsure.popleft()
+            bring(list(islice((i for i in unsure if id(i) not in placed), EXPLORE_RESERVE)))
         crowded: set[str] = set()
         bonus = {"learner": 0.0, "native": 0.0}
         if balance:
+            bring(best_owners(OWNER_HEADS))
             owners = [traits[id(i)][1] for i in recent_all[-(OWNER_WINDOW - 1):] if traits[id(i)][0]]
             crowded = {key for key in set(owners) if owners.count(key) >= OWNER_CAP}
-            in_window = {id(i) for i in window}
             if balancing:
                 for queue in by_audience.values():
                     while queue and id(queue[0]) in placed:
                         queue.popleft()
                     # (items deeper in the queue may have been placed already: only waiting ones are reserved)
-                    for item in islice((i for i in queue if id(i) not in placed), RESERVE):
-                        if id(item) not in in_window:
-                            window.append(item)
-                            in_window.add(id(item))
+                    bring(list(islice((i for i in queue if id(i) not in placed), RESERVE)))
             if crowded and all(traits[id(i)][1] in crowded for i in window if traits[id(i)][0]):
                 # nothing near the top is from another channel or site: the best waiting item of another one
                 extra = None
                 for owner in list(by_owner):
-                    queue = by_owner[owner]
-                    while queue and id(queue[0]) in placed:
-                        queue.popleft()
-                    if not queue:
+                    head = head_of(owner)
+                    if head is None:
                         del by_owner[owner]
-                    elif owner not in crowded and (extra is None or value_of[id(queue[0])] > value_of[id(extra)]):
-                        extra = queue[0]
+                    elif owner not in crowded and (extra is None or value_of[id(head)] > value_of[id(extra)]):
+                        extra = head
                 if extra is not None:
-                    window.append(extra)
+                    bring([extra])
                 else:
                     crowded = set()  # nothing else waiting: the cap gives way
             if balancing:
                 seen = [i.get("audience") for i in recent_all[-BALANCE_WINDOW:] if i.get("audience")]
                 if seen:
                     native = sum(1 for a in seen if a == "native") / len(seen)
-                    bonus["native"] = BALANCE_BONUS * 2 * max(0.0, NATIVE_SHARE - native)
-                    bonus["learner"] = BALANCE_BONUS * 2 * max(0.0, native - NATIVE_SHARE)
+                    bonus["native"] = BALANCE_BONUS * 2 * max(0.0, native_share - native)
+                    bonus["learner"] = BALANCE_BONUS * 2 * max(0.0, native - native_share)
         best, best_value = None, -math.inf
         plain, plain_value = None, -math.inf
         for item in window:
@@ -641,6 +722,8 @@ def _place(
             overlap = (sum(1 for w in words if w in covered) / len(words)) if words else 0.0
             value = (value_of[id(item)] - MMR_LAMBDA * resemblance(item, recent, topics) - WORD_OVERLAP_PENALTY * overlap
                      + bonus.get(item.get("audience") or "", 0.0))
+            if balance and key[0]:
+                value -= OWNER_FATIGUE * on_screen[key[1]]
             if value > plain_value:
                 plain, plain_value = item, value
             if exploring and id(item) in uncertain and value + EXPLORE_BONUS > best_value:
@@ -655,6 +738,14 @@ def _place(
         best["_explore"] = exploring
         covered.update(learning.get(best["id"], []))
         out.append(best)
+        key = owner_key(best)
+        screen.append(key)
+        if key:
+            on_screen[key] += 1
+        if len(screen) > OWNER_SCREEN:
+            gone = screen.popleft()
+            if gone:
+                on_screen[gone] -= 1
     return out
 
 

@@ -1,59 +1,11 @@
 from __future__ import annotations
 
-from app.level.ctest import LEVELS, _band, make_gaps, score_answer
-from app.level.ctest_texts import TEXTS
 
-
-def test_c_test_gaps_follow_the_rule() -> None:
-    passage = TEXTS["de"]["B1"]
-    segments = make_gaps(passage)
-    gaps = [s for s in segments if "gap" in s]
-    assert 8 <= len(gaps) <= 12
-    for gap in gaps:  # the larger half is removed
-        word = gap["shown"] + gap["missing"]
-        assert len(gap["shown"]) == len(word) // 2
-    rebuilt = "".join(s["text"] if "text" in s else s["shown"] + s["missing"] for s in segments)
-    assert rebuilt == passage  # nothing lost or duplicated
-    first_sentence = passage.split(". ")[0]
-    assert segments[0]["text"].startswith(first_sentence)  # first sentence intact
-
-
-def test_scoring_gives_half_credit_for_accents_only() -> None:
-    assert score_answer("käufer", "käufer") == 1.0
-    assert score_answer("käufer", "KÄUFER") == 1.0
-    assert score_answer("käufer", "kaufer") == 0.5
-    assert score_answer("ße", "sse") == 0.5
-    assert score_answer("käufer", "kaufen") == 0.0
-
-
-def test_band_from_scores() -> None:
-    assert _band({"A2": 0.9, "B1": 0.8, "B2": 0.5, "C1": 0.2}) == ("B1", "B1", "B2")
-    assert _band({"A2": 0.7, "B1": 0.3, "B2": 0.1, "C1": 0.0}) == ("A2", "A1", "A2")
-    assert _band({"A2": 0.2, "B1": 0.1, "B2": 0.0, "C1": 0.0}) == ("A1", "A1", "A1")
-    assert _band({level: 1.0 for level in LEVELS}) == ("C1", "C1", "C1")
-
-
-def test_c_test_api_flow(client) -> None:
-    started = client.post("/api/level/de/ctest/start").json()
-    gaps = [s for p in started["passages"] for s in p["segments"] if "gap" in s]
-    assert all("missing" not in g for g in gaps)  # answers never leave the server
-    perfect = {}
-    for passage in TEXTS["de"].values():
-        perfect.update({})
-    # answer everything correctly by re-deriving the expected halves
-    expected = [g["missing"] for level in LEVELS for g in make_gaps(TEXTS["de"][level]) if "gap" in g]
-    answers = {gap["gap"]: missing for gap, missing in zip(gaps, expected)}
-    result = client.post(f"/api/level/ctest/{started['assessment_id']}/submit", json={"answers": answers}).json()
-    assert result["result"]["band"] == "C1" and result["result"]["overall"] == 1.0
-    again = client.post(f"/api/level/ctest/{started['assessment_id']}/submit", json={"answers": answers})
-    assert again.status_code == 422
+def test_the_level_lab_offers_only_the_vocabulary_test(client) -> None:
+    for path in ("/api/level/de/ctest/start", "/api/level/de/dictation/start", "/api/level/de/speaking/start"):
+        assert client.post(path).status_code in (404, 405)
     overview = client.get("/api/level/de/overview").json()
-    assert overview["skills"]["reading"]["band"] == "C1"
-
-
-def test_japanese_c_test_not_offered_yet(client) -> None:
-    assert client.post("/api/level/ja/ctest/start").status_code == 422
-    assert client.get("/api/level/ja/overview").json()["ctest_available"] is False
+    assert "ctest_available" not in overview and "dictation_available" not in overview
 
 
 def test_vocab_test_needs_a_dictionary(client) -> None:
@@ -64,3 +16,72 @@ def test_vocab_test_needs_a_dictionary(client) -> None:
 def test_starting_profile_comes_from_hours(client) -> None:
     profile = client.get("/api/level/de/overview").json()["profile"]
     assert profile["measured"] is False and profile["vocab_size"] >= 100
+
+
+def test_vocab_test_flow(client, cfg, monkeypatch, tmp_path) -> None:
+    """One tap per word; the result is a range with a knowledge curve and the words, saved to the profile."""
+    import random as _random
+
+    from app.db.engine import make_engine
+    from app.dictionary.yomitan import import_dictionary
+    from app.level import items as item_source
+    from yomitan_fixture import GERMAN_ROWS, make_zip
+
+    with make_engine(cfg.dict_db_path).begin() as dict_conn:
+        import_dictionary(dict_conn, make_zip(tmp_path / "de.zip", "de", GERMAN_ROWS, "wty-de-en"))
+    # The fixture dictionary is tiny: stand in for the word bank (words at the asked rank, meanings named after them).
+    monkeypatch.setattr(item_source, "candidate_near", lambda _d, _l, target, used, **_: item_source.Candidate(
+        target, f"wort{target}", "", f"meaning {target}", "n"))
+    monkeypatch.setattr(item_source, "distractors", lambda *_a, **_k: ["wrong one", "wrong two", "wrong three"])
+    monkeypatch.setattr(item_source, "pseudo_word", lambda *_a: "Blarfen")
+    monkeypatch.setattr(item_source, "pseudo_options", lambda *_a, **_k: ["a", "b", "c", "d"])
+
+    step = client.post("/api/level/de/vocab/start").json()
+    test_id = step["assessment_id"]
+    rng = _random.Random(1)
+    while not step["done"]:
+        item = step["item"]
+        assert len(item["options"]) == 4 and "correct" not in item
+        if item["word"] == "Blarfen":
+            choice = None  # an honest "I don't know" for the made-up word
+        else:
+            rank = int(item["word"].removeprefix("wort"))
+            right = item["options"].index(f"meaning {rank}")
+            choice = right if rng.random() < 1 / (1 + (rank / 2_000) ** 2.5) else None
+        response = client.post(f"/api/level/vocab/{test_id}/answer", json={"item_id": item["id"], "choice": choice, "ms": 2500})
+        assert response.status_code == 200, response.text
+        step = response.json()
+    result = step["result"]
+    assert result["low"] <= result["vocabulary"] <= result["high"]
+    assert 500 < result["vocabulary"] < 8_000
+    assert len(result["curve"]) == 6 and result["curve"][0]["known"] > result["curve"][-1]["known"]
+    assert {w["outcome"] for w in result["words"]} <= {"knew", "worked out", "missed", "didn't know"}
+    assert result["pseudo_claimed"] == 0
+
+    overview = client.get("/api/level/de/overview").json()
+    assert overview["profile"]["measured"] is True
+    assert overview["skills"]["vocabulary"]["result"]["curve"]
+    # answering after the end is refused
+    assert client.post(f"/api/level/vocab/{test_id}/answer", json={"item_id": 1, "choice": 0}).status_code == 422
+
+
+def test_vocab_test_ended_early_saves_nothing(client, cfg, monkeypatch, tmp_path) -> None:
+    from app.db.engine import make_engine
+    from app.dictionary.yomitan import import_dictionary
+    from app.level import items as item_source
+    from yomitan_fixture import GERMAN_ROWS, make_zip
+
+    with make_engine(cfg.dict_db_path).begin() as dict_conn:
+        import_dictionary(dict_conn, make_zip(tmp_path / "de.zip", "de", GERMAN_ROWS, "wty-de-en"))
+    monkeypatch.setattr(item_source, "candidate_near", lambda _d, _l, target, used, **_: item_source.Candidate(
+        target, f"wort{target}", "", f"meaning {target}", "n"))
+    monkeypatch.setattr(item_source, "distractors", lambda *_a, **_k: ["x", "y", "z"])
+    monkeypatch.setattr(item_source, "pseudo_word", lambda *_a: None)
+
+    step = client.post("/api/level/de/vocab/start").json()
+    test_id = step["assessment_id"]
+    for _ in range(3):
+        step = client.post(f"/api/level/vocab/{test_id}/answer", json={"item_id": step["item"]["id"], "choice": None}).json()
+    finished = client.post(f"/api/level/vocab/{test_id}/finish").json()
+    assert finished["abandoned"] is True
+    assert client.get("/api/level/de/overview").json()["profile"]["measured"] is False

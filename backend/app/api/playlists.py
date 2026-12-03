@@ -1,8 +1,8 @@
-"""YouTube playlists: open one, save the whole of it to Watch later, take it off (services/playlists.py)."""
+"""YouTube playlists: open one, save the whole of it to Watch later or Favourites, take it off (services/playlists.py)."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -16,11 +16,19 @@ from app.services import playlists
 router = APIRouter(prefix="/api/playlists", tags=["playlists"])
 
 
+ListName = Literal["later", "favourites"]  # Watch later, Favourites (services/playlists.LISTS)
+
+
 @router.get("")
-def saved(lang: str = Query(min_length=2, max_length=8), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Your saved playlists, most recently saved first, with how far you've got through each."""
+def saved(
+    lang: str = Query(min_length=2, max_length=8),
+    list_name: ListName | None = Query(None, alias="list"),
+    conn: Connection = Depends(get_conn),
+) -> dict[str, Any]:
+    """Your saved playlists (those on one list with `list`), most recently saved first, with how far you've got through
+    each."""
     require_language(conn, lang)
-    return {"playlists": playlists.saved_list(conn, lang)}
+    return {"playlists": playlists.saved_list(conn, lang, list_name)}
 
 
 @router.get("/{playlist_id}")
@@ -46,22 +54,24 @@ def playlist(
 class SaveRequest(BaseModel):
     lang: str = Field(min_length=2, max_length=8)
     saved: bool = True
+    list: ListName = "later"
 
 
 @router.post("/{playlist_id}/save")
 def save(playlist_id: str, body: SaveRequest, request: Request) -> dict[str, Any]:
-    """Save the whole playlist to Watch later (`saved: false` takes it off). YouTube is read before the database is
-    written, so a long playlist doesn't hold up anything else meanwhile."""
+    """Save the whole playlist to Watch later, or to Favourites with `list: "favourites"` (`saved: false` takes it off
+    that list). YouTube is read before the database is written, so a long playlist doesn't hold up anything else
+    meanwhile."""
     engine = request.app.state.engine
     with engine.connect() as conn:
         require_language(conn, body.lang)
     try:
         if not body.saved:
             with engine.begin() as conn:
-                return playlists.unsave(conn, body.lang, playlist_id)
+                return playlists.unsave(conn, body.lang, playlist_id, body.list)
         found = playlists.fetch_all(body.lang, playlist_id)
         with engine.begin() as conn:
-            return playlists.save(conn, body.lang, playlist_id, found)
+            return playlists.save(conn, body.lang, playlist_id, found, body.list)
     except playlists.PlaylistError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except YouTubeError as exc:

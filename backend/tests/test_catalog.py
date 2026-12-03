@@ -159,7 +159,17 @@ def test_difficulty_ratings_move_your_level(client) -> None:
     assert client.put(f"/api/content/{ids[0]}/difficulty", json={"value": 9}).status_code == 422
 
 
-def test_taste_learns_channels_and_lengths(client) -> None:
+def test_taste_learns_channels_and_lengths(client, monkeypatch) -> None:
+    # Each day the ranking draws once from every channel's belief (Thompson sampling: test_ranker checks it explores),
+    # so on some days an untried channel draws below one you leave. Here each channel gets its expected draw instead:
+    # the order checked is what was learned, whatever today's date.
+    def expected_draw(self: taste.TasteProfile, name: str | None) -> float:
+        if not name:
+            return 0.0
+        alpha, beta = self.channel_beliefs.get(catalog.name_key(name), (taste.PRIOR, taste.PRIOR))
+        return 2 * alpha / (alpha + beta) - 1
+
+    monkeypatch.setattr(taste.TasteProfile, "sampled_channel", expected_draw)
     engine = client.app.state.engine
     with engine.begin() as conn:
         for n in range(6):  # you finish this channel's videos

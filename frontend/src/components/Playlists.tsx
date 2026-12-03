@@ -3,12 +3,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { api } from "../api/client";
 import { useSavePlaylist, useSavedPlaylists } from "../api/hooks";
-import type { ContentItem, PlaylistSummary, SavedPlaylist } from "../api/types";
+import type { ContentItem, PlaylistListName, PlaylistSummary, SavedPlaylist } from "../api/types";
 import { displayTitle } from "../lib/nav";
 import { useUi } from "../state/ui";
 import { BANDS, LevelChip } from "./cards";
 import { Icon } from "./Icon";
-import { cx } from "./ui";
+import { Panel, Skeleton, cx } from "./ui";
 
 const PLAYLIST_ID = /^(?:PL|OLAK5uy_|UU|UL|FL|EL|OL)[A-Za-z0-9_-]{10,64}$/;
 
@@ -57,40 +57,71 @@ export function PlaylistPicture({
   );
 }
 
-/** Save a whole playlist to Watch later, or take it off (with Undo). */
+/** The two lists a whole playlist can be saved to. */
+export const PLAYLIST_LISTS: Record<PlaylistListName, { name: string; icon: "bookmark" | "heart" }> = {
+  later: { name: "Watch later", icon: "bookmark" },
+  favourites: { name: "Favourites", icon: "heart" },
+};
+
+/** Save a whole playlist to Watch later or to Favourites, or take it off that list (with Undo). */
 export function SavePlaylistButton({
   lang,
   playlistId,
   title,
   saved,
+  list = "later",
   variant = "labelled",
   className,
 }: {
   lang: string;
   playlistId: string;
   title: string;
+  /** on this list now */
   saved: boolean;
+  list?: PlaylistListName;
   variant?: "labelled" | "icon";
   className?: string;
 }) {
   const save = useSavePlaylist(lang);
   const showToast = useUi((s) => s.showToast);
+  const { name, icon } = PLAYLIST_LISTS[list];
+  const favourite = list === "favourites";
   const toggle = (value: boolean, undo = true) =>
     save.mutate(
-      { id: playlistId, saved: value },
+      { id: playlistId, saved: value, list },
       {
-        onSuccess: (result) =>
+        onSuccess: (result) => {
+          const shown = displayTitle(result.title ?? title);
+          const others = result.lists.filter((l) => l !== list).map((l) => PLAYLIST_LISTS[l].name);
           showToast(
             value
-              ? `Saved “${displayTitle(result.title ?? title)}” to Watch later: ${result.summary?.videos ?? result.entries.length} videos, in order.`
-              : `Removed “${displayTitle(title)}” from Watch later.`,
+              ? `Saved “${shown}” to ${name}: ${result.summary?.videos ?? result.entries?.length ?? 0} videos, in order.`
+              : `Removed “${displayTitle(title)}” from ${name}${others.length ? `; it stays in ${others.join(" and ")}` : ""}.`,
             undo ? { label: "Undo", run: () => toggle(!value, false) } : undefined,
-          ),
+          );
+        },
         onError: (error) => showToast(`Couldn't ${value ? "save" : "remove"} the playlist: ${error.message}`),
       },
     );
   const busy = save.isPending;
-  const label = busy ? (saved ? "Removing…" : "Saving the playlist…") : saved ? "Saved to Watch later" : "Save playlist to Watch later";
+  const label = busy
+    ? saved
+      ? "Removing…"
+      : "Saving the playlist…"
+    : favourite
+      ? saved
+        ? "In Favourites"
+        : "Add to Favourites"
+      : saved
+        ? "Saved to Watch later"
+        : "Save playlist to Watch later";
+  const hint = favourite
+    ? saved
+      ? "A favourite: press to take the whole playlist off Favourites"
+      : "Keep every video of this playlist in Favourites, in order"
+    : saved
+      ? "Saved: press to take the whole playlist off Watch later"
+      : "Save every video of this playlist to Watch later, in order";
   return (
     <button
       type="button"
@@ -102,18 +133,25 @@ export function SavePlaylistButton({
       disabled={busy}
       aria-pressed={saved}
       aria-busy={busy}
-      aria-label={variant === "icon" ? `${saved ? "Remove from" : "Save to"} Watch later: the playlist ${title}` : undefined}
-      title={saved ? "Saved: press to take the whole playlist off Watch later" : "Save every video of this playlist to Watch later, in order"}
+      aria-label={variant === "icon" ? `${saved ? "Remove from" : "Save to"} ${name}: the playlist ${title}` : undefined}
+      title={hint}
       className={cx(
         "z-10 flex items-center justify-center gap-1.5 transition disabled:opacity-70",
         variant === "labelled"
           ? cx(
               "min-h-11 rounded-xl px-4 text-sm font-semibold",
-              saved ? "bg-accent/18 text-accent hover:bg-accent/26" : "bg-accent text-accent-ink hover:brightness-110",
+              favourite
+                ? saved
+                  ? "bg-rose-400/15 text-rose-200 hover:bg-rose-400/25"
+                  : "bg-white/10 text-ink hover:bg-white/16"
+                : saved
+                  ? "bg-accent/18 text-accent hover:bg-accent/26"
+                  : "bg-accent text-accent-ink hover:brightness-110",
             )
           : cx(
-              "size-9 rounded-full bg-black/55 text-white/90 backdrop-blur-md hover:bg-black/70 hover:text-white",
-              saved && "text-accent",
+              "size-9 rounded-full bg-black/55 backdrop-blur-md hover:bg-black/70",
+              // one colour each, so none overrides another
+              !saved ? "text-white/90 hover:text-white" : favourite ? "text-rose-300 hover:text-rose-200" : "text-accent",
             ),
         className,
       )}
@@ -121,7 +159,7 @@ export function SavePlaylistButton({
       {busy ? (
         <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
       ) : (
-        <Icon name="bookmark" size={variant === "icon" ? 15 : 16} className={saved ? "fill-current" : undefined} />
+        <Icon name={icon} size={variant === "icon" ? 15 : 16} className={saved ? "fill-current" : undefined} />
       )}
       {variant === "labelled" && label}
     </button>
@@ -140,15 +178,16 @@ export function PlaylistLevel({ summary, className }: { summary: PlaylistSummary
   );
 }
 
-/** Saved playlists, at the top of Watch later: one row each, with how far you've got and what's next. */
-export function SavedPlaylists({ lang }: { lang: string }) {
-  const list = useSavedPlaylists(lang);
-  const playlists = list.data?.playlists ?? [];
+/** The playlists on one list (at the top of Watch later, or Favourites): one row each, with how far you've got and
+ * what's next. */
+export function SavedPlaylists({ lang, list }: { lang: string; list: PlaylistListName }) {
+  const saved = useSavedPlaylists(lang, list);
+  const playlists = saved.data?.playlists ?? [];
   if (!playlists.length) return null;
   return (
-    <section aria-labelledby="t-saved-playlists" className="flex flex-col gap-2">
-      <h2 id="t-saved-playlists" className="flex items-center gap-2 px-1 text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">
-        <Icon name="playlist" size={16} /> Playlists · {playlists.length}
+    <section aria-labelledby={`t-playlists-${list}`} className="flex flex-col gap-2">
+      <h2 id={`t-playlists-${list}`} className="flex items-center gap-2 px-1 text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">
+        <Icon name="playlist" size={16} /> {list === "favourites" ? "Favourite playlists" : "Playlists"} · {playlists.length}
       </h2>
       <ul className="flex flex-col gap-2">
         {playlists.map((p) => (
@@ -156,6 +195,32 @@ export function SavedPlaylists({ lang }: { lang: string }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The Favourites tab of Watch: whole playlists you keep, each with how far you've got. */
+export function FavouritePlaylists({ lang }: { lang: string }) {
+  const saved = useSavedPlaylists(lang, "favourites");
+  if (saved.isPending) return <Skeleton className="h-48 rounded-[20px]" />;
+  if (saved.isError && !saved.data) return <Panel role="alert">Could not load your favourites: {saved.error.message}</Panel>;
+  if (!saved.data?.playlists.length) {
+    return (
+      <Panel>
+        <p className="flex items-center gap-2 text-sm text-ink-2">
+          <Icon name="heart" size={16} /> No favourite playlists yet. Search for a playlist above (or paste its link) and press the heart to
+          keep all of it here, in order.
+        </p>
+      </Panel>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="px-1 text-sm text-ink-3">
+        Whole playlists you keep, newest first. Unlike Watch later, they stay here once you've watched them; their videos open
+        without the network.
+      </p>
+      <SavedPlaylists lang={lang} list="favourites" />
+    </div>
   );
 }
 
@@ -196,7 +261,18 @@ function SavedPlaylistRow({ lang, playlist }: { lang: string; playlist: SavedPla
           </Link>
         )}
         {done && <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-good">All watched</span>}
-        <SavePlaylistButton lang={lang} playlistId={playlist.playlist_id} title={playlist.title} saved variant="icon" className="bg-white/6 text-accent" />
+        {(["favourites", "later"] as const).map((l) => (
+          <SavePlaylistButton
+            key={l}
+            lang={lang}
+            playlistId={playlist.playlist_id}
+            title={playlist.title}
+            saved={playlist.lists.includes(l)}
+            list={l}
+            variant="icon"
+            className="bg-white/6"
+          />
+        ))}
       </div>
     </li>
   );

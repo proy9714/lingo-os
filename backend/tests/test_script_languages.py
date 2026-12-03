@@ -1,4 +1,4 @@
-"""Hindi, Bengali and Arabic: words, dictionary forms, right-to-left, Level Lab and search checks."""
+"""Hindi, Bengali and Arabic: words, dictionary forms, right-to-left, scoring a spoken line and search checks."""
 
 from __future__ import annotations
 
@@ -7,8 +7,7 @@ import pytest
 from app.languages import registry
 from app.languages.detect import looks_like
 from app.languages.script_pack import ScriptPack, arabic_forms, strip_marks
-from app.level.dictation import score
-from app.level.dictation_sentences import SENTENCES
+from app.services.sentence_match import score
 
 
 @pytest.mark.parametrize(
@@ -60,9 +59,7 @@ def test_catalogue_offers_them() -> None:
     assert registry.spec("ar").direction == "rtl"
 
 
-def test_level_lab_and_search_checks() -> None:
-    for code in ("hi", "bn", "ar"):
-        assert set(SENTENCES[code]) == {"A1", "A2", "B1", "B2", "C1"}
+def test_spoken_lines_and_search_checks() -> None:
     assert score("ar", "أشرب القهوة كل صباح.", "أشربُ القهوةَ كلَّ صباح") == 1.0
     assert score("hi", "मैं रोज़ सुबह चाय पीता हूँ।", "मैं रोज सुबह चाय पीता हूं") == 1.0
     hindi = "भारत सरकार ने सोमवार को घोषणा की कि नए नियम अगले साल से लागू होंगे। यह बहुत से लोगों के लिए अच्छी खबर है, लेकिन सभी के लिए नहीं।"

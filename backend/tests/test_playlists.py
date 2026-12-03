@@ -1,4 +1,4 @@
-"""Playlists: found by search next to videos, opened in order, saved whole to Watch later, taken off again."""
+"""Playlists: found by search next to videos, opened in order, saved whole to Watch later or Favourites, taken off again."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def test_saving_a_playlist_puts_it_on_watch_later_once(client, remote) -> None:
     saved = client.post(f"/api/playlists/{PID}/save", json={"lang": "de"})
     assert saved.status_code == 200, saved.text
     body = saved.json()
-    assert body["saved"] is True and body["added"] == 7
+    assert body["saved"] is True and body["added"] == 7 and body["lists"] == ["later"]
     assert [e["index"] for e in body["entries"]] == list(range(1, 8))
     assert all(e["item"] for e in body["entries"])  # every video is in the app, so the playlist opens offline
 
@@ -107,7 +107,7 @@ def test_taking_a_playlist_off_keeps_what_you_touched(client, remote) -> None:
     client.get(f"/api/content/{opened}")  # opening it is noted
     client.post(f"/api/content/{single}/later", json={"later": True})
     off = client.post(f"/api/playlists/{PID}/save", json={"lang": "de", "saved": False}).json()
-    assert off == {"playlist_id": PID, "saved": False, "videos": 7}
+    assert off == {"playlist_id": PID, "saved": False, "lists": [], "videos": 7}
     assert client.get("/api/playlists", params={"lang": "de"}).json()["playlists"] == []
     with client.app.state.engine.connect() as conn:
         status = dict(conn.execute(text(f"SELECT id, status FROM content_items WHERE id IN ({opened}, {single}, {untouched})")).all())
@@ -115,6 +115,43 @@ def test_taking_a_playlist_off_keeps_what_you_touched(client, remote) -> None:
     assert status == {opened: "library", single: "library", untouched: "candidate"} and left == 0
     singles = client.get("/api/content", params={"lang": "de", "shelf": "watch", "state": "later"}).json()
     assert [i["id"] for i in singles["items"]] == [single]
+
+
+def test_a_playlist_can_be_a_favourite_as_well_as_on_watch_later(client, remote) -> None:
+    fav = client.post(f"/api/playlists/{PID}/save", json={"lang": "de", "list": "favourites"}).json()
+    assert fav["saved"] is True and fav["lists"] == ["favourites"] and fav["added"] == 7
+    listed = lambda name: [p["playlist_id"] for p in client.get("/api/playlists", params={"lang": "de", "list": name}).json()["playlists"]]  # noqa: E731
+    assert listed("favourites") == [PID] and listed("later") == []
+    assert client.get("/api/playlists", params={"lang": "de"}).json()["playlists"][0]["lists"] == ["favourites"]
+
+    both = client.post(f"/api/playlists/{PID}/save", json={"lang": "de", "list": "later"}).json()
+    assert both["lists"] == ["later", "favourites"] and both["added"] == 0
+    assert listed("favourites") == [PID] and listed("later") == [PID]
+    assert client.get(f"/api/playlists/{PID}", params={"lang": "de"}).json()["lists"] == ["later", "favourites"]
+
+    # off Watch later, still a favourite: its videos stay as they are, read from the app
+    off = client.post(f"/api/playlists/{PID}/save", json={"lang": "de", "saved": False, "list": "later"}).json()
+    assert off == {"playlist_id": PID, "saved": True, "lists": ["favourites"], "videos": 7}
+    assert listed("later") == [] and listed("favourites") == [PID]
+    calls = remote["calls"]
+    page = client.get(f"/api/playlists/{PID}", params={"lang": "de"}).json()
+    assert remote["calls"] == calls and page["saved"] is True and len(page["entries"]) == 7
+
+    # off its last list: gone, as before
+    gone = client.post(f"/api/playlists/{PID}/save", json={"lang": "de", "saved": False, "list": "favourites"}).json()
+    assert gone == {"playlist_id": PID, "saved": False, "lists": [], "videos": 7}
+    assert client.get("/api/playlists", params={"lang": "de"}).json()["playlists"] == []
+    assert client.get("/api/playlists", params={"lang": "de", "list": "watch"}).status_code == 422
+    assert client.post(f"/api/playlists/{PID}/save", json={"lang": "de", "list": "watch"}).status_code == 422
+
+
+def test_a_playlist_saved_before_favourites_is_on_watch_later(client, remote) -> None:
+    client.post(f"/api/playlists/{PID}/save", json={"lang": "de"})
+    with client.app.state.engine.begin() as conn:  # as saved by the earlier version: no `lists`
+        conn.execute(text("UPDATE collections SET metadata_json = json_remove(metadata_json, '$.lists') WHERE kind = 'youtube_playlist'"))
+    assert [p["lists"] for p in client.get("/api/playlists", params={"lang": "de", "list": "later"}).json()["playlists"]] == [["later"]]
+    fav = client.post(f"/api/playlists/{PID}/save", json={"lang": "de", "list": "favourites"}).json()
+    assert fav["lists"] == ["later", "favourites"]
 
 
 def test_the_next_videos_levels_are_checked_in_the_background(client, cfg, remote, monkeypatch) -> None:
@@ -159,6 +196,9 @@ def test_the_level_check_lets_finding_new_content_go_first(client, cfg, remote, 
 def test_search_finds_playlists_next_to_videos(client, cfg, monkeypatch) -> None:
     from app.services import search
 
+    with client.app.state.engine.begin() as conn:  # already a favourite: search says so
+        playlists.save(conn, "de", PID, (youtube.Playlist(PID, "Deutsch lernen", "Kanal", None, "pl000000001", count=1), [(1, listing(1))]),
+                       "favourites")
     monkeypatch.setitem(search.FETCH, "library", lambda *a: [])
     monkeypatch.setitem(search.FETCH, "youtube", lambda *a: [])
     monkeypatch.setattr(youtube, "search_playlists", lambda q, limit, lang=None, start=1: [
@@ -171,7 +211,7 @@ def test_search_finds_playlists_next_to_videos(client, cfg, monkeypatch) -> None
         end = time.monotonic() + 5
         while (state := search.snapshot(client.app.state.engine, started["id"]))["running"] and time.monotonic() < end:
             time.sleep(0.02)
-        assert [(r["key"], r["state"], r["saved"]) for r in state["results"]] == [(f"pl:{PID}", "playlist", False)]
+        assert [(r["key"], r["state"], r["saved"], r["lists"]) for r in state["results"]] == [(f"pl:{PID}", "playlist", True, ["favourites"])]
         assert state["pending"] == 0  # a playlist isn't measured: its videos are, once it's saved
     finally:
         with search._LOCK:

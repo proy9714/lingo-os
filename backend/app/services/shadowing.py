@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 from app.config import AppConfig
-from app.level.dictation import score
+from app.services.sentence_match import score
 
 MAX_RECORDING = 20 * 1024 * 1024
 

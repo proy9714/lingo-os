@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import NoReturn, Optional
 
 import typer
 from rich.console import Console
@@ -29,6 +29,11 @@ def _main() -> None:
 
 def _emit_json(data: object) -> None:
     sys.stdout.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+
+def _fail(message: str, as_json: bool) -> NoReturn:
+    typer.echo(json.dumps({"error": message}) if as_json else message)
+    raise typer.Exit(1)
 
 
 def _cloud_runs_it(engine, cfg, as_json: bool) -> bool:  # noqa: ANN001
@@ -718,6 +723,147 @@ def recommend(
     for i, pick in enumerate(result["picks"], 1):
         table.add_row(str(i), pick["title"][:60], pick["creator"] or "", pick["band"] or "", "; ".join(pick["reasons"]))
     console.print(table)
+
+
+@app.command()
+def feed(
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code. Default: the active language."),
+    shelf: str = typer.Option("watch", help="watch, listen or read."),
+    limit: int = typer.Option(24, min=1, max=200, help="How many suggestions, best first."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """A shelf's suggestions in the order the app shows them (Watch, Listen or Read), with how varied they are."""
+    from collections import Counter
+
+    from app.db import settings_store
+    from app.main import bootstrap
+    from app.services import recommend as ranking
+
+    if shelf not in ("watch", "listen", "read"):
+        console.print("[red]--shelf is watch, listen or read[/]")
+        raise typer.Exit(code=2)
+    cfg = load_config()
+    with bootstrap(cfg).begin() as conn:
+        code = lang or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        result = ranking.feed(conn, code, shelf, 0, limit)
+    keep = ("id", "kind", "title", "creator", "site", "band", "estimated", "audience", "format", "reach", "score", "reasons", "explain")
+    items = [{k: item.get(k) for k in keep} for item in result["items"]]
+    owners = Counter((i["site"] or i["creator"] or "?") for i in items)
+    summary = {
+        "language": code, "shelf": shelf, "total": result["total"], "shown": len(items), "channels": len(owners),
+        "most_from_one": owners.most_common(1)[0][1] if owners else 0, "native": sum(1 for i in items if i["audience"] == "native"),
+        "exploring": sum(1 for i in items if (i["explain"] or {}).get("explore")),
+    }
+    if as_json:
+        _emit_json({**summary, "items": items})
+        return
+    table = Table(title=f"{shelf.title()} ({code}) · {summary['channels']} channels in {len(items)}, at most {summary['most_from_one']} "
+                        f"from one, {summary['native']} native, {summary['exploring']} exploring")
+    for column in ("#", "Title", "Channel / site", "Level", "Why"):
+        table.add_column(column)
+    for n, item in enumerate(items, 1):
+        table.add_row(str(n), item["title"][:56], (item["site"] or item["creator"] or "")[:28], item["band"] or "", "; ".join(item["reasons"])[:90])
+    console.print(table)
+
+
+level_app = typer.Typer(help="Level Lab results (read-only: tests are taken by you, in the app).", no_args_is_help=True)
+app.add_typer(level_app, name="level")
+
+
+@level_app.command("show")
+def level_show(
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code. Default: the active language."),
+    limit: int = typer.Option(5, min=1, max=50, help="How many recent tests."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Your recent Level Lab tests with each answer (which word, how common, what you said), newest first."""
+    from sqlalchemy import text as sql
+
+    from app.db import settings_store
+    from app.main import bootstrap
+
+    cfg = load_config()
+    with bootstrap(cfg).connect() as conn:
+        code = lang or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        tests = []
+        for row in conn.execute(
+            sql("SELECT id, skill, method, status, result_json, started_at, finished_at FROM assessments "
+                "WHERE language_code = :l ORDER BY id DESC LIMIT :n"),
+            {"l": code, "n": limit},
+        ).all():
+            items = [
+                {"seq": r[0], "type": r[1], "prompt": json.loads(r[2]), "response": r[3], "score": r[4], "theta_after": r[5]}
+                for r in conn.execute(
+                    sql("SELECT seq, item_type, prompt_json, response, score, theta_after FROM assessment_items "
+                        "WHERE assessment_id = :a ORDER BY seq"),
+                    {"a": row[0]},
+                ).all()
+            ]
+            for item in items:
+                try:
+                    item["response"] = json.loads(item["response"]) if item["response"] else None
+                except ValueError:
+                    pass
+                item["prompt"].pop("correct", None) if item["type"] == "pseudo_word" else None
+            result = json.loads(row[4] or "{}")
+            result.pop("seed", None)
+            tests.append({"id": row[0], "skill": row[1], "method": row[2], "status": row[3], "result": result,
+                          "started_at": row[5], "finished_at": row[6], "items": items})
+    if as_json:
+        _emit_json({"language": code, "tests": tests})
+        return
+    for test in tests:
+        console.print(f"[bold]#{test['id']} {test['skill']} ({test['method']}) · {test['status']} · {test['finished_at'] or test['started_at']}[/]")
+        for item in test["items"]:
+            prompt, response = item["prompt"], item["response"]
+            answer = response.get("category") if isinstance(response, dict) else response
+            console.print(f"  {item['seq']:>2} {prompt.get('word') or prompt.get('shown') or ''} "
+                          f"rank {prompt.get('rank') or '-'} → {answer}")
+
+
+@level_app.command("rescore")
+def level_rescore(
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code. Default: the active language."),
+    test_id: Optional[int] = typer.Option(None, "--id", help="Which vocabulary test. Default: your latest finished one."),
+    apply: bool = typer.Option(False, "--apply", help="Replace the old result in your profile (default: only show it)."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Score an older vocabulary test again with the current model, leaving out the words today's test would not ask
+    (cognates, compounds, names ...). Shows the result; --apply makes it your vocabulary estimate."""
+    from sqlalchemy import text as sql
+
+    from app.db import settings_store
+    from app.db.engine import make_engine
+    from app.level import vocab_test
+    from app.main import bootstrap
+
+    cfg = load_config()
+    with bootstrap(cfg).begin() as conn, make_engine(cfg.dict_db_path).connect() as dict_conn:
+        code = lang or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        chosen = test_id or conn.execute(
+            sql("SELECT id FROM assessments WHERE language_code = :l AND method = 'vocab_adaptive' AND status = 'done' "
+                "ORDER BY finished_at DESC LIMIT 1"),
+            {"l": code},
+        ).scalar()
+        if not chosen:
+            _fail(f"No finished vocabulary test for '{code}'.", as_json)
+        try:
+            out = vocab_test.rescore(conn, dict_conn, cfg, chosen, apply=apply)
+        except vocab_test.TestError as exc:
+            _fail(str(exc), as_json)
+    after = out["after"]
+    if as_json:
+        _emit_json(out)
+        return
+    before = out["before"]
+    console.print(f"[bold]Vocabulary test #{chosen} ({code})[/]")
+    console.print(f"  before: about {before.get('vocabulary')} words ({before.get('low')}–{before.get('high')}), {before.get('band')}")
+    console.print(f"  now:    about {after['vocabulary']} words ({after['low']}–{after['high']}), "
+                  f"{after['band_low']}–{after['band_high']} (most likely {after['band']})")
+    console.print(f"  from {after['words_answered']} words; {len(after['left_out'])} left out:")
+    for word in after["left_out"]:
+        console.print(f"    {word['word']} (rank {word['rank']}): {word['why']}")
+    console.print("[green]Applied to your profile.[/]" if out["applied"] else "Nothing changed. Run again with --apply to use it.")
 
 
 @app.command("import-tracker")

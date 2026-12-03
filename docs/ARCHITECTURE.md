@@ -459,20 +459,20 @@ Layers 1–3 produce a starting range, and layer 4 measures it. After that, how 
 
 Up Next's top picks can be packed automatically each night. YouTube videos only stream, so they cannot be saved offline. A manga volume pack is roughly 50–150 MB, and a book or article pack a few MB.
 
-**Needs the laptop:** importing and analysing new content, Whisper transcription, manga OCR, `update-content`, `evolve-profile`, and Level Lab speaking scores.
+**Needs the laptop:** importing and analysing new content, Whisper transcription, manga OCR, `update-content`, `evolve-profile`, and taking the Level Lab test.
 
 **Works without it:** reading and listening to offline packs, lookups, saving words, the timer and manual logging. Contextual glosses and the tutor can optionally call Gemini directly from the phone, using Android speech recognition, with the key stored only on that phone. Everything syncs when the laptop is back.
 
 ### 6.12 Level Lab: measuring your level accurately
-No single "exact level" exists. CEFR describes separate skills, and someone with 500 hours of anime can be B2 at listening and A1 at speaking. The Level Lab therefore measures **five skills separately**. Each skill gets a score with an error bar, and the CEFR or JLPT band is derived from those scores.
+No single "exact level" exists, so the Level Lab reports a range with a confidence, never one exact-looking label. It has
+**one test**, called simply *Test* in the app: the adaptive vocabulary test. Vocabulary size predicts reading level and
+coverage of real content well, so the reading band comes from the measured vocabulary; listening, reading and speaking are then followed through what you do in
+the app (coverage, ratings, lookups, the tutor's reviews), not through separate tests. The C-test, dictation and
+elicited-imitation checks of earlier versions were removed on 2026-12-03.
 
-| Skill | Test (adaptive, auto-scored) | Time | Why it is accurate |
+| Test | What you do | Time | Why it is accurate |
 |---|---|---|---|
-| Vocabulary | Adaptive test over the frequency list. Every "yes" is verified: pick the meaning from 4 options, or, for Japanese kanji words, type the reading. Pseudo-words catch guessing. | 4–6 min | Item Response Theory (IRT) always asks at your frontier. The verification and pseudo-word correction remove over-claiming. The test stops when the 95% interval is narrow enough. |
-| Listening | Dictation of short clips at rising speed and difficulty, scored as word error rate, plus comprehension questions on a longer clip | 6–8 min | Dictation is objective, with no self-rating, and closely tracks listening ability. The speed steps measure your comfortable words per minute directly. |
-| Reading | **C-test**: in short texts, the second half of every second word is deleted and you restore it (Japanese uses a character-level variant). Plus a timed passage for reading speed. | 5–6 min | C-tests are an established, highly reliable proficiency format, used by German placement tests such as onSET. Scoring is exact. |
-| Speaking | **Elicited imitation**: repeat sentences of increasing length (scored with STT), then a 5-minute tutor conversation | 8 min | Elicited imitation correlates strongly with oral proficiency. The conversation adds objective fluency metrics from Whisper timestamps (speech rate, pause length, mean length of run), accuracy (errors per 100 words) and lexical range. An LLM rubric based on CEFR descriptors is one input among these, not the only one. |
-| Grammar | Targeted items from a CEFR/JLPT grammar inventory, built from real sentences in your library | optional | Pinpoints weak structures, which then feed the tutor. |
+| Test (vocabulary) | Adaptive test over the frequency list: pick each word's meaning from 4 options or say "I don't know", one tap per word. Cognates, transparent compounds and names are left out, so a word's rank really is its difficulty. Made-up words measure guessing; answer time separates recognised words from worked-out ones. It also gives the CEFR (or JLPT) band and the reading band. Details: [LEVEL_LAB.md](LEVEL_LAB.md). | 3–5 min | Each next word is the one with the most expected information about your (r50, k). The likelihood allows for slips, guesses and inference. The test stops when the 90% range is narrow enough. |
 
 **The model behind it**
 - Each skill has a latent ability **θ with a standard error** (`skill_estimates`).
@@ -485,9 +485,9 @@ No single "exact level" exists. CEFR describes separate skills, and someone with
 - When you enter a Goethe, telc, DELE, SIELE or JLPT result, or an official placement-test score, that anchor re-calibrates the mapping for that language.
 - Without such anchors, the mapping uses published vocabulary-size and text-coverage thresholds, and the app shows lower confidence.
 
-**What the app reports:** one line per skill, for example *"Listening B1, 90% likely between A2+ and B1+"*, plus vocabulary size with an interval. It never reports a single unexplained label.
+**What the app reports:** vocabulary size with an interval (for example *"≈ 4,300 words, 90% likely 3,800–4,900"*) and the band it suggests (*"B1, likely A2–B1"*). It never reports a single unexplained label.
 
-**Measured precision (Phase 1 simulations).** One vocabulary test of about 38 words plus 7 pseudo-words recovered a simulated learner's true vocabulary within about 5%. Its 90% range is roughly ±35% (for example 1,980–4,310 around an estimate of 2,990). The range narrows with every retest, with lookup and reading evidence in the app, and with each official exam you add. The app always shows the range, not just the point estimate.
+**Measured precision (simulations, version 2 of the vocabulary test).** A test of 33–50 words plus 7 made-up words recovers a simulated learner's vocabulary with a median error of about 10%, from beginners to 15,000 words and with guessing rates up to 60%, even when it starts from a badly wrong profile. Its 90% range is about ×1.9–2.4 wide (for example 1,400–3,100 around 2,100) and held the true value in 92–100% of runs. The range narrows with every retest, with lookup and reading evidence in the app, and with each official exam you add. The app always shows the range, not just the point estimate.
 
 ---
 
@@ -745,7 +745,7 @@ description of ranking and word statuses where they differ.
 
 Still deferred: OCR for scanned PDFs and running mokuro on manga (both need large models); Gutenberg/Aozora book
 discovery (Gutenberg was unreachable when this was attempted); pitch
-contour and DTW timing in shadowing (Parselmouth); a Japanese C-test; grammar tracking from lookups; refitting the
+contour and DTW timing in shadowing (Parselmouth); grammar tracking from lookups; refitting the
 vocabulary curve from weekly evidence; the series coverage curve for manga.
 
 ## 13. Assumptions and open questions
