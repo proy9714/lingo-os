@@ -21,7 +21,7 @@ if (isNativeApp()) {
 const DAY = 24 * 60 * 60_000;
 const native = isNativeApp();
 
-/** Don't retry what can't succeed now: offline (status 0) or a request the server refused (4xx). */
+/** Don't retry what can't succeed now: offline (status 0) or a request the API refused (4xx). */
 function shouldRetry(failures: number, error: unknown): boolean {
   if (error instanceof ApiError && (error.status === 0 || (error.status >= 400 && error.status < 500))) return false;
   return failures < 2;
@@ -33,7 +33,7 @@ const queryClient = new QueryClient({
       staleTime: 30_000,
       gcTime: 7 * DAY,
       retry: shouldRetry,
-      // The app decides itself whether the laptop or server is in reach (sync/remote.ts). With the default ("online")
+      // The app decides itself whether the computer is in reach (sync/remote.ts). With the default ("online")
       // a device without a connection paused every query, so loading screens spun forever instead of showing what's
       // saved or saying you're offline.
       networkMode: "always",
@@ -61,7 +61,7 @@ if (native) {
 
 // The last answers are saved in this browser, so reopening the app shows your pages at once instead of loading
 // screens; each is refreshed in the background as it shows (when it's older than its staleTime). A new version of the
-// app starts afresh. Settings and languages are saved too, so the app can open before the laptop or server answers;
+// app starts afresh. Settings and languages are saved too, so the app can open before the computer answers;
 // they are always asked again right after opening, and pairing with another laptop clears everything saved.
 const NOT_SAVED = new Set(["grammar-static", "language-catalog", "search", "search-suggest", "ai-models", "annotate", "transcript", "manga-page", "shadow-clip"]);
 const ASK_AGAIN = new Set(["settings", "languages"]);

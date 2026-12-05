@@ -96,7 +96,7 @@ async function playNeural(text: string, lang: string, rate: number, mine: number
       done();
       resolve(true);
     };
-    player.onerror = () => resolve(false); // the server said no (offline): fall back
+    player.onerror = () => resolve(false); // the API said no (offline): fall back
     player.play().catch((error: unknown) => {
       // autoplay refused: nothing to fall back to, the device voice would be refused too
       if (error instanceof DOMException && error.name === "NotAllowedError") {

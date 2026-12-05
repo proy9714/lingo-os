@@ -26,7 +26,7 @@ const CONFIG = "lingo.remote";
 
 export class OfflineError extends Error {
   constructor() {
-    super("You're offline: this needs your Lingo OS laptop or server in reach.");
+    super("You're offline: this needs your Lingo OS computer in reach.");
   }
 }
 
@@ -40,7 +40,7 @@ export class HubError extends Error {
 
 /** Connection state shown in the app bar and the offline banner. */
 interface SyncState {
-  /** null = not known yet; false = the laptop or server can't be reached right now */
+  /** null = not known yet; false = the computer can't be reached right now */
   online: boolean | null;
   /** a reachability check is running */
   checking: boolean;
@@ -155,7 +155,7 @@ async function postTo(hub: string, path: string, body: unknown, timeoutMs: numbe
 // once, while a check runs in the background every half minute, when the device gets a connection, and when the app
 // comes back to the foreground.
 
-const PROBE_MS = 3_000; // a reachable laptop or server answers "hello" well within this
+const PROBE_MS = 3_000; // a reachable computer answers "hello" well within this
 const GOOD_FOR_MS = 60_000; // an address that answered is used without asking again for this long
 const OFFLINE_FOR_MS = 20_000; // after nothing answered, requests fail at once for this long
 const RECHECK_MS = 30_000;
@@ -166,13 +166,13 @@ let resolving: Promise<string | null> | null = null;
 let recheckTimer: number | null = null;
 const listeners = new Set<(online: boolean) => void>();
 
-/** Called with true when the laptop or server comes back in reach, and false when it's lost. */
+/** Called with true when the computer comes back in reach, and false when it's lost. */
 export function onReachability(listener: (online: boolean) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-/** The computer's own server answered (true) or couldn't be reached (false): same state and listeners as the phone. */
+/** The computer's own API answered (true) or couldn't be reached (false): same state and listeners as the phone. */
 export function reportReachable(online: boolean) {
   setOnline(online);
 }
@@ -226,7 +226,7 @@ function resolveHub(cfg: RemoteConfig): Promise<string | null> {
   return resolving;
 }
 
-/** Check now whether the laptop or server is in reach (on reconnect, on return to the app, and by Retry). */
+/** Check now whether the computer is in reach (on reconnect, on return to the app, and by Retry). */
 export async function checkReachability(): Promise<boolean> {
   const cfg = remoteConfig();
   if (!cfg) return false;
@@ -252,7 +252,7 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * One encrypted call to the laptop or server. When nothing answered in the last moments it fails at once with
+ * One encrypted call to the computer. When nothing answered in the last moments it fails at once with
  * OfflineError, so the caller can answer from what's saved on the phone instead of waiting.
  */
 export async function hubCall<T>(path: string, message: Record<string, unknown>, timeoutMs = 20_000, cfg = remoteConfig()): Promise<T> {

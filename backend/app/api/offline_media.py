@@ -1,12 +1,12 @@
 """Downloading a recording (audio or video) to keep on a device for offline listening.
 
-A browser on the computer simply downloads GET /api/content/{id}/media. The phone talks to the laptop or server
+A browser on the computer simply downloads GET /api/content/{id}/media. The phone talks to the computer
 through an encrypted channel that carries whole answers, not streams, so it downloads in slices instead:
 
   GET /api/content/{id}/media/info                    {available, bytes, mime, via}
   GET /api/content/{id}/media/chunk?offset=&length=   up to 2 MB of the file, as bytes
 
-`via` says where the recording comes from: "server" (a file the laptop or server has), "enclosure" (a podcast
+`via` says where the recording comes from: "computer" (a file the computer has), "enclosure" (a podcast
 episode the device can download straight from the publisher; set by the podcast service) or "none" (YouTube: only
 the transcript can be saved).
 """
@@ -30,7 +30,7 @@ MAX_CHUNK = 2 * 1024 * 1024
 
 
 def recording_path(cfg: AppConfig, conn: Connection, item: dict[str, Any], *, fetch: bool = False) -> Path | None:
-    """The item's recording on this laptop or server, if there is one (fetch=True may download a podcast episode)."""
+    """The item's recording on this computer, if there is one (fetch=True may download a podcast episode)."""
     if item["source"] == "local":
         try:
             return content.media_path(cfg, item)
@@ -63,7 +63,7 @@ def _mime(path: Path) -> str:
 def media_info(cfg: AppConfig, conn: Connection, item: dict[str, Any]) -> dict[str, Any]:
     path = recording_path(cfg, conn, item)
     if path:
-        return {"available": True, "bytes": path.stat().st_size, "mime": _mime(path), "via": "server"}
+        return {"available": True, "bytes": path.stat().st_size, "mime": _mime(path), "via": "computer"}
     meta = item.get("metadata") or {}
     if item["type"] == "podcast_episode" and meta.get("enclosure_url"):
         return {

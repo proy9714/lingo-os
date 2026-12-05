@@ -13,7 +13,7 @@ from app.db import settings_store
 from app.sync.crypto import b64d, open_envelope, seal
 from app.sync.hlc import HybridClock
 from app.sync.ids import new_ulid
-from app.sync.server import Listener, create_sync_app
+from app.sync.listener import Listener, create_sync_app
 
 
 class Phone:

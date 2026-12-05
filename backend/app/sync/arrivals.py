@@ -1,5 +1,5 @@
-"""What the computer does when another device's changes arrive (docs/SYNC.md), however they came: through the sync
-server, a shared folder or a sync file.
+"""What the computer does when another device's changes arrive (docs/SYNC.md), however they came: from a paired
+phone, a shared folder or a sync file.
 
 * A language added elsewhere: fetch its tools here.
 * A text or article added on the phone (phase 5): the phone split it into words with what it has; the computer runs its

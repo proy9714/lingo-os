@@ -1,4 +1,4 @@
-// Which suggestion cards were really on screen (most of the card, for a second), sent in small batches. The server
+// Which suggestion cards were really on screen (most of the card, for a second), sent in small batches. The API
 // counts each card at most once every 6 hours; cards you keep passing by without opening slowly sink
 // (backend services/ranker.py).
 import { useEffect, type RefObject } from "react";

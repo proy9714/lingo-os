@@ -6,7 +6,7 @@
 //   videos, audio, podcasts  the interactive transcript (a read-along); and the recording itself when there is one to
 //                            download (a podcast episode or your own file; YouTube videos can't be saved)
 // It works the same in the phone app and in a browser on the computer. The phone fetches through the encrypted
-// channel to the laptop or server, which carries whole answers, so recordings come in 2 MB slices; a podcast episode
+// channel to the computer, which carries whole answers, so recordings come in 2 MB slices; a podcast episode
 // is downloaded straight from its publisher when the device can.
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -115,7 +115,7 @@ async function downloadRecording(target: DownloadTarget, pack: Pack): Promise<vo
   const total = media.bytes ?? 0;
   const label = "Downloading the recording";
   // A podcast episode straight from its publisher: the phone app's native HTTP has no cross-site limits. In a browser
-  // most publishers don't allow it, so the laptop or server fetches it instead (below).
+  // most publishers don't allow it, so the computer fetches it instead (below).
   if (media.via === "enclosure" && media.url && isNativeApp()) {
     try {
       setJob(target.id, { progress: 0.1, label });
@@ -128,11 +128,11 @@ async function downloadRecording(target: DownloadTarget, pack: Pack): Promise<vo
         }
       }
     } catch {
-      // fall back to the laptop or server
+      // fall back to the computer
     }
   }
   if (!remoteConfig()) {
-    // the computer: one download from its own server
+    // the computer: one download from its own API
     setJob(target.id, { progress: 0.1, label });
     await saveMedia(target.id, await apiBlob(`/api/content/${target.id}/media?download=1`, mime), mime);
     return;
@@ -160,7 +160,7 @@ export async function downloadItem(target: DownloadTarget): Promise<void> {
     await keepStorage();
     const pack = await syncApi.pack(target.id);
     if (pack.kind === "manga") {
-      // the page images come along, one by one, while the laptop or server is in reach
+      // the page images come along, one by one, while the computer is in reach
       const pages = pack.pages as unknown as NonNullable<Pack["manga_pages"]>;
       for (const [n, page] of pages.entries()) {
         if (cancelled.has(target.id)) throw new Error("cancelled");

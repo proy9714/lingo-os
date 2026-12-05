@@ -1,7 +1,7 @@
 """Shadowing studio (ARCHITECTURE §6.7): clips from transcript lines, recorded attempts, word-level comparison.
 
 The reference audio is the original video segment (played by the client, never downloaded) or the browser's voice.
-Recognition runs in the browser; the server compares what was heard with the line and keeps the recordings.
+Recognition runs in the browser; the app compares what was heard with the line and keeps the recordings.
 """
 
 from __future__ import annotations

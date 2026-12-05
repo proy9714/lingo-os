@@ -115,7 +115,7 @@ export const SYNC_SPEC: SyncSpec = {
    "refs": {},
    "local": [],
    "assign": null,
-   "only": "NOT (X.key GLOB 'sync.*' OR X.key GLOB 'hosting' OR X.key GLOB 'hosting.*' OR X.key GLOB 'whisper.*' OR X.key GLOB 'tts.*' OR X.key GLOB 'ai.*' OR X.key GLOB 'discover.*' OR X.key GLOB 'youtube.*' OR X.key GLOB 'feed_stats.*' OR X.key GLOB 'ci_wiki.*' OR X.key GLOB 'catalog.*' OR X.key GLOB 'daily.*')",
+   "only": "NOT (X.key GLOB 'sync.*' OR X.key GLOB 'whisper.*' OR X.key GLOB 'tts.*' OR X.key GLOB 'ai.*' OR X.key GLOB 'discover.*' OR X.key GLOB 'youtube.*' OR X.key GLOB 'feed_stats.*' OR X.key GLOB 'ci_wiki.*' OR X.key GLOB 'catalog.*' OR X.key GLOB 'daily.*' OR X.key GLOB 'backup.*')",
    "sums": [],
    "maxes": {}
   },

@@ -76,14 +76,14 @@ Every list uses `lib/useInfiniteList.ts` and `components/ListFooter.tsx`:
   backed up by a scroll listener, and is re-armed when items arrive.
 - **One request at a time.** The hook keeps its own in-flight flag and calls TanStack's `fetchNextPage` with
   `cancelRefetch: false`, so a burst of scroll events, or a render before the answer comes back, sends nothing more.
-  For search, the server ignores `/more` for a provider that is already fetching.
-- **No duplicates.** Suggestion pages are flattened by item id. Search results are deduplicated on the server by key.
+  For search, the API ignores `/more` for a provider that is already fetching.
+- **No duplicates.** Suggestion pages are flattened by item id. Search results are deduplicated by the API by key.
 - **A failed page keeps what's loaded**, shows *Couldn't load more* with **Try again**, and stops automatic retries
   until you press it.
 - **End of list**: Watch and Read offer *Find more now* (a background search); Listen says these are all the episodes
   of the shows you follow; search says that is everything found.
 - **Stable scroll position.** Pages are only ever appended below. `lib/stableOrder.ts` keeps items already shown in
-  place when the server re-ranks, and new finds join at the end.
+  place when the API re-ranks, and new finds join at the end.
 
 ## 3. Variety in the suggestion lists
 

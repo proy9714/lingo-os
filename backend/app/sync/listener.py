@@ -1,6 +1,6 @@
 """The Wi-Fi listener for paired phones (ARCHITECTURE §6.13).
 
-The main server stays bound to this laptop (127.0.0.1). This second, small server listens on the home network and
+The main app stays bound to this computer (127.0.0.1). This second, small listener answers on the home network, and
 answers only encrypted requests from paired phones:
 
   POST /sync/hello   who are you (plain, nothing secret)
@@ -86,11 +86,8 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=main_app), base_url="http://hub", timeout=120)
 
     def forward_headers(device: str) -> dict[str, str]:
-        # the phone already proved itself with its pairing key; on a server the API also wants the access token
-        headers = {"X-Lingo-Device": device}
-        if cfg.access_token:
-            headers["Authorization"] = f"Bearer {cfg.access_token}"
-        return headers
+        # the phone already proved itself with its pairing key
+        return {"X-Lingo-Device": device}
 
     def fail(status: int, message: str) -> JSONResponse:
         return JSONResponse({"error": message}, status_code=status)
@@ -298,8 +295,8 @@ class Listener:
             return
         import uvicorn
 
-        # log_config/log_level None: leave logging as the main server set it up. A log level here would apply to the
-        # shared "uvicorn.error" logger and hide the main server's "Application startup complete" line.
+        # log_config/log_level None: leave logging as the main app set it up. A log level here would apply to the
+        # shared "uvicorn.error" logger and hide the main app's "Application startup complete" line.
         config = uvicorn.Config(app, host=host, port=port, log_config=None, log_level=None, access_log=False)
         self.server = uvicorn.Server(config)
         self.port, self.error = port, None

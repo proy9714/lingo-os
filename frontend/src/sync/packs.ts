@@ -15,7 +15,7 @@ export interface PackParagraph {
 /** Where a recording can be downloaded from (backend api/offline_media.py). */
 export interface MediaSource {
   available: boolean;
-  via: "server" | "enclosure" | "none";
+  via: "computer" | "enclosure" | "none";
   bytes?: number | null;
   mime?: string;
   url?: string;

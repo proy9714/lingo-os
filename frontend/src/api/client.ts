@@ -23,7 +23,6 @@ import type {
   TranscriptData,
   AddedDocument,
   SyncStatus,
-  Hosting,
   ContentSource,
   Job,
   ReportRow,
@@ -91,27 +90,27 @@ export class ApiError extends Error {
   }
 }
 
-// On the computer the API is this browser's own server. When it can't be reached (stopped, or a remote server out of
-// reach) requests fail fast with ApiError(0) instead of hanging, saved answers are shown where there are some, and
-// the server is checked every 15 seconds so the app picks up again by itself once it answers.
+// On the computer the API runs on this same computer. When it can't be reached (stopped, or still starting) requests
+// fail fast with ApiError(0) instead of hanging, saved answers are shown where there are some, and the API is checked
+// every 15 seconds so the app picks up again by itself once it answers.
 const REQUEST_MS = 20_000;
 const SLOW_REQUEST_MS = 120_000; // things that legitimately take long: packs, AI answers, searches, imports
-const SERVER_RECHECK_MS = 15_000;
-let serverRecheck: number | null = null;
+const API_RECHECK_MS = 15_000;
+let apiRecheck: number | null = null;
 
-function serverLost() {
+function apiLost() {
   reportReachable(false);
-  if (serverRecheck !== null) return;
-  serverRecheck = window.setInterval(() => {
+  if (apiRecheck !== null) return;
+  apiRecheck = window.setInterval(() => {
     void fetch("/api/health", { cache: "no-store" })
       .then((r) => {
         if (!r.ok) return;
-        if (serverRecheck !== null) window.clearInterval(serverRecheck);
-        serverRecheck = null;
+        if (apiRecheck !== null) window.clearInterval(apiRecheck);
+        apiRecheck = null;
         reportReachable(true);
       })
       .catch(() => undefined);
-  }, SERVER_RECHECK_MS);
+  }, API_RECHECK_MS);
 }
 
 function timeoutFor(path: string, method: string): number {
@@ -151,15 +150,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (outer?.aborted) throw error; // cancelled by the page, not a connection problem
     return unreachable<T>(method, path, init?.body);
   }
-  // The dev server's proxy (or nginx in front of a server) answers 500/502/503/504 without JSON while the API isn't
-  // running. The API's own 5xx answers are JSON ({"detail": ...}): YouTube, a podcast feed or the AI provider failed,
-  // not the connection, so they're shown as that error and never flip the app into "can't reach the server".
+  // Vite's dev proxy answers 500/502/503/504 without JSON while the API isn't running. The API's own 5xx answers are
+  // JSON ({"detail": ...}): YouTube, a podcast feed or the AI provider failed, not the connection, so they're shown as
+  // that error and never flip the app into "can't reach Lingo OS".
   const proxied = response.status >= 500 && !response.headers.get("content-type")?.includes("json");
   if (proxied) return unreachable<T>(method, path, init?.body);
   if (useSyncState.getState().online === false) reportReachable(true);
-  if (response.status === 401 && !path.startsWith("/api/health")) {
-    window.location.assign("/login"); // a Lingo OS on a server asks you to sign in (backend app/access.py)
-  }
   if (!response.ok) {
     let detail = response.statusText;
     try {
@@ -178,9 +174,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
-/** The server can't be reached: answer from what's saved in this browser when possible, else fail at once. */
+/** The API can't be reached: answer from what's saved in this browser when possible, else fail at once. */
 async function unreachable<T>(method: string, path: string, rawBody?: RequestInit["body"]): Promise<T> {
-  serverLost();
+  apiLost();
   const url = new URL(path, window.location.origin);
   // reading only: pages, lists and transcripts of what's downloaded, and dictionary lookups in saved dictionaries
   if (method === "GET" || url.pathname === "/api/nlp/lookup") {
@@ -191,7 +187,7 @@ async function unreachable<T>(method: string, path: string, rawBody?: RequestIni
       // nothing saved for this
     }
   }
-  throw new ApiError(0, "Can't reach the Lingo OS server. Is it running?");
+  throw new ApiError(0, "Can't reach Lingo OS on this computer. Is it running?");
 }
 
 const json = (body: unknown): RequestInit["body"] => JSON.stringify(body);
@@ -213,7 +209,7 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
       if (error instanceof local.LocalApiError) throw new ApiError(error.status, error.message);
       throw error;
     }
-    if (!remoteConfig()) throw new ApiError(0, "This needs your Lingo OS computer or server: pair one under Connect.");
+    if (!remoteConfig()) throw new ApiError(0, "This needs your Lingo OS computer: pair it under Connect.");
     // the computer may number this item differently: name it by its global id
     const m = url.pathname.match(/^\/api\/(?:content|manga|packs)\/(-?\d+)/);
     if (m) contentGid = await local.gidOf(Number(m[1]));
@@ -639,18 +635,6 @@ export function mediaUrl(path: string): Promise<string> {
   return pending;
 }
 
-// Where Lingo OS runs: this laptop, or your cloud server
-export const hostingApi = {
-  get: () => request<Hosting>("/api/hosting"),
-  set: (mode: Hosting["mode"], cloudUrl: string | null) =>
-    request<Hosting>("/api/hosting", { method: "PUT", body: json({ mode, cloud_url: cloudUrl }) }),
-  check: (cloudUrl: string) =>
-    request<{ url: string; reachable: boolean; version?: string; error?: string }>("/api/hosting/check", {
-      method: "POST",
-      body: json({ mode: "cloud", cloud_url: cloudUrl }),
-    }),
-};
-
 // Sync files and a shared folder, on the computer (docs/SYNC.md, phase 6)
 export interface SyncFolder {
   path: string | null;
@@ -705,23 +689,6 @@ export const syncFilesApi = {
     if (!response.ok) throw await failure(response);
     return (await response.json()) as SyncFileResult;
   },
-};
-
-// An optional sync account through a relay (docs/SYNC.md, phase 7)
-export interface RelayStatus {
-  signed_in: boolean;
-  url: string | null;
-  name: string | null;
-  last: { at: string; ok: boolean; applied?: number; sent?: number; error?: string } | null;
-  created?: boolean;
-}
-
-export const relayApi = {
-  status: () => request<RelayStatus>("/api/sync/relay"),
-  signIn: (url: string, name: string, passphrase: string, invite: string | null) =>
-    request<RelayStatus>("/api/sync/relay", { method: "PUT", body: json({ url, name, passphrase, invite }) }),
-  signOut: (deleteAccount: boolean) => request<RelayStatus>(`/api/sync/relay?delete=${deleteAccount}`, { method: "DELETE" }),
-  run: () => request<{ applied: number; sent: number }>("/api/sync/relay/run", { method: "POST" }),
 };
 
 // Phase 9: phone sync (laptop side)

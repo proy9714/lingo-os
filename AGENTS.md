@@ -38,9 +38,8 @@ Useful read-only commands for any mode: `uv run --project backend lingo dict lis
 test again with the current model as a dry run; add `--apply` only after the user says yes (docs/LEVEL_LAB.md).
 `lingo changes status --json` and `lingo changes verify --json` show the change log every device keeps of the
 user's data and check that replaying it rebuilds the same data (docs/SYNC.md). Both are read-only.
-`lingo changes import`, `lingo changes folder` and `lingo relay sync` merge another device's changes into the user's
-data: run them only after the user says yes (`export` only writes a file; `lingo relay status` is read-only). Never
-ask for, store or print the user's sync passphrase; `lingo relay sign-in` prompts for it itself.
+`lingo changes import` and `lingo changes folder` merge another device's changes into the user's data: run them only
+after the user says yes (`export` only writes a file). Never ask for, store or print the user's sync passphrase.
 Never start a Level Lab test on the user's behalf. Tests are answered by the user in the app.
 
 ## Running the app

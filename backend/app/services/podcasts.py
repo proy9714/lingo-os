@@ -5,7 +5,7 @@
              (news, history, science, talk, comedy, stories: a few topics a day); or paste any show's RSS address
   follow     a show is a collection (kind 'podcast'); its feed is checked again at most every 12 hours
   episodes   each episode is a podcast_episode item: its audio stays at the publisher (played and downloaded from
-             there, or through this laptop or server), its artwork, length and publication date come with it
+             there, or through this computer), its artwork, length and publication date come with it
   level      an episode the publisher gives a transcript for (Podcasting 2.0 <podcast:transcript>, VTT or SRT) is
              measured like any captioned video; the others are estimated from the show's measured episodes (or from
              what you usually understand by ear) until Whisper transcribes them: the best few each day, on its own,
@@ -430,7 +430,7 @@ def episodes(conn: Connection, collection_id: int, offset: int = 0, limit: int =
     return {"show": show_of(conn, collection_id), "total": total, "items": items, "next_offset": offset + len(items) if offset + len(items) < total else None}
 
 
-# ------------------------------------------------------------------ audio on this laptop or server
+# ------------------------------------------------------------------ audio on this computer
 
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")

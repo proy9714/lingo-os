@@ -7,19 +7,16 @@ import { syncApi } from "../api/client";
 import type { SyncStatus } from "../api/types";
 import { formatDay, localDayOf } from "../lib/format";
 import { isNativeApp } from "../sync/remote";
-import { hostingQuery } from "./HostingPanel";
 import { SyncFilesPanel } from "./SyncFilesPanel";
 import { Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
 
 /**
- * Settings → Phone, on whichever Lingo OS the phone pairs with: a laptop (the phone syncs over the home Wi-Fi, or
- * Tailscale) or a cloud server (the phone syncs through the server's address). A laptop set to use the cloud server
- * doesn't pair phones at all: it says to pair from the server.
+ * Settings → Phone on the computer: let a phone sync over the home Wi-Fi (or Tailscale), pair it, list or remove it.
+ * Devices that can't reach each other sync through files or a shared folder instead (SyncFilesPanel).
  */
 export function PhonePanel() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["sync-status"], queryFn: syncApi.status, refetchInterval: 15_000 });
-  const hosting = useQuery({ ...hostingQuery, enabled: !isNativeApp() });
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => syncApi.enable(enabled),
     onSuccess: (data) => qc.setQueryData(["sync-status"], data),
@@ -39,14 +36,7 @@ export function PhonePanel() {
   const data = status.data;
   const phones = data?.devices.filter((d) => d.kind === "android" && !d.revoked_at) ?? [];
   const hub = data?.devices.find((d) => d.kind === "hub");
-  const server = Boolean(data?.server);
-  const cloudUrl = hosting.data?.role === "laptop" && hosting.data.mode === "cloud" ? hosting.data.cloud_url : null;
-  const where = server ? "this server" : "this laptop";
-  const chip = !data ? null : cloudUrl ? (
-    <Chip>pairs with the server</Chip>
-  ) : server ? (
-    data.enabled ? <Chip tone="good">phones can sync</Chip> : <Chip>off</Chip>
-  ) : data.running ? (
+  const chip = !data ? null : data.running ? (
     <Chip tone="good">listening on Wi-Fi</Chip>
   ) : (
     <Chip>off</Chip>
@@ -58,21 +48,12 @@ export function PhonePanel() {
       </PanelTitle>
       {!data ? (
         <Skeleton className="h-28" />
-      ) : cloudUrl ? (
-        <p className="text-sm leading-relaxed text-ink-2">
-          This laptop uses your cloud server, so your phone pairs with the server, not with this laptop. Open{" "}
-          <a href={cloudUrl} className="font-semibold text-accent hover:underline">
-            {cloudUrl.replace(/^https?:\/\//, "")}
-          </a>
-          , go to Settings → Phone there and press <strong>Pair a phone</strong>.
-        </p>
       ) : (
         <div className="flex flex-col gap-3 text-sm">
           <p className="leading-relaxed text-ink-2">
-            {server
-              ? "Your Android phone uses this server from anywhere (with Tailscale on the phone), and keeps working offline with saved texts; changes sync when it's back in reach."
-              : "Your Android phone uses this laptop over your home Wi-Fi (or anywhere with Tailscale), and keeps working offline with saved texts; changes sync when it's back."}{" "}
-            Only paired phones can connect, and everything they send is encrypted.
+            Your Android phone keeps its own copy of your data and works on its own; when it's on your home Wi-Fi (or
+            anywhere with Tailscale) it syncs with this computer. Only paired phones can connect, and everything they send is
+            encrypted.
           </p>
           {data.data_dir && (
             <p className="text-xs text-ink-3">
@@ -85,7 +66,7 @@ export function PhonePanel() {
               show this copy's languages and lose track of your real progress when it's gone.
             </p>
           )}
-          {!data.allowed && <p className="text-xs text-ink-3">Phone sync is turned off for this server.</p>}
+          {!data.allowed && <p className="text-xs text-ink-3">Phone sync is turned off for this copy of Lingo OS.</p>}
           <label className="flex items-center gap-2.5">
             <input
               type="checkbox"
@@ -94,16 +75,10 @@ export function PhonePanel() {
               onChange={(e) => toggle.mutate(e.target.checked)}
               className="size-4 accent-[var(--accent)]"
             />
-            {server ? "Let phones sync with this server" : "Let a phone sync over this Wi-Fi"}
+            Let a phone sync over this Wi-Fi
           </label>
           {data.enabled && data.error && <p className="text-xs text-red-200">The listener couldn't start: {data.error}</p>}
-          {data.enabled && server && data.public_url && (
-            <p className="text-xs text-ink-3">
-              Phones reach it at <code className="text-ink-2">{data.public_url}</code>. Install Tailscale on the phone and
-              sign in to the same account.
-            </p>
-          )}
-          {data.enabled && !server && data.running && (
+          {data.enabled && data.running && (
             <p className="text-xs text-ink-3">
               Address: {data.addresses.join(", ") || "unknown"}. If Windows asks whether Python may use the network, allow
               it on <strong>private</strong> networks only.
@@ -134,7 +109,7 @@ export function PhonePanel() {
           <ul className="flex flex-col gap-1.5">
             <li className="flex items-center justify-between gap-2 text-xs text-ink-3">
               <span>
-                {hub?.name ?? (server ? "This server" : "This laptop")} · hub ({where})
+                {hub?.name ?? "This computer"} · this computer
               </span>
             </li>
             {phones.map((phone) => (
@@ -157,7 +132,7 @@ export function PhonePanel() {
               </li>
             ))}
           </ul>
-          {data.enabled && !server && <AwayFromHome data={data} onSaved={(next) => qc.setQueryData(["sync-status"], next)} />}
+          {data.enabled && <AwayFromHome data={data} onSaved={(next) => qc.setQueryData(["sync-status"], next)} />}
           {!isNativeApp() && <SyncFilesPanel />}
           <p className="text-xs text-ink-3">
             Install the phone app from GitHub releases (Obtainium keeps it updated).{" "}

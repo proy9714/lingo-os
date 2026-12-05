@@ -15,13 +15,10 @@ from sqlalchemy import Connection
 from app.api.deps import get_cfg, get_conn, get_dict_conn
 from app.config import AppConfig
 from app.db import settings_store
-from app.services import content, hosting
+from app.services import content
 from app.sync import hub, packs
 
 router = APIRouter(prefix="/api", tags=["devices"])
-
-CLOUD_PHONES = "This laptop uses your cloud server: pair the phone from the server (open it, Settings → Phone)."
-
 
 class EnableRequest(BaseModel):
     enabled: bool
@@ -33,7 +30,7 @@ class PairRequest(BaseModel):
 
 
 def phone_sync_allowed() -> bool:
-    """LINGO_PHONE_SYNC=off for a test or demo server: it must never take the phone's port or pair a real phone."""
+    """LINGO_PHONE_SYNC=off for a test or demo copy: it must never take the phone's port or pair a real phone."""
     return os.environ.get("LINGO_PHONE_SYNC", "").lower() not in {"off", "0", "false", "no"}
 
 
@@ -45,10 +42,8 @@ def _temporary(path: Path) -> bool:
 
 
 def start_listener(app: Any, cfg: AppConfig, port: int) -> None:
-    from app.sync.server import create_sync_app
+    from app.sync.listener import create_sync_app
 
-    if cfg.sync_on_main:
-        return  # a server: phones sync through the main port (/sync/...), nothing listens on the Wi-Fi port
     if not getattr(app.state, "sync_app", None):
         app.state.sync_app = create_sync_app(app, app.state.engine, cfg)
     app.state.sync_listener.start(app.state.sync_app, port)
@@ -63,9 +58,6 @@ def _status(request: Request, conn: Connection) -> dict[str, Any]:
         "data_dir": str(data_dir) if data_dir else None,
         "temporary": bool(data_dir and _temporary(Path(data_dir))),
         "allowed": phone_sync_allowed(),
-        # a server: phones sync through its public address, not a Wi-Fi listener (the panel words it that way)
-        "server": bool(request.app.state.cfg.sync_on_main) if hasattr(request.app.state, "cfg") else False,
-        "public_url": hub.public_url(),
         "enabled": bool(settings_store.get(conn, "sync.enabled", False)),
         "running": listener.running,
         "error": listener.error,
@@ -87,9 +79,7 @@ def enable(body: EnableRequest, request: Request, conn: Connection = Depends(get
     if body.port:
         settings_store.put(conn, "sync.port", body.port)
     if body.enabled and not phone_sync_allowed():
-        raise HTTPException(status_code=409, detail="Phone sync is turned off for this server (LINGO_PHONE_SYNC=off).")
-    if body.enabled and hosting.uses_cloud(conn, cfg):
-        raise HTTPException(status_code=409, detail=CLOUD_PHONES)
+        raise HTTPException(status_code=409, detail="Phone sync is turned off for this copy of Lingo OS (LINGO_PHONE_SYNC=off).")
     settings_store.put(conn, "sync.enabled", body.enabled)
     listener = request.app.state.sync_listener
     if body.enabled:
@@ -115,8 +105,6 @@ def set_addresses(body: AddressesRequest, request: Request, conn: Connection = D
 
 @router.post("/sync/pair")
 def pair(body: PairRequest, request: Request, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
-    if hosting.uses_cloud(conn, cfg):
-        raise HTTPException(status_code=409, detail=CLOUD_PHONES)
     if not settings_store.get(conn, "sync.enabled", False):
         raise HTTPException(status_code=409, detail="Turn on phone sync first.")
     return hub.start_pairing(conn, cfg, body.name)
@@ -214,64 +202,10 @@ async def import_sync_file(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-# ------------------------------------------------------------------ an optional sync account (docs/SYNC.md, phase 7)
-
-
-class RelayRequest(BaseModel):
-    url: str = Field(max_length=300)
-    name: str = Field(min_length=1, max_length=120)
-    passphrase: str = Field(min_length=8, max_length=200)
-    invite: str | None = Field(default=None, max_length=200)
-
-
-@router.get("/sync/relay")
-def relay_status(conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    from app.sync import relay
-
-    return relay.status(conn)
-
-
-@router.put("/sync/relay")
-def relay_sign_in(body: RelayRequest, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Sign this computer in to a sync account (made on the relay the first time). Only its keys are kept here."""
-    from app.sync import relay
-
-    try:
-        return relay.sign_in(conn, body.url, body.name, body.passphrase, invite=body.invite)
-    except relay.RelayError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-@router.delete("/sync/relay")
-def relay_sign_out(delete: bool = False, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    from app.sync import relay
-
-    if delete and (found := relay.configured(conn)) is not None:
-        try:
-            found.delete()
-        except relay.RelayError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-    relay.sign_out(conn)
-    return relay.status(conn)
-
-
-@router.post("/sync/relay/run")
-def relay_run(request: Request, cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
-    from app.sync import relay
-
-    try:
-        result = relay.sync_configured(cfg, request.app.state.engine)
-    except relay.RelayError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if result is None:
-        raise HTTPException(status_code=409, detail="Sign in to a sync account first.")
-    return result
-
-
 @router.delete("/devices/{device_id}")
 def remove(device_id: str, conn: Connection = Depends(get_conn)) -> dict[str, bool]:
     hub.revoke(conn, device_id)
-    from app.sync.server import forget_device
+    from app.sync.listener import forget_device
 
     forget_device(device_id)
     return {"removed": True}

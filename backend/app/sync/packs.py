@@ -1,4 +1,4 @@
-"""Offline packs: everything a device needs to use an item with no laptop or server in reach.
+"""Offline packs: everything a device needs to use an item with no computer in reach.
 
 A pack holds the item's text already split into words with your current statuses, plus the dictionary entries for
 those words (a small subset of the full dictionaries), so reading and lookups work offline.

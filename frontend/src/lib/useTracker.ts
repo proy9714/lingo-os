@@ -19,7 +19,7 @@ interface TrackerOptions {
 
 /**
  * Counts seconds only while `active` and the tab is visible, and sends a heartbeat every 15 s.
- * The server merges heartbeats into one session; nothing is counted while paused or hidden.
+ * The API merges heartbeats into one session; nothing is counted while paused or hidden.
  */
 export function useTracker({ lang, activity, label, contentItemId, active, position, duration }: TrackerOptions) {
   const session = useMemo(() => crypto.randomUUID(), [lang, contentItemId]);

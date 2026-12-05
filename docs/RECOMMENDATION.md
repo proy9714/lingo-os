@@ -170,7 +170,7 @@ In between, it scales with how much you engaged (`ranker.outcome`). Recent cards
 
 Example: if you keep opening the items that bring back your learning words and ignore the "dense with new words" ones, the reinforce weight goes up and learn goes down, and your lists follow.
 
-Skipping is the outcome here, not a feature, so its weight isn't fitted. Nothing leaves your machine: the fit runs on your laptop or server, in `ranker.fit_weights`.
+Skipping is the outcome here, not a feature, so its weight isn't fitted. Nothing leaves your machine: the fit runs on your own devices, in `ranker.fit_weights`.
 
 ## 7. Podcasts
 
@@ -189,7 +189,7 @@ What's found next leans toward what you finish. It leans; it never narrows:
 
 - **No flashcards, no review queue, no "due" lists.** Words come back only inside real content.
 - **No exact levels.** Coverage and level estimates are shown as approximations (≈), and levels elsewhere as ranges with a confidence.
-- **No sending your data out.** All scoring, taste and fitting runs on your own laptop or server.
+- **No sending your data out.** All scoring, taste and fitting runs on your own devices.
 
 ## Where to look in the code
 

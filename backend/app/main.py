@@ -17,7 +17,7 @@ from app import __version__
 from app.ai.config import load_ai_config
 from app.ai.gateway import Gateway
 from app.api import activity, ai, automation, content, data, devices, imports, level, manga, nlp, settings, shadowing, stats, system, tts, tutor, vocab
-from app.api import hosting as hosting_api, offline_media, podcasts as podcasts_api
+from app.api import offline_media, podcasts as podcasts_api
 from app.api import playlists as playlists_api
 from app.api import languages as languages_api
 from app.api import search as search_api
@@ -28,12 +28,11 @@ from app.db import migrate
 from app.db.engine import make_engine
 from app.db import settings_store
 from app.db.seed import seed
-from app.access import AccessMiddleware
 from app.etag import ETagMiddleware
 from app.sync.hub import SYNC_PORT
-from app.sync.server import Listener
+from app.sync.listener import Listener
 from app.engine.profile import sync_baselines
-from app.services import hosting, pacing
+from app.services import pacing
 
 
 def bootstrap(cfg: AppConfig, *, refresh_profiles: bool = True) -> Engine:
@@ -74,9 +73,7 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
         pacing.STOPPING.clear()
         runners = start_runners(engine, cfg) if run_jobs else []
         with engine.connect() as conn:  # phone sync listens on the Wi-Fi only when turned on in Settings
-            # a laptop set to use the cloud server steps aside: the phone syncs with the server (app/services/hosting.py)
-            cloud = hosting.uses_cloud(conn, cfg)
-            sync_on = run_jobs and not cloud and devices.phone_sync_allowed() and bool(settings_store.get(conn, "sync.enabled", False))
+            sync_on = run_jobs and devices.phone_sync_allowed() and bool(settings_store.get(conn, "sync.enabled", False))
             port = int(settings_store.get(conn, "sync.port", SYNC_PORT))
         if sync_on:
             devices.start_listener(app_, cfg, port)
@@ -84,11 +81,14 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
             from app.services import recommend
 
             recommend.refresh_behind(engine)  # out-of-date suggestion orders are worked out again without making you wait
-            # in a thread, so the server answers at once: the first page's answers are got ready meanwhile
-            threading.Thread(target=_warm_up, args=(engine, cfg, cloud), name="lingo-warm-up", daemon=True).start()
-            from app.sync.files import watch_folder  # a shared folder or a sync account, if set up (docs/SYNC.md)
+            # in a thread, so the app answers at once: the first page's answers are got ready meanwhile
+            threading.Thread(target=_warm_up, args=(engine, cfg), name="lingo-warm-up", daemon=True).start()
+            from app.sync.files import watch_folder  # a shared folder, if set up (docs/SYNC.md)
 
             threading.Thread(target=watch_folder, args=(cfg, engine, pacing.STOPPING), name="lingo-sync-folder", daemon=True).start()
+            from app.services.backup import watch as watch_backups  # automatic backups (docs/SYNC.md, phase 7)
+
+            threading.Thread(target=watch_backups, args=(cfg, engine, pacing.STOPPING), name="lingo-backups", daemon=True).start()
         yield
         if runners:  # background work in flight gives up what hasn't started (tests run without runners, so never set it)
             pacing.STOPPING.set()
@@ -107,34 +107,26 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
     app.state.ai = Gateway(load_ai_config(cfg.root), engine)
     app.state.sync_listener = Listener()
 
-    for module in (system, settings, stats, activity, imports, nlp, vocab, level, content, ai, manga, tutor, shadowing, automation, devices, tts, languages_api, search_api, playlists_api, data, offline_media, podcasts_api, hosting_api):
+    for module in (system, settings, stats, activity, imports, nlp, vocab, level, content, ai, manga, tutor, shadowing, automation, devices, tts, languages_api, search_api, playlists_api, data, offline_media, podcasts_api):
         app.include_router(module.router)
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
-        # JSON, so the app shows what went wrong instead of reading a bare 500 as "can't reach the server"
+        # JSON, so the app shows what went wrong instead of reading a bare 500 as "Lingo OS isn't running"
         logging.getLogger("lingo").exception("%s %s failed", request.method, request.url.path, exc_info=exc)
-        return JSONResponse(status_code=500, content={"detail": f"Something went wrong on the server ({type(exc).__name__})."})
+        return JSONResponse(status_code=500, content={"detail": f"Something went wrong in Lingo OS ({type(exc).__name__})."})
 
     # an unchanged answer is "304 Not Modified" instead of the whole body (app/etag.py); added first, so it sees the
     # answer before it's compressed
     app.add_middleware(ETagMiddleware)
     # compress JSON, scripts and styles (often 70-90% smaller); audio and pictures are already compressed
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
-    if cfg.access_token:  # a server: sign in first (app/access.py); outermost, so nothing answers before it
-        secure = bool(cfg.public_url and cfg.public_url.startswith("https://"))
-        app.add_middleware(AccessMiddleware, token=cfg.access_token, secure_cookie=secure)
-    elif cfg.host not in LOOPBACK:
+    if cfg.host not in LOOPBACK:
         logging.getLogger(__name__).warning(
-            "Lingo OS is answering %s without LINGO_ACCESS_TOKEN: anyone who can reach it can read and change your data. "
-            "Keep it on a private network (Tailscale) or set a token (docs/DEPLOY.md).",
+            "Lingo OS is answering %s: anyone on that network can read and change your data. It is meant to run on "
+            "this computer only (127.0.0.1); phones sync through their own encrypted channel.",
             cfg.host,
         )
-    if cfg.sync_on_main:
-        # a server: phones sync through this port (one address, one HTTPS certificate) instead of the Wi-Fi listener
-        from app.sync.server import create_sync_app
-
-        app.mount("/sync", create_sync_app(app, engine, cfg, base=""))
     _serve_frontend(app, cfg.frontend_dist)
     return app
 
@@ -142,7 +134,7 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
-def _warm_up(engine: Engine, cfg: AppConfig, cloud: bool) -> None:
+def _warm_up(engine: Engine, cfg: AppConfig) -> None:
     """Right after the app starts answering: get ready what the first pages ask for, most wanted first. The page that
     opens meanwhile shares the work (one ranking per list, never two at once) instead of waiting behind it.
 
@@ -164,8 +156,6 @@ def _warm_up(engine: Engine, cfg: AppConfig, cloud: bool) -> None:
             # downloading, say): the page that needs it reports the problem itself
             log.warning("getting ready (%s) didn't work: %s", name, exc)
 
-    if cloud:  # this laptop only shows the way to the cloud server
-        return
     with engine.connect() as conn:
         lang = settings_store.get(conn, "active_language", cfg.default_language)
     if lang not in cfg.language_codes:

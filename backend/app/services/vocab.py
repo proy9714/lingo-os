@@ -21,7 +21,7 @@ class VocabError(ValueError):
 
 # Every status change made here (by you, by an automatic move, by a test) gets a sync clock stamp, so a change the
 # phone made earlier and sends later can't overwrite it: last writer wins (sync/apply.py). "HUB" stands for this
-# laptop or server; phones stamp with their own device id.
+# computer; phones stamp with their own device id.
 _CLOCK = HybridClock("HUB")
 
 

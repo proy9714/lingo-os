@@ -82,7 +82,7 @@ def test_hours_estimate_matches_your_csv_totals(cfg) -> None:
 
 
 def test_an_unexpected_error_answers_json(client) -> None:
-    """A crash in one endpoint is shown as an error, not read by the app as "can't reach the server" (issue #6)."""
+    """A crash in one endpoint is shown as an error, not read by the app as "can't reach Lingo OS" (issue #6)."""
     from fastapi.testclient import TestClient
 
     app = client.app

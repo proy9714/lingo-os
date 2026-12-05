@@ -90,9 +90,8 @@ export function Pairing({
             Connect to your Lingo OS
           </h1>
           <p className="mt-1.5 text-sm text-ink-2">
-            Open Lingo OS where it runs for you, your laptop or your cloud server, go to Settings → Phone, turn on syncing and
-            press <strong>Pair a phone</strong>. A laptop needs the same Wi-Fi as the phone (or Tailscale on both); a cloud
-            server needs Tailscale on the phone.
+            Open Lingo OS on your computer, go to Settings → Phone, turn on syncing and press <strong>Pair a phone</strong>.
+            The computer needs the same Wi-Fi as the phone (or Tailscale on both).
           </p>
         </header>
       )}

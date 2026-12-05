@@ -82,7 +82,7 @@ def youtube_audio(video_id: str, folder: Path) -> Path:
     options = {
         "format": "bestaudio[ext=m4a]/bestaudio", "outtmpl": str(folder / f"{video_id}.%(ext)s"), "quiet": True,
         "no_warnings": True, "noplaylist": True, "js_runtimes": {"node": {}}, "socket_timeout": 30, "logger": log,
-        **network_options(),  # cookies / proxy for a server (ingest/youtube.py)
+        **network_options(),  # cookies / proxy when YouTube refuses (ingest/youtube.py)
     }
     try:
         with YoutubeDL(options) as ydl:

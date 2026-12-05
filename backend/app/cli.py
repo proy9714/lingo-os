@@ -36,22 +36,6 @@ def _fail(message: str, as_json: bool) -> NoReturn:
     raise typer.Exit(1)
 
 
-def _cloud_runs_it(engine, cfg, as_json: bool) -> bool:  # noqa: ANN001
-    """A laptop set to use the cloud server leaves the scheduled work to the server (app/services/hosting.py)."""
-    from app.services import hosting
-
-    with engine.connect() as conn:
-        current = hosting.get(conn, cfg)
-        if not hosting.uses_cloud(conn, cfg):
-            return False
-    message = f"Skipped: this laptop uses your cloud server ({current['cloud_url']}), which runs this itself."
-    if as_json:
-        _emit_json({"skipped": message})
-    else:
-        console.print(message)
-    return True
-
-
 @db_app.command("migrate")
 def db_migrate() -> None:
     """Apply pending migrations to lingo.db and dictionaries.db."""
@@ -235,8 +219,6 @@ def update_content_cmd(
 
     cfg = load_config()
     engine = bootstrap(cfg)
-    if not dry_run and _cloud_runs_it(engine, cfg, as_json):
-        return
     result = update_content(
         engine, cfg, lang, per_run=limit, dry_run=dry_run,
         progress=None if as_json else (lambda fraction, message: console.print(f"  {round(fraction * 100):3d}%  {message}"[:110])),
@@ -326,8 +308,6 @@ def evolve_profile_cmd(
 
     cfg = load_config()
     engine = bootstrap(cfg)
-    if not dry_run and _cloud_runs_it(engine, cfg, as_json):
-        return
     proposals = None
     if apply is not None:
         data = json_lib.loads(apply.read_text(encoding="utf-8"))
@@ -505,7 +485,7 @@ def phone_export_cmd() -> None:
         typer.echo(f"wrote {path}")
 
 
-data_app = typer.Typer(help="Back up all your data to one file, or restore it.", no_args_is_help=True)
+data_app = typer.Typer(help="Back up all your data to one file (by hand or on a schedule), or restore it.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
 
 
@@ -555,6 +535,56 @@ def data_import(
     console.print(f"Restored. Your previous data was saved as {result['previous_data']}.")
     if result["downloading"]:
         console.print("Dictionaries and language models download again when the app runs: " + ", ".join(result["downloading"]))
+
+
+@data_app.command("backups")
+def data_backups(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
+    """When this computer backs itself up, where to, and the backups there (read-only)."""
+    from app.main import bootstrap
+    from app.services import backup
+
+    cfg = load_config()
+    engine = bootstrap(cfg)
+    with engine.connect() as conn:
+        out = {"schedule": backup.schedule(conn, cfg), "backups": backup.listing(conn, cfg)}
+    if as_json:
+        _emit_json(out)
+        return
+    plan = out["schedule"]
+    every = f"every {plan['every_hours']} h" if plan["every_hours"] else "off"
+    console.print(f"Automatic backups: {every}, to {plan['folder_used']}, keeping {plan['keep']}. Next: {plan['next_at'] or '-'}")
+    for found in out["backups"]:
+        console.print(f"  {found['name']}  {found['bytes'] // 1024 // 1024} MB  {found.get('kind') or found.get('error')}")
+
+
+@data_app.command("schedule")
+def data_schedule(
+    every: Optional[int] = typer.Option(None, "--every", help="Hours between backups: 0 (off), 1, 6, 12, 24, 72 or 168."),
+    folder: Optional[str] = typer.Option(None, "--folder", help="Where to keep them (a full path)."),
+    default_folder: bool = typer.Option(False, "--default-folder", help="Back to data/backups."),
+    keep: Optional[int] = typer.Option(None, "--keep", help="How many of this computer's backups to keep."),
+    now: bool = typer.Option(False, "--now", help="Back up now as well."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Change when and where this computer backs itself up (its own setting: other devices have theirs)."""
+    from app.main import bootstrap
+    from app.services import backup
+
+    cfg = load_config()
+    engine = bootstrap(cfg)
+    try:
+        with engine.begin() as conn:
+            plan = backup.set_schedule(conn, cfg, every_hours=every, folder_path=folder, keep=keep, reset_folder=default_folder)
+    except backup.BackupError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    result = backup.run(cfg, engine, force=True) if now else None
+    if as_json:
+        _emit_json({"schedule": plan, "ran": result})
+        return
+    console.print(f"Every {plan['every_hours']} h to {plan['folder_used']}, keeping {plan['keep']}." if plan["every_hours"] else "Automatic backups are off.")
+    if result:
+        console.print(f"Backed up: {result['path']}" if result["ok"] else f"[red]{result['error']}[/red]")
 
 
 ai_app = typer.Typer(help="AI gateway (config/llm.yaml).", no_args_is_help=True)
@@ -1071,110 +1101,6 @@ def changes_folder(
                   + (f" to {info['written']}." if info["written"] else " (nothing new)."))
     if info["waiting"]:
         console.print(f"  {len(info['waiting'])} file(s) still arriving: they're read next time.")
-
-
-relay_app = typer.Typer(help="Optional sync accounts: a relay that stores only encrypted changes (docs/SYNC.md, phase 7).", no_args_is_help=True)
-app.add_typer(relay_app, name="relay")
-
-
-@relay_app.command("serve")
-def relay_serve(
-    host: str = typer.Option("0.0.0.0", help="Address to listen on."),
-    port: int = typer.Option(8790, help="Port to listen on."),
-    data: Path = typer.Option(Path("relay-data"), help="Folder for the relay's database."),
-    invite: str = typer.Option(None, "--invite", envvar="LINGO_RELAY_INVITE", help="Code needed to make an account."),
-) -> None:
-    """Run a relay: it keeps each account's changes as blobs it can't read. Put it behind HTTPS."""
-    import uvicorn
-
-    from app.sync.relay_server import create_relay_app
-
-    uvicorn.run(create_relay_app(data.resolve(), invite), host=host, port=port)
-
-
-@relay_app.command("sign-in")
-def relay_sign_in(
-    url: str = typer.Argument(..., help="The relay's address, e.g. https://relay.example.org"),
-    name: str = typer.Argument(..., help="Your account name (the same on every device)."),
-    passphrase: str = typer.Option(..., "--passphrase", envvar="LINGO_SYNC_PASSPHRASE", prompt=True, hide_input=True,
-                                   help="Your passphrase (the same on every device; the relay never sees it)."),
-    invite: str = typer.Option(None, "--invite", help="The relay's invite code, if it has one."),
-    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
-) -> None:
-    """Make the account on the relay, or sign this computer in to it. The app then syncs with it every few minutes."""
-    from app.main import bootstrap
-    from app.sync import relay
-
-    cfg = load_config()
-    try:
-        with bootstrap(cfg).begin() as conn:
-            info = relay.sign_in(conn, url, name, passphrase, invite=invite)
-    except relay.RelayError as exc:
-        _fail(str(exc), as_json)
-        return
-    if as_json:
-        _emit_json(info)
-        return
-    console.print(("Made the account" if info["created"] else "Signed in") + f" {info['name']} on {info['url']}. Run `lingo relay sync`, or let the app do it.")
-
-
-@relay_app.command("sync")
-def relay_sync(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
-    """Sync with your account on the relay now."""
-    from app.main import bootstrap
-    from app.sync import relay
-
-    cfg = load_config()
-    try:
-        info = relay.sync_configured(cfg, bootstrap(cfg))
-    except relay.RelayError as exc:
-        _fail(str(exc), as_json)
-        return
-    if info is None:
-        _fail("not signed in: lingo relay sign-in <address> <name>", as_json)
-        return
-    if as_json:
-        _emit_json(info)
-        return
-    console.print(f"Read {info['read_blobs']} blob(s): {info['applied']:,} new changes. Sent {info['sent']:,} of yours.")
-
-
-@relay_app.command("status")
-def relay_status(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
-    """Which account this computer is signed in to, and how the last sync went. Read-only."""
-    from app.main import bootstrap
-    from app.sync import relay
-
-    with bootstrap(load_config()).connect() as conn:
-        info = relay.status(conn)
-    if as_json:
-        _emit_json(info)
-        return
-    console.print(f"Signed in as {info['name']} on {info['url']}" if info["signed_in"] else "Not signed in to a sync account.")
-    if info["last"]:
-        console.print(f"  last sync {info['last']['at']}: " + ("ok" if info["last"]["ok"] else info["last"].get("error", "")))
-
-
-@relay_app.command("sign-out")
-def relay_sign_out(
-    delete: bool = typer.Option(False, "--delete", help="Also delete everything the relay keeps for the account."),
-    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
-) -> None:
-    """Stop syncing with the account here (your data stays). With --delete, the relay forgets the account too."""
-    from app.main import bootstrap
-    from app.sync import relay
-
-    with bootstrap(load_config()).begin() as conn:
-        if delete:
-            found = relay.configured(conn)
-            if found is not None:
-                try:
-                    found.delete()
-                except relay.RelayError as exc:
-                    _fail(str(exc), as_json)
-                    return
-        relay.sign_out(conn)
-    _emit_json({"signed_out": True, "deleted": delete}) if as_json else console.print("Signed out" + (" and deleted the account on the relay." if delete else "."))
 
 
 release_app = typer.Typer(help="Publish a release to GitHub (with the Android APK).", no_args_is_help=True)

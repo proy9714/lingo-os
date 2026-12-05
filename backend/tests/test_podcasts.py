@@ -144,7 +144,7 @@ def test_episode_audio_is_downloaded_once_and_served_from_here(client, cfg) -> N
     served = client.get(f"/api/content/{item}/media")
     assert served.status_code == 200 and served.content.startswith(b"ID3")
     info = client.get(f"/api/content/{item}/media/info").json()
-    assert info["via"] == "server" and info["bytes"] == path.stat().st_size
+    assert info["via"] == "computer" and info["bytes"] == path.stat().st_size
 
 
 def test_searching_the_directory_lists_shows_with_their_feeds(monkeypatch) -> None:

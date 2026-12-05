@@ -104,7 +104,7 @@ function YouTube({ videoId, startMs, onReady, onTime, onPlaying }: Omit<Props, "
 
 /**
  * Where to play a recording from: the copy downloaded on this device when there is one (works offline), otherwise the
- * laptop or server.
+ * computer.
  */
 export function useRecordingSrc(id: number, fallback = `/api/content/${id}/media`): string | undefined {
   const [src, setSrc] = useState<string | undefined>(undefined);

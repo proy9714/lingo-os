@@ -6,7 +6,7 @@ import { forget, resetOrders } from "../lib/stableOrder";
 import type { ContentItem, FeedPage, FeedShelf, GrammarReference, LevelFilter, Language, LibraryState, Opinion, PlaylistListName, RelatedList, Settings, Shelf, UpNext } from "./types";
 import { useSyncState } from "../sync/remote";
 
-/** Polling stops while the laptop or server is out of reach (it starts again once it answers). */
+/** Polling stops while the computer is out of reach (it starts again once it answers). */
 const offline = () => useSyncState.getState().online === false;
 
 export const keys = {
@@ -236,7 +236,7 @@ export function usePodcastMutation<TVars, TData>(fn: (vars: TVars) => Promise<TD
   });
 }
 
-/** Check the shows you follow for new episodes when the Podcasts page opens (the server does it at most twice a day). */
+/** Check the shows you follow for new episodes when the Podcasts page opens (the API does it at most twice a day). */
 export function usePodcastRefresh(lang: string) {
   const qc = useQueryClient();
   const asked = useRef<string | null>(null);
@@ -309,7 +309,7 @@ export function useContentMutation<TVars, TData>(fn: (vars: TVars) => Promise<TD
 
 const SUGGESTION_KEYS = [["feed"], ["recommend"], ["related"], ["content"], ["content-item"], ["discover-pool"], ["taste"], ["evidence"]];
 
-/** Take an item off every suggestion list in the cache at once, before the server answers. */
+/** Take an item off every suggestion list in the cache at once, before the API answers. */
 async function removeFromSuggestions(qc: ReturnType<typeof useQueryClient>, id: number) {
   forget(id);
   await Promise.all([qc.cancelQueries({ queryKey: ["feed"] }), qc.cancelQueries({ queryKey: ["recommend"] })]);
@@ -358,7 +358,7 @@ export function useOpinion() {
   });
 }
 
-/** Watch later / read later / listen later: the card shows it at once, the Later tabs catch up from the server. */
+/** Watch later / read later / listen later: the card shows it at once, the Later tabs catch up from the API. */
 export function useLater() {
   const qc = useQueryClient();
   return useMutation({
@@ -377,7 +377,7 @@ export function useLater() {
   });
 }
 
-const PLAYLIST_PAGE = 50; // the server's page size for a playlist (services/playlists.py PAGE)
+const PLAYLIST_PAGE = 50; // the API's page size for a playlist (services/playlists.py PAGE)
 
 /** A YouTube playlist's videos in order, a page at a time; polls while the next videos' levels are being checked. */
 export const usePlaylist = (lang: string, id: string) =>
@@ -545,15 +545,15 @@ export function useTopUp(lang: string) {
 }
 
 /**
- * Ask for a background top-up once per language when the app opens (the server decides if one is needed). Retried
- * until the server answers: on a cold start the page often loads before the API is up.
+ * Ask for a background top-up once per language when the app opens (the API decides if one is needed). Retried
+ * until the API answers: on a cold start the page often loads before the API is up.
  */
 export function useAutoTopUp(lang: string) {
   const qc = useQueryClient();
   const asked = useRef<string | null>(null);
   const topUp = useMutation({
     mutationFn: (code: string) => api.topUp(code, {}),
-    // a cold start often loads the page before the API is up; never retried while the laptop or server is out of reach
+    // a cold start often loads the page before the API is up; never retried while the computer is out of reach
     retry: (failures, error) => failures < 5 && !(error instanceof ApiError && error.status === 0),
     retryDelay: (attempt) => Math.min(1500 * 2 ** attempt, 15_000),
     onSuccess: (data, code) => {
@@ -610,7 +610,7 @@ export function useDailyRefresh(lang: string) {
 }
 
 /**
- * The background search, mounted once in the app shell: asks for a top-up as soon as the app opens (the server decides
+ * The background search, mounted once in the app shell: asks for a top-up as soon as the app opens (the API decides
  * if one is needed), pulls new finds into the suggestion lists while the search is still running, and refreshes
  * everything when it finishes.
  */
@@ -657,7 +657,7 @@ export const useVoices = (lang: string) =>
 export const useTutorTopics = (lang: string) =>
   useQuery({ queryKey: ["tutor-topics", lang], queryFn: () => api.tutorTopics(lang), staleTime: 30_000 });
 
-/** Rate how hard something was; the server moves your level and re-ranks suggestions. */
+/** Rate how hard something was; the API moves your level and re-ranks suggestions. */
 export function useRateDifficulty() {
   const qc = useQueryClient();
   return useMutation({
@@ -678,7 +678,7 @@ export const useRelated = (id: number, n = 8) =>
 
 // The grammar reference ships inside the app (frontend/src/generated/grammar, written by `lingo grammar export`), one
 // small file per language loaded when its page opens: instant, and it works offline on the computer and the phone.
-// Only the part about you (what the tutor noticed you still slip on) comes from the laptop or server.
+// Only the part about you (what the tutor noticed you still slip on) comes from the computer.
 const GRAMMAR_FILES = import.meta.glob<{ default: Omit<GrammarReference, "weak_spots"> }>("../generated/grammar/*.json");
 
 export type GrammarState =

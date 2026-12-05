@@ -130,5 +130,5 @@ flowchart TB
   P --> T["Today: words that moved, with Move back"]
 ```
 
-- On the phone, lookups and status changes made offline keep the time and the item they happened in, and sync later. Every status change made on the laptop or server gets a sync clock stamp, so an older change sent later by the phone never overwrites a newer one.
-- Nothing here sends your data anywhere. It all runs on your laptop or your own server.
+- On the phone, lookups and status changes made offline keep the time and the item they happened in, and sync later. Every status change made on the computer gets a sync clock stamp, so an older change sent later by the phone never overwrites a newer one.
+- Nothing here sends your data anywhere. It all runs on your own devices.

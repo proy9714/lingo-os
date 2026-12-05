@@ -2,7 +2,7 @@
 
 Every successful GET /api/... that answers JSON gets an ETag (a short hash of the body) and
 "Cache-Control: private, no-cache": the browser keeps the answer but asks each time whether it changed. When the body
-is the same as the one it already has (If-None-Match), the answer is "304 Not Modified" with no body. The server
+is the same as the one it already has (If-None-Match), the answer is "304 Not Modified" with no body. The API
 still does the work; what's saved is the transfer and the parsing (lists of suggestions, word lists, the library).
 
 Streams (Server-Sent Events), files and anything that isn't JSON pass through untouched, as do answers that already

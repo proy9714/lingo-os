@@ -36,16 +36,11 @@ def run_checks(cfg: AppConfig) -> dict[str, Any]:
     built = (cfg.frontend_dist / "index.html").exists()
     add("frontend build", built, "frontend/dist" if built else "not built yet (npm run build)", required=False)
 
-    exposed = cfg.host not in {"127.0.0.1", "localhost", "::1"}
-    if exposed or cfg.access_token or cfg.public_url:
+    if cfg.host not in {"127.0.0.1", "localhost", "::1"}:
         add(
-            "server access",
-            bool(cfg.access_token) or not exposed,
-            (
-                f"answering {cfg.host}:{cfg.port}"
-                + (", sign-in with LINGO_ACCESS_TOKEN" if cfg.access_token else " with no sign-in: set LINGO_ACCESS_TOKEN or keep it on Tailscale only")
-                + (f"; phones use {cfg.public_url}" if cfg.public_url else "")
-            ),
+            "only on this computer",
+            False,
+            f"answering {cfg.host}:{cfg.port}: anyone on that network can use it; set server.host back to 127.0.0.1",
             required=False,
         )
 

@@ -46,7 +46,7 @@ def parse_video_id(value: str) -> str | None:
 
 
 def network_options() -> dict[str, Any]:
-    """YouTube often refuses requests from cloud servers. On a server you can pass it a browser's cookies
+    """When YouTube refuses requests from your connection, you can pass it a browser's cookies
     (LINGO_YTDLP_COOKIES: the path of a cookies.txt exported from a browser signed in to YouTube) and/or send its
     requests through another connection (LINGO_YTDLP_PROXY, e.g. socks5://100.101.102.103:1080 on your home network)."""
     out: dict[str, Any] = {}

@@ -106,7 +106,7 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
   const more = useInfiniteList(feed, items.length);
   const atEnd = feed.isSuccess && !feed.hasNextPage;
 
-  // Reaching the end asks for more in the background (the server keeps to its cooldown).
+  // Reaching the end asks for more in the background (the API keeps to its cooldown).
   const askedAtEnd = useRef(false);
   useEffect(() => {
     // podcasts come from the shows you follow: nothing to search for at the end of that list

@@ -1,8 +1,5 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-
-import { CloudNotice, hostingQuery } from "./HostingPanel";
 
 import { useActiveLanguage, useLanguages, useSearchWatcher, useSettings, useToday, useUpdateSettings, useVoices } from "../api/hooks";
 import { onSpeechUnavailable, setSpeechEngine, setSpeechLocales } from "../lib/speech";
@@ -40,7 +37,7 @@ export function AppShell() {
 
 /**
  * Settings and languages are saved on the device, so the app normally opens at once from them and refreshes in the
- * background. Only the very first time (nothing saved yet) does it wait, with a splash, and if the laptop or server
+ * background. Only the very first time (nothing saved yet) does it wait, with a splash, and if the computer
  * can't be reached then, it says so instead of loading forever.
  */
 function SetupGate() {
@@ -104,11 +101,11 @@ function CantReach({ onRetry }: { onRetry: () => void }) {
     <div className="grid min-h-dvh place-items-center bg-canvas px-6">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
         <Logo size={48} />
-        <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : "The Lingo OS server isn't answering"}</h1>
+        <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : "Lingo OS isn't answering"}</h1>
         <p className="text-sm text-ink-2">
           {phone
-            ? "Your laptop or server is out of reach or turned off. Texts, manga and episodes you saved for offline still work."
-            : "Start it with npm run start (or npm run dev) in the Lingo OS folder, or check the server it runs on. This page picks up by itself once it answers."}
+            ? "Your computer is out of reach or turned off. Texts, manga and episodes you saved for offline still work."
+            : "Start it with npm run start (or npm run dev) in the Lingo OS folder. This page picks up by itself once it answers."}
         </p>
         <div className="flex gap-2">
           <Button variant="primary" onClick={onRetry} disabled={checking}>
@@ -125,7 +122,7 @@ function CantReach({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** A thin bar while the laptop or server is out of reach, so nothing looks like it's loading forever. */
+/** A thin bar while the computer is out of reach, so nothing looks like it's loading forever. */
 function OfflineBar() {
   const online = useSyncState((s) => s.online);
   const pending = useSyncState((s) => s.pending);
@@ -135,7 +132,7 @@ function OfflineBar() {
     <div role="status" className="bg-orange-400/15 px-4 py-1.5 text-center text-xs font-medium text-warn">
       {phone
         ? `Offline: showing what's saved on this phone.${pending ? ` ${pending} ${pending === 1 ? "change" : "changes"} will sync when you're back in reach.` : ""}`
-        : "Can't reach the Lingo OS server: showing what's saved in this browser. It reconnects by itself."}
+        : "Can't reach Lingo OS on this computer: showing what's saved in this browser. It reconnects by itself."}
     </div>
   );
 }
@@ -154,10 +151,6 @@ function Shell() {
   }, [engine]);
   useEffect(() => onSpeechUnavailable((_lang, reason) => showToast(reason)), [showToast]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  // a laptop set to use the cloud server shows a way there instead of its own (stale) pages; the phone app follows
-  // whatever it's paired with, so it never asks
-  const hosting = useQuery({ ...hostingQuery, enabled: !isNativeApp() });
-  const cloudUrl = hosting.data?.role === "laptop" && hosting.data.mode === "cloud" ? hosting.data.cloud_url : null;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -201,7 +194,7 @@ function Shell() {
           <OfflineBar />
           <main id="main" className="min-w-0">
             <div key={pathname} className="anim-page">
-              {cloudUrl && pathname !== "/settings" ? <CloudNotice url={cloudUrl} /> : <Outlet />}
+              <Outlet />
             </div>
           </main>
         </div>

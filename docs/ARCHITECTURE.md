@@ -14,7 +14,7 @@
 | 2 | Frontend | **Vite + React 19 + TypeScript + Tailwind v4** single-page app | Next.js. Rejected because there is no SSR/SEO need, and it would add a second server process. |
 | 3 | Database | **SQLite (WAL)** with SQLAlchemy 2 Core and numbered SQL migrations (`backend/app/db/migrations/{main,dict}/NNNN_*.sql`). A test keeps them identical to `docs/schema.sql`. `dictionaries.db` is a separate file. | Postgres, which is overkill for a single local user. |
 | 4 | AI | **Provider-agnostic gateway** built on LiteLLM. Each task is routed to a model in `config/llm.yaml`. **Default provider: Gemini** (confirmed). | A hand-rolled OpenAI-compatible client only. |
-| 5 | Runtime | One local server at `http://127.0.0.1:8787`, where FastAPI serves the built SPA. In dev mode, Vite and Uvicorn run side by side. | A Tauri desktop wrapper, which can be added later without changes. |
+| 5 | Runtime | One local process at `http://127.0.0.1:8787`, where FastAPI serves the built SPA. In dev mode, Vite and Uvicorn run side by side. | A Tauri desktop wrapper, which can be added later without changes. |
 | 7 | Devices | **The laptop is the hub. The Android phone runs the same app as an APK (Capacitor) that works offline**, synced over home Wi-Fi after a one-time QR pairing (§6.13). Confirmed. | A small always-on cloud server as hub: sync works at any time, but your data leaves your machines and the server has a monthly cost. |
 | 6 | Commands | Two ways in (confirmed): **`/lingo <mode>` inside an AI terminal** (Gemini CLI, Claude Code, Codex…) opened in the project folder, career-ops style (§7); and `npm run update-content · evolve-profile · import-csv` for headless or scheduled runs. Both call the same Python CLI `lingo`. | npm scripts only. |
 
@@ -440,7 +440,7 @@ Layers 1–3 produce a starting range, and layer 4 measures it. After that, how 
 
 | | Laptop (hub) | Android phone |
 |---|---|---|
-| What runs | Everything: the server, NLP, Whisper, manga OCR, content discovery, Gemini calls, and the authoritative database | The same React app, packaged as an **Android APK with Capacitor** and installed straight from the file (no app store). The UI ships inside the APK, so it opens and works with no connection. It uses native SQLite and app storage, and background audio and the microphone work without certificate setup. |
+| What runs | Everything: the API, NLP, Whisper, manga OCR, content discovery, Gemini calls, and the authoritative database | The same React app, packaged as an **Android APK with Capacitor** and installed straight from the file (no app store). The UI ships inside the APK, so it opens and works with no connection. It uses native SQLite and app storage, and background audio and the microphone work without certificate setup. |
 | Connection | — | **Your home Wi-Fi** (confirmed). Pair once by scanning a QR code on the laptop. The code carries the laptop's address, a device token and an encryption key, so sync traffic is authenticated and encrypted without any certificates. Only the sync endpoints listen on the network; the rest of the server stays bound to the laptop itself. Tailscale can be added later if you ever want to sync away from home. |
 | Layout | Desktop layout | Phone layout from the same code: the rail becomes a bottom bar, and the lookup panel becomes a bottom sheet |
 
@@ -739,7 +739,7 @@ backups, the recommender rebuild (`services/ranker.py`).
 
 Fast phone start-up and an honest offline state (parallel reachability check, no endless loading, saved settings),
 Downloads on the phone and the computer (texts, manga, podcast episodes, read-along transcripts), the grammar
-reference bundled in the app, ETag revalidation, running on a free server ([DEPLOY.md](DEPLOY.md)), words moving
+reference bundled in the app, ETag revalidation, words moving
 learning → familiar → known (and back) with a memory model fitted to you ([WORD_PROMOTION.md](WORD_PROMOTION.md)),
 the recommender as Comprehensible Input Value with learned weights and exploring places
 ([RECOMMENDATION.md](RECOMMENDATION.md)), and a Podcasts tab. Search asks its providers side by side and shows
@@ -770,4 +770,4 @@ vocabulary curve from weekly evidence; the series coverage curve for manga.
 - **Dictionary licences:** JMdict/KANJIDIC (EDRDG) and Wiktionary data are CC BY-SA. That is fine for personal use, and attribution is stored per dictionary.
 - **Copyrighted media** stays in your local `data/` folder and is never uploaded anywhere. Only snippets needed for an AI task (a sentence, a tutor turn) go to a cloud provider, and local-only mode can disable even that.
 - **The CEFR/JLPT estimates are heuristics.** They are shown with confidence values, and the weekly loop and Level Lab retests keep them honest.
-- **The phone depends on the laptop for heavy work and for sync.** If the laptop is off, or you are away from home Wi-Fi, the phone keeps working on offline packs and queues its changes. An always-on cloud hub would remove this limit, at the cost of hosting your data and paying for a server.
+- **Heavy work stays on the computer.** The phone keeps its own copy of your data and works alone, but search, Whisper, OCR and AI need the computer. With no server by design, devices that are never on together sync through a shared folder or a sync file ([SYNC.md](SYNC.md)).

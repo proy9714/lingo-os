@@ -49,7 +49,7 @@ export function TodayPage() {
   if (overview.isError) {
     return (
       <Panel role="alert">
-        <PanelTitle>Can't reach the Lingo OS server</PanelTitle>
+        <PanelTitle>Can't reach Lingo OS</PanelTitle>
         <p className="text-sm text-ink-2">
           Start it with <code className="rounded bg-black/40 px-1.5 py-0.5">npm run dev</code> in the project folder, then reload.
         </p>

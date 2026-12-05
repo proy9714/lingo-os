@@ -1,7 +1,7 @@
 """Automatic time tracking: the player (and later the reader) sends a heartbeat every ~15 s while active.
 
 The client counts the seconds it was actually active since its last heartbeat (video playing and
-tab visible); the server adds them to an open session, capped so a stuck tab can't inflate totals.
+tab visible); the API adds them to an open session, capped so a stuck tab can't inflate totals.
 A session that hears nothing for two minutes is closed; the next heartbeat starts a new one.
 """
 

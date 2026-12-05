@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 
 /**
- * Keeps a list in the order it was first shown. The server ranks suggestions best first and re-ranks them as new
+ * Keeps a list in the order it was first shown. The API ranks suggestions best first and re-ranks them as new
  * finds arrive; shown as-is, the cards you were looking at would jump around each time more loaded. Instead, items
- * already on screen keep their place (with fresh data when the server sent some), and new ones join at the end.
+ * already on screen keep their place (with fresh data when the API sent some), and new ones join at the end.
  *
  * An item missing from a refreshed list usually only slid past the pages loaded so far, so it stays where it was;
  * only items you dismissed or marked watched (`forget`) leave. The order lives for the session per list `key`, so
- * coming back to a page keeps it too; a reload starts from the server's ranking again.
+ * coming back to a page keeps it too; a reload starts from the API's ranking again.
  */
 type Order<T> = { ids: number[]; last: Map<number, T> };
 const ORDERS = new Map<string, Order<unknown>>();
@@ -34,7 +34,7 @@ export function forget(id: number) {
   GONE.add(id);
 }
 
-/** Start every list from the server's ranking again (the learner's level changed, say). */
+/** Start every list from the API's ranking again (the learner's level changed, say). */
 export function resetOrders() {
   ORDERS.clear();
 }

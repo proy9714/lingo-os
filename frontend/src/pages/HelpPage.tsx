@@ -623,8 +623,8 @@ const TOPICS: Topic[] = [
           ]}
         </Bullets>
         <Tip>
-          Likes, dislikes and the other buttons are saved by the app's server (this computer, or your cloud server), so on the
-          phone they need it to be in reach.
+          Likes, dislikes and the other buttons are saved on the device you press them on, and reach your other devices the
+          next time they sync.
         </Tip>
       </>
     ),
@@ -1187,41 +1187,6 @@ const TOPICS: Topic[] = [
     ),
   },
   {
-    id: "server",
-    title: "On this laptop, or on a cloud server",
-    summary: "Run Lingo OS here (the phone syncs with this laptop) or on an always-on server (laptop and phone both use it).",
-    keywords: "server cloud oracle vps tailscale always on hosting local laptop mode switch push pull data ssh key update",
-    body: (
-      <>
-        <p>
-          Lingo OS can run in one of two places, and you choose which in <Go to="/settings">Settings</Go> →{" "}
-          <strong className="text-ink">Where Lingo OS runs</strong>:
-        </p>
-        <Bullets>
-          {[
-            <>
-              <strong className="text-ink">On this laptop</strong> (how it starts): you use it here, and your phone pairs with this
-              laptop and syncs with it, over the home Wi-Fi or anywhere with Tailscale. The laptop has to be on.
-            </>,
-            <>
-              <strong className="text-ink">On my cloud server</strong>: an always-on server runs Lingo OS. This laptop opens it in a
-              browser and your phone pairs with it, so both always show the same thing. The laptop's own copy steps aside.
-            </>,
-          ]}
-        </Bullets>
-        <Tip>
-          Switching doesn't copy your data. Going to the server: <code>deploy\push-data.ps1</code> copies this laptop's data there.
-          Coming back: <code>deploy\pull-data.ps1</code> brings the server's data here. Then pair the phone again with whichever one
-          you use.
-        </Tip>
-        <p>
-          Setting up the server (a free Oracle Cloud VM, an SSH key, Tailscale, updates from GitHub) is described step by step in{" "}
-          <code>docs/DEPLOY.md</code> in the Lingo OS folder.
-        </p>
-      </>
-    ),
-  },
-  {
     id: "privacy",
     title: "Privacy: what stays here, what goes online",
     summary: "Your data never leaves this computer, except as listed here.",
@@ -1315,9 +1280,9 @@ const TOPICS: Topic[] = [
             offers to fetch captions if they exist.
           </p>
         </Faq>
-        <Faq q="“Can't reach the Lingo OS server”">
+        <Faq q="“Lingo OS isn't answering”">
           <p>
-            The app's server isn't running. In the project folder run <Code>npm run dev</Code>, then reload the page.
+            Lingo OS isn't running on this computer. In the project folder run <Code>npm run dev</Code>, then reload the page.
           </p>
         </Faq>
         <Faq q="Searching stopped early / YouTube asked to sign in">

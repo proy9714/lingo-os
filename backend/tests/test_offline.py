@@ -43,7 +43,7 @@ def test_a_local_recording_downloads_in_slices(client, cfg) -> None:
         content.scan_media(conn, cfg)
     item_id = next(i["id"] for i in client.get("/api/content?lang=de&shelf=watch").json()["items"] if i["title"] == "folge")
     info = client.get(f"/api/content/{item_id}/media/info").json()
-    assert info == {"available": True, "bytes": len(audio), "mime": "audio/mpeg", "via": "server"}
+    assert info == {"available": True, "bytes": len(audio), "mime": "audio/mpeg", "via": "computer"}
     got, offset = b"", 0
     while offset < info["bytes"]:
         part = client.get(f"/api/content/{item_id}/media/chunk", params={"offset": offset})

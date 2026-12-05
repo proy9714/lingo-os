@@ -90,7 +90,7 @@ def _valid_entry(value: str) -> bool:
 
 def extra_addresses(conn: Connection) -> list[str]:
     """Addresses you added for away from home: a host (a Tailscale name like laptop.tail1234.ts.net, an IP) or a full
-    address with its scheme and port (https://lingo.example.org), used as it is."""
+    address with its scheme and port (http://100.101.102.103:8788), used as it is."""
     value = settings_store.get(conn, "sync.extra_addresses", []) or []
     return [a for a in value if isinstance(a, str) and _valid_entry(a)]
 
@@ -102,14 +102,14 @@ def set_extra_addresses(conn: Connection, addresses: list[str]) -> list[str]:
         if not value:
             continue
         match = URL.match(value)
-        # A full address is kept as it is on a server, or when it names its port. On a laptop "https://laptop.ts.net"
-        # means that host: phones reach its Wi-Fi listener over plain http on the sync port.
-        if not (match and (match.group(3) or sync_on_main())):
+        # A full address is kept as it is when it names its port. Otherwise "https://laptop.ts.net" means that host:
+        # phones reach its sync listener over plain http on the sync port (every body is encrypted anyway).
+        if not (match and match.group(3)):
             value = value.removeprefix("http://").removeprefix("https://").split("/")[0].split(":")[0]
         if not _valid_entry(value):
             raise ValueError(
                 f"'{raw}' isn't an address (use a name like laptop.tail1234.ts.net, an IP like 100.101.102.103, "
-                "or a full address like https://lingo.example.org)"
+                "or a full address with its port like http://laptop.tail1234.ts.net:8788)"
             )
         if value not in clean:
             clean.append(value)
@@ -117,24 +117,10 @@ def set_extra_addresses(conn: Connection, addresses: list[str]) -> list[str]:
     return clean[:5]
 
 
-def public_url() -> str | None:
-    """The address set for a server (LINGO_PUBLIC_URL): phones use it first."""
-    return (os.environ.get("LINGO_PUBLIC_URL") or "").strip().rstrip("/") or None
-
-
-def sync_on_main() -> bool:
-    """Phones sync through the main port (/sync/...) rather than the Wi-Fi listener (see config.AppConfig)."""
-    flag = os.environ.get("LINGO_SYNC_ON_MAIN")
-    return flag.strip().lower() in {"1", "true", "yes", "on"} if flag else bool(public_url())
-
-
 def hub_urls(conn: Connection, port: int) -> list[str]:
-    """Every address a phone may reach this hub at: a server's public address first, then home Wi-Fi, Tailscale and
-    your own. On a server phones sync through the main port, so the bare addresses use that port."""
-    if sync_on_main():
-        port = int(os.environ.get("LINGO_PORT") or 8787)
+    """Every address a phone may reach this computer at: home Wi-Fi, Tailscale, then your own."""
     hosts = list(dict.fromkeys([*lan_addresses(), *tailscale_addresses()]))
-    urls = [public_url()] if public_url() else []
+    urls: list[str] = []
     for entry in [*hosts, *extra_addresses(conn)]:
         urls.append(entry if URL.match(entry) else f"http://{entry}:{port}")
     return list(dict.fromkeys(u for u in urls if u))
