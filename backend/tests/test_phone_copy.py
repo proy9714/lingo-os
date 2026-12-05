@@ -12,6 +12,7 @@ under Node (frontend/tests/tools/phone-device.ts) and:
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 from pathlib import Path
@@ -31,10 +32,25 @@ needs_node = pytest.mark.skipif(
 )
 
 
+def _same_numbers(a: Any, b: Any) -> bool:
+    """Equal, but numbers only to 11 significant digits: Windows and Linux maths libraries differ in the last ones."""
+    if isinstance(a, float) or isinstance(b, float):
+        return isinstance(a, (int, float)) and isinstance(b, (int, float)) and math.isclose(a, b, rel_tol=1e-11, abs_tol=1e-300)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same_numbers(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_numbers(a[k], b[k]) for k in a)
+    return a == b
+
+
 def test_the_phone_carries_the_current_sync_rules_and_catalogue() -> None:
     """`lingo phone export` writes these; run it after changing app/sync/changelog.py or the language registry."""
     for path, content in phone_export.outputs(ROOT).items():
-        assert path.read_text(encoding="utf-8") == content, f"{path.name} is out of date: run `lingo phone export`"
+        stale = f"{path.name} is out of date: run `lingo phone export`"
+        if path.suffix == ".json":  # the computer's answers: the same to 11 digits on every platform
+            assert _same_numbers(json.loads(path.read_text(encoding="utf-8")), json.loads(content)), stale
+        else:
+            assert path.read_text(encoding="utf-8") == content, stale
 
 
 class PhoneDevice:
