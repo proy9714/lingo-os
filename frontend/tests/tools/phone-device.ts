@@ -1,11 +1,12 @@
 // A phone, driven by a test on the computer (backend/tests/test_phone_copy.py): run with
 //   node frontend/tests/tools/phone-device.ts plan.json
-// The plan names where the phone's database is kept between runs and lists steps: receive entries, call the local
-// API, take a snapshot, list what another device lacks. Results are written to plan.results as JSON.
+// The plan names where the phone's database is kept between runs and lists steps: receive entries, keep a pack from
+// the computer, call the local API, take a snapshot, list what another device lacks. Results are written to plan.results as JSON.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { answer, LocalApiError } from "../../src/local/api.ts";
 import { missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
+import { storePack, type PackName } from "../../src/local/packs.ts";
 import { phone } from "../helpers.ts";
 
 interface Step {
@@ -14,6 +15,7 @@ interface Step {
   snapshot?: boolean;
   missing?: Record<string, string>;
   versions?: boolean;
+  pack?: [PackName, string, string, string]; // name, language, version, file with the body
   name?: string;
 }
 
@@ -43,6 +45,10 @@ for (const [i, step] of plan.steps.entries()) {
   } else if (step.snapshot) results[name] = snapshot(db);
   else if (step.missing) results[name] = missing(db, step.missing, 100_000).entries;
   else if (step.versions) results[name] = versions(db);
+  else if (step.pack) {
+    const [packName, lang, version, file] = step.pack;
+    storePack(db, packName, lang, version, JSON.parse(readFileSync(file, "utf-8")));
+  }
 }
 
 writeFileSync(plan.db, db.export());

@@ -12,8 +12,8 @@ the entries the other lacks and merge them so they end up equal, whatever order 
 | 1 | Every change to your data is recorded, with ids that mean the same thing on every device | **done** |
 | 2 | Two-way sync: devices swap the entries the other is missing; merge rules for changes made on both sides | **done** |
 | 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | **done** |
-| 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | next |
-| 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | |
+| 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | **done** |
+| 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | next |
 | 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | |
 | 7 | Optional accounts: a server that only stores the encrypted entries | |
 
@@ -142,11 +142,43 @@ Tests: `frontend/tests/local.test.ts` (`npm test` in `frontend/`, under Node) an
 which runs a phone copy under Node, gives it the computer's whole log, checks that it holds exactly the computer's
 data and answers the app's requests as the computer's API does, then sends the phone's own changes back.
 
+## The light engine on the phone (phase 4)
+
+The phone works out your level and how hard a text is itself, with a TypeScript port of the computer's engine
+(`frontend/src/local/engine.ts`, `leveltest.ts`): the vocabulary model, the starting estimate from hours and the level
+you chose or the exam you passed, the profile, the difficulty window and item scores, and the Level Lab's adaptive
+test. Its settings (the hours roadmap and vocabulary bands from `config/baselines.yaml`, the exams, the test's
+constants) come from the computer through `lingo phone export`, which also writes
+`frontend/tests/fixtures/engine-cases.json`: the computer's own answers for a set of cases, which the phone's port must
+give too (`npm test` in `frontend/`). Level estimates stay ranges with a confidence value.
+
+Three things the phone can't make itself come from the computer as **packs**, fetched after each sync
+(`POST /sync/phone/packs`, `app/sync/phone_packs.py`) and kept in a table of their own on the phone (not synced), each
+with a version so an unchanged one isn't sent again:
+
+| Pack | What | Used for |
+|---|---|---|
+| `ranks` | the frequency list (50,000 words) | a word's rank and how likely you know it, in lookups |
+| `level` | about 240 test words with their right meaning and three wrong ones, and made-up words, built from the computer's dictionary (kept in `data/cache/level-pack-*.json`) | the Level Lab on the phone |
+| `suggestions` | every item's level score, the first 300 suggestions of each shelf and Up next, as the computer ranked and presented them | the library shows each item's level; suggestions when the computer is out of reach |
+
+**Which answers where.** Your overview, the Level Lab overview and your starting point always come from the phone.
+The Level Lab test runs on the phone once it has the language's word pool (otherwise on the computer); a test started
+on one device is finished there. Setting your starting point and the suggestions go to the computer when it's in
+reach (it weighs what you watched there and ranks with your taste) and come from the phone when it isn't, or when the
+phone is used alone: then the suggestions are the computer's last ranking, without what you've since watched,
+finished, dismissed or disliked, and with the texts the phone scored itself placed by score.
+
+Tests: `frontend/tests/engine.test.ts`, and `backend/tests/test_phone_copy.py`, which checks the phone's overview,
+level, starting point, library and suggestions against the computer's API on the same data.
+
 ## Known gaps
 
 * **Phone outbox.** Changes an older phone app sends through the outbox (and a new one sends while its copy is
   still filling) are recorded on the computer as the computer's changes. Phones with their copy ready send log
   entries instead, under their own name.
+* **Suggestions offline** are the computer's last ranking: your taste and the variety rules are applied on the
+  computer only.
 * **Text bodies.** The copy holds every item's details, not the text of books and articles: reading one needs the
   computer, or a copy saved offline. Phase 5 syncs the texts you add yourself.
 * **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.

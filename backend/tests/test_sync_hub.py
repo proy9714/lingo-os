@@ -158,7 +158,7 @@ def test_listener_starts_and_stops(client, cfg) -> None:
     listener.start(create_sync_app(client.app, client.app.state.engine, cfg), port, host="127.0.0.1")
     try:
         assert listener.running
-        assert httpx.post(f"http://127.0.0.1:{port}/sync/hello").json() == {"app": "lingo-os", "sync": 1, "log": 1}
+        assert httpx.post(f"http://127.0.0.1:{port}/sync/hello").json() == {"app": "lingo-os", "sync": 1, "log": 1, "packs": 1}
     finally:
         listener.stop()
     assert not listener.running

@@ -5,7 +5,12 @@ entries the same way as app/sync/changelog.py. It needs two things from the Pyth
 modules by `lingo phone export` (a test checks they're current):
 
 * `frontend/src/generated/sync-spec.ts`: which tables sync, their global keys, references and merge rules;
-* `frontend/src/generated/languages.ts`: the language catalogue, so the phone can add a language and describe it.
+* `frontend/src/generated/languages.ts`: the language catalogue, so the phone can add a language and describe it;
+* `frontend/src/generated/engine.ts`: the level model's settings (phase 4): the hours roadmap and vocabulary bands
+  (config/baselines.yaml), exams, the difficulty window, the Level Lab test's constants.
+
+It also writes `frontend/tests/fixtures/engine-cases.json`: answers worked out here by the computer's own engine for a
+set of cases, which the phone's port (frontend/src/local/engine.ts, leveltest.ts) must give too (`npm test`).
 """
 
 from __future__ import annotations
@@ -48,6 +53,129 @@ def languages() -> list[dict[str, Any]]:
     ]
 
 
+def engine() -> dict[str, Any]:
+    from app.config import ROOT, _read_yaml
+    from app.engine import exams, knowledge, profile, vocab_model
+    from app.languages import registry
+    from app.level import vocab_test as vt
+    from app.services import calibration, catalog, vocab
+
+    return {
+        "baselines": _read_yaml(ROOT / "config" / "baselines.yaml"),
+        "default_k": vocab_model.DEFAULT_K, "max_rank": vocab_model.MAX_RANK, "unranked": vocab_model.UNRANKED,
+        "exposure_scale": knowledge.EXPOSURE_SCALE,
+        "self_level_words": profile.SELF_LEVEL_WORDS, "tested_confidence": profile.TESTED_CONFIDENCE,
+        "status_p": vocab.STATUS_P,
+        "exams": {s.code: exams.catalogue(s.code) for s in registry.CATALOG},
+        "exam_confidence": exams.EXAM_CONFIDENCE, "exam_fades_after_days": exams.FADES_AFTER_DAYS,
+        "calibration": {
+            "default_ideal": calibration.DEFAULT_IDEAL, "width": calibration.WIDTH, "easy_side": calibration.EASY_SIDE,
+        },
+        "estimated_confidence": catalog.CONFIDENCE,
+        "level_test": {
+            "version": vt.VERSION, "grid": [float(vt.GRID[0]), float(vt.GRID[-1]), len(vt.GRID)],
+            "k_grid": [float(k) for k in vt.K_GRID], "k_prior_sd": vt.K_PRIOR_SD, "prior_sd": vt.PRIOR_SD,
+            "prior_range": list(vt.PRIOR_RANGE), "slip": vt.SLIP, "blank": vt.BLANK, "infer": vt.INFER,
+            "guess_prior": list(vt.GUESS_PRIOR), "fast_known": vt.FAST_KNOWN, "fast_inferred": vt.FAST_INFERRED,
+            "slow_ms": vt.SLOW_MS, "slow_range": list(vt.SLOW_RANGE), "options": vt.OPTIONS,
+            "pseudo_at": sorted(vt.PSEUDO_AT), "ladder": list(vt.LADDER),
+            "candidates": [float(vt.CANDIDATES[0]), float(vt.CANDIDATES[-1]), len(vt.CANDIDATES)],
+            "min_real": vt.MIN_REAL, "max_real": vt.MAX_REAL, "target_ratio": vt.TARGET_RATIO,
+            "min_to_save": vt.MIN_TO_SAVE, "typical": vt.TYPICAL, "bands": [list(b) for b in vt.BANDS],
+            # expected vocabulary at every (k, r50) of the grid: 48 million powers to work out, so it comes ready-made
+            "sizes": [[round(float(v), 6) for v in row] for row in vt.sizes()],
+        },
+    }
+
+
+def _learner(r50: float, k: float, seed: int, n: int = 36) -> list[dict[str, Any]]:
+    """Answers a learner with this vocabulary might give (deterministic), for the cases."""
+    import random
+
+    from app.engine.vocab_model import p_known
+
+    rng = random.Random(seed)
+    answers: list[dict[str, Any]] = []
+    for i in range(n):
+        if i % 7 == 4:
+            answers.append({"pseudo": True, "rank": None, "category": rng.choice(["skip", "skip", "skip", "wrong"]), "ms": None,
+                            "item": {"prompt": {"word": f"fake{i}"}}})
+            continue
+        rank = int(60 * (500 ** (rng.random())))
+        p = p_known(rank, r50, k)
+        roll = rng.random()
+        category = "right" if roll < p else "wrong" if roll < p + (1 - p) * 0.25 else "skip"
+        ms = int(rng.uniform(1500, 11000)) if category == "right" else None
+        answers.append({"pseudo": False, "rank": rank, "category": category, "ms": ms,
+                        "item": {"prompt": {"word": f"w{i}", "gloss": f"meaning {i}"}}})
+    return answers
+
+
+def engine_cases() -> dict[str, Any]:
+    """The computer's answers for a fixed set of inputs, for the phone's port to match."""
+    from datetime import date
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from app.engine import exams
+    from app.engine.knowledge import knowledge_p
+    from app.engine.profile import band_for_size
+    from app.engine.vocab_model import expected_vocabulary, p_known, solve_r50
+    from app.level import vocab_test as vt
+    from app.services.calibration import band_and_fit
+    from app.services.estimate import hours_estimate
+
+    spec = engine()
+    cfg = SimpleNamespace(baselines=spec["baselines"])
+    ranks = [None, 1, 37, 800, 5000, 40_000]
+    tests = []
+    for r50, k, seed, prior in ((2000.0, 2.5, 1, 800.0), (450.0, 1.6, 2, 3000.0), (9000.0, 3.2, 3, 800.0)):
+        answers = _learner(r50, k, seed)
+        prior_mu = float(np.log(prior))
+        result = vt.summarise(answers, prior_mu, cfg, "de")
+        w = result.pop("_w")
+        _, guess = vt.posterior(answers, prior_mu)
+        gain = vt.information(w, guess, vt.CANDIDATES)
+        plain = [{k2: v for k2, v in a.items() if k2 != "item"} | {"word": a["item"]["prompt"]["word"],
+                 "gloss": a["item"]["prompt"].get("gloss")} for a in answers]
+        tests.append({"answers": plain, "prior_mu": prior_mu, "lang": "de", "result": result,
+                      "slow_after": vt.slow_after(answers), "guess": guess, "information": [float(g) for g in gain]})
+    return {
+        "p_known": [[r, r50, k, p_known(r, r50, k)] for r in ranks for r50 in (300.0, 1200.0) for k in (2.5, 1.6)],
+        "knowledge_p": [
+            [rank, status, p_user, heard, 900.0, 2.5, knowledge_p(rank, status, p_user, heard, 900.0, 2.5)]
+            for rank, status, p_user, heard in (
+                (500, None, None, 0), (500, None, None, 7), (4000, "seen", None, 3), (4000, "learning", 0.3, 9),
+                (None, "ignored", None, 0), (12, "known", 0.98, 0), (3000, None, 0.4, 2),
+            )
+        ],
+        "expected_vocabulary": [[r50, k, expected_vocabulary(r50, k)] for r50 in (100.0, 812.345, 3000.0) for k in (2.5, 1.6)],
+        "solve_r50": [[words, k, solve_r50(words, k)] for words in (5, 300, 1000, 5000, 20_000, 60_000) for k in (2.5, 3.2)],
+        "hours_estimate": [
+            [lang, hours, words, label, hours_estimate(lang, hours, spec["baselines"], start_words=words, start_label=label)]
+            for lang, hours, words, label in (
+                ("es", 0.0, None, None), ("es", 75.0, None, None), ("de", 640.0, None, None), ("ja", 6000.0, None, None),
+                ("es", 20.0, 2700, "B1"), ("de", 900.0, 1500, "A2"), ("zh", 120.0, None, None),
+            )
+        ],
+        "band_for_size": [[lang, size, list(band_for_size(spec["baselines"], lang, size))]
+                          for lang in ("de", "ja") for size in (0, 999, 1000, 4200.5, 12000)],
+        "band_and_fit": [[c, lo, hi, list(band_and_fit(c, lo, hi))]
+                         for c in (0.5, 0.79, 0.86, 0.9, 0.95, 0.965, 0.99) for lo, hi in ((0.85, 0.95), (0.88, 0.97))],
+        "exam_weight": [[passed, "2026-12-05", exams.weight(passed, date(2026, 12, 5))]
+                        for passed in (None, "2025-01-01", "2024-12-05", "2024-06-01", "2023-01-01", "bad")],
+        "level_test": tests,
+    }
+
+
+def render_engine() -> str:
+    body = json.dumps(engine(), ensure_ascii=False, indent=1)
+    return HEADER.format(source="config/baselines.yaml and app/engine, app/level, app/services") + (
+        "/* eslint-disable */\nexport const ENGINE = " + body + ";\n"
+    )
+
+
 def render_sync_spec() -> str:
     body = json.dumps(sync_spec(), ensure_ascii=False, indent=1)
     return (
@@ -74,7 +202,12 @@ def render_languages() -> str:
 
 def outputs(root: Path) -> dict[Path, str]:
     folder = root / "frontend" / "src" / "generated"
-    return {folder / "sync-spec.ts": render_sync_spec(), folder / "languages.ts": render_languages()}
+    return {
+        folder / "sync-spec.ts": render_sync_spec(),
+        folder / "languages.ts": render_languages(),
+        folder / "engine.ts": render_engine(),
+        root / "frontend" / "tests" / "fixtures" / "engine-cases.json": json.dumps(engine_cases(), ensure_ascii=False, indent=1) + "\n",
+    }
 
 
 def write(root: Path) -> list[Path]:

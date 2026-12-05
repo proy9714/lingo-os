@@ -4,118 +4,18 @@
 //
 // Each handler mirrors a Python one; backend/tests/test_phone_copy.py sends the same requests to both and compares.
 // Changes go into the local database, whose triggers record them in the change log: syncing sends them on.
-import { LANGUAGE_CATALOG, type CatalogEntry } from "../generated/languages.ts";
+import { LANGUAGE_CATALOG } from "../generated/languages.ts";
 import { ensureLexeme } from "./changelog.ts";
 import type { LocalDb, Row } from "./db.ts";
+import {
+  addDays, addedCodes, answer, catalog, handles, hours, int, localDay, localMidnight, LocalApiError, minutes, NotHere, nowOf,
+  putSetting, pyJson, pyRound, requireLanguage, route, setting, toIso, type Context, type Where,
+} from "./router.ts";
+import { DEFAULT_K, getProfile, pKnown } from "./engine.ts";
+import { bestRank } from "./packs.ts";
+import "./engine-routes.ts";
 
-export class LocalApiError extends Error {
-  readonly status: number;
-  constructor(status: number, detail: string) {
-    super(detail);
-    this.status = status;
-  }
-}
-
-/** What the browser side provides: dictionary entries saved on the phone, and the clock (tests pin it). */
-export interface Context {
-  dictionary?: (lang: string, lemma: string, reading: string) => Promise<unknown[]> | unknown[];
-  now?: () => Date;
-  defaultGoalMinutes?: number;
-}
-
-type Query = URLSearchParams;
-type Body = Record<string, unknown> | null;
-type Handler = (db: LocalDb, match: RegExpMatchArray, query: Query, body: Body, ctx: Context) => unknown;
-
-// `alone`: answered here only when the phone is used without a computer (paired, the computer does it: adding a
-// language there also downloads its word splitter and dictionary)
-const routes: [string, RegExp, Handler, boolean][] = [];
-const route = (method: string, pattern: RegExp, handler: Handler, alone = false) => routes.push([method, pattern, handler, alone]);
-
-/** Whether the phone answers this request itself (`alone`: it's used without a computer). */
-export function handles(method: string, path: string, alone = false): boolean {
-  return routes.some(([m, pattern, , onlyAlone]) => m === method && pattern.test(path) && (alone || !onlyAlone));
-}
-
-export async function answer(db: LocalDb, method: string, path: string, query: Query, body: Body, ctx: Context = {}): Promise<unknown> {
-  for (const [m, pattern, handler] of routes) {
-    const match = path.match(pattern);
-    if (m === method && match) return await handler(db, match, query, body, ctx);
-  }
-  throw new LocalApiError(404, "not available on the phone");
-}
-
-// ------------------------------------------------------------------------------------------------ time and helpers
-
-const nowOf = (ctx: Context) => (ctx.now ? ctx.now() : new Date());
-export const toIso = (moment: Date) => moment.toISOString();
-const pad = (n: number) => String(n).padStart(2, "0");
-/** The local calendar day of a stored UTC time, as YYYY-MM-DD. */
-export const localDay = (value: string | Date) => {
-  const d = typeof value === "string" ? new Date(value) : value;
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-const localMidnight = (day: string) => {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d, 0, 0, 0, 0);
-};
-const addDays = (day: string, n: number) => {
-  const [y, m, d] = day.split("-").map(Number);
-  return localDay(new Date(y, m - 1, d + n, 12));
-};
-/** Python's round(): halves go to the even neighbour. */
-export function pyRound(value: number, digits = 0): number {
-  const factor = 10 ** digits;
-  const x = value * factor;
-  const floor = Math.floor(x);
-  const diff = x - floor;
-  let rounded: number;
-  if (Math.abs(diff - 0.5) < 1e-9) rounded = floor % 2 === 0 ? floor : floor + 1;
-  else rounded = Math.round(x);
-  return rounded / factor;
-}
-const minutes = (seconds: number) => pyRound(seconds / 60);
-export const hours = (seconds: number, digits = 1) => pyRound(seconds / 3600, digits);
-
-const catalog = new Map<string, CatalogEntry>(LANGUAGE_CATALOG.map((l) => [l.code, l]));
-
-function setting<T>(db: LocalDb, key: string, fallback: T): T {
-  const raw = db.value<string>("SELECT value_json FROM app_settings WHERE key = ?", [key]);
-  if (raw === null) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-export function putSetting(db: LocalDb, key: string, value: unknown): void {
-  db.run(
-    "INSERT INTO app_settings (key, value_json, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now')) " +
-      "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
-    [key, JSON.stringify(value)],
-  );
-}
-
-function addedCodes(db: LocalDb): string[] {
-  return db
-    .all<{ code: string }>("SELECT code FROM languages WHERE enabled = 1 ORDER BY position, rowid")
-    .map((r) => r.code)
-    .filter((code) => catalog.has(code));
-}
-
-function requireLanguage(db: LocalDb, code: string | null): string {
-  if (!code || db.value("SELECT 1 FROM languages WHERE code = ? AND enabled = 1", [code]) === null) {
-    throw new LocalApiError(404, `unknown language '${code}'`);
-  }
-  return code;
-}
-
-const int = (value: string | null, fallback: number, lo: number, hi: number) => {
-  const n = value === null || value === "" ? fallback : Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(lo, Math.min(hi, Math.trunc(n)));
-};
+export { answer, handles, hours, localDay, LocalApiError, NotHere, putSetting, pyJson, pyRound, toIso, type Context, type Where };
 
 // ------------------------------------------------------------------------------------------------ settings, languages
 
@@ -192,7 +92,7 @@ route("POST", /^\/api\/languages$/, (db, _m, _q, body, ctx) => {
     if (!codes.includes(String(setting(db, "active_language", ""))) || codes.length === 1) putSetting(db, "active_language", code);
   });
   return { code, added: true, installing: false };
-}, true);
+}, "alone");
 
 /** Every language Lingo OS teaches, for choosing one on the phone alone (its tools come with a computer later). */
 route("GET", /^\/api\/languages\/catalog$/, (db) => {
@@ -205,7 +105,7 @@ route("GET", /^\/api\/languages\/catalog$/, (db) => {
     variants: s.variants.map((v) => ({ id: v.id, label: v.label })),
     download_mb: 0, has_dictionary: false, installing: false, install: null,
   }));
-}, true);
+}, "alone");
 
 // ------------------------------------------------------------------------------------------------ time spent
 
@@ -479,11 +379,6 @@ function setMetadata(db: LocalDb, id: number, values: Record<string, unknown>) {
 }
 
 /** json.dumps() with its default separators, so metadata written here looks like the computer's. */
-export function pyJson(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/"(?:[^"\\]|\\.)*"|[,:]/g, (token) => (token === "," ? ", " : token === ":" ? ": " : token))
-    .replace(/[\u0080-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-}
 
 route("POST", /^\/api\/content\/(-?\d+)\/dismiss$/, (db, m, _q, _b, ctx) => {
   const id = Number(m[1]);
@@ -703,16 +598,21 @@ route("PATCH", /^\/api\/vocab\/words\/(\d+)$/, (db, m, _q, body, ctx) => {
   });
 });
 
-/** A lookup: dictionary entries saved on the phone, and the lookup counted (the computer adds its ranks later). */
+/** A lookup: dictionary entries saved on the phone, the word's rank and how likely you know it, and the lookup counted. */
 route("POST", /^\/api\/nlp\/lookup$/, async (db, _m, _q, body, ctx) => {
   const lang = requireLanguage(db, String(body?.lang ?? ""));
   const lemma = String(body?.lemma ?? "");
   const reading = String(body?.reading ?? "");
   const pos = String(body?.pos ?? "");
-  const rank = db.value<number>("SELECT freq_rank FROM lexemes WHERE language_code = ? AND lemma = ? AND reading = ?", [lang, lemma, reading]);
+  const forms = [...new Set([lemma, ...((body?.forms as string[] | undefined) ?? [])])];
+  // the rank from the computer's frequency list (a pack), else what this word was stored with
+  const rank = bestRank(db, lang, lemma, forms) ??
+    db.value<number>("SELECT freq_rank FROM lexemes WHERE language_code = ? AND lemma = ? AND reading = ?", [lang, lemma, reading]);
+  const profile = getProfile(db, lang) ?? { r50: 500, k: DEFAULT_K };
+  const modelP = pyRound(pKnown(rank, profile.r50, profile.k), 3);
   let state: Record<string, unknown> | null = null;
   if (body?.record ?? true) {
-    state = recordLookup(db, lang, lemma, reading, pos, rank, 0.1, {
+    state = recordLookup(db, lang, lemma, reading, pos, rank, modelP, {
       now: nowOf(ctx), contentItemId: typeof body?.content_item_id === "number" ? body.content_item_id : null,
     });
   } else {
@@ -724,7 +624,7 @@ route("POST", /^\/api\/nlp\/lookup$/, async (db, _m, _q, body, ctx) => {
   }
   const entries = ctx.dictionary ? await ctx.dictionary(lang, lemma, reading) : [];
   return {
-    lemma, reading, pos, rank, model_p: null, state,
+    lemma, reading, pos, rank, model_p: modelP, state,
     contexts: state ? contexts(db, Number(state.lexeme_id), 3) : [],
     entries, inflections: [],
   };

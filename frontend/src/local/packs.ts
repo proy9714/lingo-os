@@ -1,0 +1,90 @@
+// Packs from the computer for the phone's light engine (docs/SYNC.md, phase 4; backend/app/sync/phone_packs.py):
+// the frequency list, the Level Lab's word pool and the computer's latest suggestions. They're kept in the phone's
+// database in a table of their own (phone_packs), which isn't synced: each device has its own.
+import type { LocalDb } from "./db.ts";
+
+export const PACK_NAMES = ["ranks", "level", "suggestions"] as const;
+export type PackName = (typeof PACK_NAMES)[number];
+
+export function preparePacks(db: LocalDb): void {
+  db.exec("CREATE TABLE IF NOT EXISTS phone_packs (name TEXT PRIMARY KEY, version TEXT NOT NULL, body TEXT NOT NULL)");
+}
+
+const parsed = new WeakMap<LocalDb, Map<string, { version: string; value: unknown }>>();
+
+/** A pack's body (parsed once per version), or null if the phone doesn't have it. */
+export function pack<T>(db: LocalDb, name: PackName, lang: string): T | null {
+  const key = `${name}.${lang}`;
+  const row = db.get<{ version: string; body: string }>("SELECT version, body FROM phone_packs WHERE name = ?", [key]);
+  if (!row) return null;
+  let cache = parsed.get(db);
+  if (!cache) parsed.set(db, (cache = new Map()));
+  const known = cache.get(key);
+  if (known && known.version === row.version) return known.value as T;
+  const value = JSON.parse(row.body) as T;
+  cache.set(key, { version: row.version, value });
+  return value;
+}
+
+export function packVersions(db: LocalDb, lang: string): Record<string, string> {
+  return Object.fromEntries(
+    db.rows("SELECT name, version FROM phone_packs WHERE name LIKE ?", [`%.${lang}`]).map(([name, version]) => [String(name).split(".")[0], String(version)]),
+  );
+}
+
+/** Keep a pack the computer sent (`null` body: it has none for this language now). */
+export function storePack(db: LocalDb, name: PackName, lang: string, version: string | null, body: unknown): void {
+  const key = `${name}.${lang}`;
+  if (version === null || body === null) db.run("DELETE FROM phone_packs WHERE name = ?", [key]);
+  else db.run("INSERT OR REPLACE INTO phone_packs (name, version, body) VALUES (?, ?, ?)", [key, version, JSON.stringify(body)]);
+  if (name === "suggestions" && body) applyScores(db, body as Suggestions);
+}
+
+export interface Suggestions {
+  columns: string[];
+  scores: unknown[][];
+  shelves: Record<string, string[]>;
+  up_next: string[];
+  items: Record<string, Record<string, unknown>>;
+}
+
+/** Every item's level score as the computer worked it out, so the library shows each item's level as it does there. */
+function applyScores(db: LocalDb, body: Suggestions): void {
+  const at = Object.fromEntries(body.columns.map((c, i) => [c, i]));
+  db.tx(() => {
+    for (const row of body.scores) {
+      const id = db.value<number>("SELECT id FROM content_items WHERE gid = ?", [row[at.gid] as string]);
+      if (id === null) continue;
+      db.run(
+        "INSERT INTO content_scores (content_item_id, profile_version, coverage, expected_unknown, unknown_density, i1_score, band, estimated) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(content_item_id) DO UPDATE SET profile_version = excluded.profile_version, " +
+          "coverage = excluded.coverage, expected_unknown = excluded.expected_unknown, unknown_density = excluded.unknown_density, " +
+          "i1_score = excluded.i1_score, band = excluded.band, estimated = excluded.estimated",
+        [id, row[at.profile_version], row[at.coverage], row[at.expected_unknown], row[at.unknown_density], row[at.i1_score], row[at.band], row[at.estimated]],
+      );
+    }
+  });
+}
+
+/** A word's frequency rank (1 = commonest) from the frequency list, or null if it isn't in it (or there's no list). */
+export function rankOf(db: LocalDb, lang: string, ...forms: string[]): number | null {
+  const words = pack<{ words: string[] }>(db, "ranks", lang);
+  if (!words) return null;
+  const ranks = rankMap(words.words);
+  const found = forms.filter(Boolean).map((f) => ranks.get(f.toLowerCase())).filter((r): r is number => r !== undefined);
+  return found.length ? Math.min(...found) : null;
+}
+
+const rankMaps = new WeakMap<string[], Map<string, number>>();
+function rankMap(words: string[]): Map<string, number> {
+  let map = rankMaps.get(words);
+  if (!map) {
+    map = new Map();
+    words.forEach((word, i) => map!.set(word, i + 1));
+    rankMaps.set(words, map);
+  }
+  return map;
+}
+
+/** Rank of the lemma itself; other forms only when the lemma is not in the frequency list (services/annotate.py). */
+export const bestRank = (db: LocalDb, lang: string, lemma: string, forms: string[]) => rankOf(db, lang, lemma) ?? rankOf(db, lang, ...forms);

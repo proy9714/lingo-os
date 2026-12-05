@@ -167,3 +167,63 @@ def test_the_phone_copy_matches_the_computer(client, tmp_path: Path) -> None:
     words = client.get("/api/vocab/words", params={"lang": "de", "q": "Fenster"}).json()["items"]
     assert [(w["lemma"], w["status"], w["saved"]) for w in words] == [("Fenster", "familiar", True)]
     assert client.get("/api/settings").json()["goals"]["de"] == 45
+
+
+ENGINE_READS = [
+    ("GET", "/api/stats/overview"),
+    ("GET", "/api/level/de/overview"),
+    ("GET", "/api/languages/de/start"),
+    ("GET", "/api/content?lang=de&shelf=watch&state=all"),
+    ("GET", "/api/feed?lang=de&shelf=watch"),
+    ("GET", "/api/feed?lang=de&shelf=watch&level=right"),
+]
+
+
+@needs_node
+def test_the_phones_engine_answers_as_the_computer(client, tmp_path: Path) -> None:
+    """Phase 4: your overview, level and starting point, and (from the computer's suggestions pack) each item's level
+    and the suggestions, as the computer gives them."""
+    from app.sync import phone_packs
+
+    engine = client.app.state.engine
+    ids = _make_some_data(client)
+    assert client.put("/api/languages/de/level", json={"level": "B1"}).status_code == 200
+    with engine.begin() as conn:
+        for ext, coverage, band in (("v1", 0.93, "i_plus_1"), ("v2", 0.99, "too_easy")):
+            conn.execute(text("UPDATE content_items SET analysis_status = 'done', status = 'candidate', origin = 'scraper' WHERE id = :i"), {"i": ids[ext]})
+            conn.execute(
+                text("INSERT INTO content_scores (content_item_id, profile_version, coverage, expected_unknown, unknown_density, i1_score, band) "
+                     "VALUES (:i, 1, :c, 12, 1.5, 0.8, :b)"),
+                {"i": ids[ext], "c": coverage, "b": band},
+            )
+        everything, _ = changelog.missing(conn, {}, limit=100_000)
+        suggestions = phone_packs.suggestions(conn, "de")
+    pack_file = tmp_path / "suggestions.json"
+    pack_file.write_text(json.dumps(suggestions["body"], ensure_ascii=False), encoding="utf-8")
+    phone = PhoneDevice(tmp_path)
+    got = phone.run([
+        {"receive": _entries_file(tmp_path, "laptop.json", everything), "name": "received"},
+        {"pack": ["suggestions", "de", suggestions["version"], str(pack_file)]},
+        *[{"call": [m, p, None], "name": p} for m, p in ENGINE_READS],
+    ])
+    assert not got["received"]["errors"], got["received"]["errors"][:3]
+    for method, path in ENGINE_READS:
+        mine = got[path]
+        assert mine["status"] == 200, (path, mine)
+        assert _normalise(mine["json"]) == _normalise(client.request(method, path).json()), path
+    assert len(got["/api/feed?lang=de&shelf=watch"]["json"]["items"]) == 2
+    assert got["/api/level/de/overview"]["json"]["hours_estimate"]["basis"] == "chosen level"
+    assert [i["id"] for i in got["/api/feed?lang=de&shelf=watch"]["json"]["items"]] == [i["id"] for i in client.get("/api/feed", params={"lang": "de", "shelf": "watch"}).json()["items"]]
+
+
+def test_the_phone_gets_its_packs_only_when_they_changed(client) -> None:
+    from app.sync import phone_packs
+
+    _make_some_data(client)
+    cfg = client.app.state.cfg
+    with client.app.state.engine.connect() as conn, client.app.state.dict_engine.connect() as dict_conn:
+        first = phone_packs.packs(cfg, conn, dict_conn, "de", {})
+        assert first["suggestions"]["version"] and first["suggestions"]["body"]["columns"][0] == "gid"
+        assert first["level"] == {"version": None, "body": None}  # no dictionary here: the computer runs the test
+        again = phone_packs.packs(cfg, conn, dict_conn, "de", {n: (p or {}).get("version") for n, p in first.items()})
+        assert again["suggestions"] is None

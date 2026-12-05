@@ -9,9 +9,10 @@ import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 
 import { hubCall, onReachability, remoteConfig, useSyncState } from "../sync/remote";
 import { allPacks } from "../sync/packs";
-import { answer, handles, LocalApiError } from "./api.ts";
+import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
+import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
 
 // The computer's own migration files, carried in the app.
 const files = import.meta.glob("../../../backend/app/db/migrations/main/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -114,6 +115,7 @@ export function open(): Promise<LocalDb> {
     const SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const db = new LocalDb(new SQL.Database(await load().catch(() => undefined)));
     migrate(db, MIGRATIONS);
+    preparePacks(db);
     start(db, device(db) || newDevice());
     await store(db.export());
     db.onWrite = () => {
@@ -146,12 +148,22 @@ async function dictionary(lang: string, lemma: string, reading: string) {
   return [];
 }
 
-/** Answer a request from the copy, or say it can't (undefined). */
-export async function localAnswer(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Promise<{ data: unknown } | undefined> {
-  if (!handles(method, path, standalone())) return undefined;
+/** Answer a request from the copy, or say it can't (undefined): the request then goes to the computer.
+ * `offline`: the computer just couldn't be reached. */
+export async function localAnswer(
+  method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null, offline = false,
+): Promise<{ data: unknown } | undefined> {
+  const alone = standalone();
+  const where = { alone, offline: offline || useSyncState.getState().online === false };
+  if (!handles(method, path, where)) return undefined;
   const db = await ready();
   if (!db) return undefined;
-  return { data: await answer(db, method, path, query, body, { dictionary }) };
+  try {
+    return { data: await answer(db, method, path, query, body, { dictionary, alone }) };
+  } catch (error) {
+    if (error instanceof NotHere) return undefined;
+    throw error;
+  }
 }
 
 /** A content item's global id (asking the computer about it uses that, as their row numbers may differ). */
@@ -187,12 +199,29 @@ export function syncNow(): Promise<void> {
       if (!batch.more) break;
     }
     setFlag(SYNCED, cfg.device);
+    await fetchPacks(db).catch(() => undefined); // the light engine's packs: best effort, asked again next time
     await store(db.export());
     useSyncState.getState().set({ lastSync: new Date().toISOString() });
   })().finally(() => {
     syncing = null;
   });
   return syncing;
+}
+
+/** Ask the computer for the packs this copy lacks or that changed (frequency list, Level Lab words, suggestions). */
+async function fetchPacks(db: LocalDb): Promise<void> {
+  const codes = db.rows("SELECT code FROM languages WHERE enabled = 1").map((r) => String(r[0]));
+  for (const lang of codes) {
+    const answer = await hubCall<{ packs: Record<string, { version: string | null; body: unknown } | null> }>(
+      "/sync/phone/packs", { lang, have: packVersions(db, lang) }, 180_000,
+    );
+    db.tx(() => {
+      for (const name of PACK_NAMES) {
+        const sent = answer.packs[name];
+        if (sent) storePack(db, name as PackName, lang, sent.version, sent.body);
+      }
+    });
+  }
 }
 
 /** Forget the copy (disconnecting from a computer starts clean, like its saved answers). */

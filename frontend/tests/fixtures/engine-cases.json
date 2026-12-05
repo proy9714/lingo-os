@@ -1,0 +1,2540 @@
+{
+ "p_known": [
+  [
+   null,
+   300.0,
+   2.5,
+   4.929500587547693e-07
+  ],
+  [
+   null,
+   300.0,
+   1.6,
+   9.190816399697304e-05
+  ],
+  [
+   null,
+   1200.0,
+   2.5,
+   1.5774160828073903e-05
+  ],
+  [
+   null,
+   1200.0,
+   1.6,
+   0.000843962812076479
+  ],
+  [
+   1,
+   300.0,
+   2.5,
+   0.9999993585001125
+  ],
+  [
+   1,
+   300.0,
+   1.6,
+   0.9998912175724195
+  ],
+  [
+   1,
+   1200.0,
+   2.5,
+   0.9999999799531161
+  ],
+  [
+   1,
+   1200.0,
+   1.6,
+   0.9999881612768458
+  ],
+  [
+   37,
+   300.0,
+   2.5,
+   0.9946864183141276
+  ],
+  [
+   37,
+   300.0,
+   1.6,
+   0.9660584135111917
+  ],
+  [
+   37,
+   1200.0,
+   2.5,
+   0.9998330914049393
+  ],
+  [
+   37,
+   1200.0,
+   1.6,
+   0.9961913109771982
+  ],
+  [
+   800,
+   300.0,
+   2.5,
+   0.07928707713101373
+  ],
+  [
+   800,
+   300.0,
+   1.6,
+   0.17231238220720455
+  ],
+  [
+   800,
+   1200.0,
+   2.5,
+   0.7337363472028701
+  ],
+  [
+   800,
+   1200.0,
+   1.6,
+   0.6567274091483091
+  ],
+  [
+   5000,
+   300.0,
+   2.5,
+   0.0008810393924981755
+  ],
+  [
+   5000,
+   300.0,
+   1.6,
+   0.010971120215830792
+  ],
+  [
+   5000,
+   1200.0,
+   2.5,
+   0.027443711832711028
+  ],
+  [
+   5000,
+   1200.0,
+   1.6,
+   0.09250828999686016
+  ],
+  [
+   40000,
+   300.0,
+   2.5,
+   4.871369165934317e-06
+  ],
+  [
+   40000,
+   300.0,
+   1.6,
+   0.00039803853678311733
+  ],
+  [
+   40000,
+   1200.0,
+   2.5,
+   0.00015586027646860364
+  ],
+  [
+   40000,
+   1200.0,
+   1.6,
+   0.0036459248188399334
+  ]
+ ],
+ "knowledge_p": [
+  [
+   500,
+   null,
+   null,
+   0,
+   900.0,
+   2.5,
+   0.8129763077871536
+  ],
+  [
+   500,
+   null,
+   null,
+   7,
+   900.0,
+   2.5,
+   0.8956342066535519
+  ],
+  [
+   4000,
+   "seen",
+   null,
+   3,
+   900.0,
+   2.5,
+   0.2394624210516373
+  ],
+  [
+   4000,
+   "learning",
+   0.3,
+   9,
+   900.0,
+   2.5,
+   0.3
+  ],
+  [
+   null,
+   "ignored",
+   null,
+   0,
+   900.0,
+   2.5,
+   1.0
+  ],
+  [
+   12,
+   "known",
+   0.98,
+   0,
+   900.0,
+   2.5,
+   0.98
+  ],
+  [
+   3000,
+   null,
+   0.4,
+   2,
+   900.0,
+   2.5,
+   0.49211096506563157
+  ]
+ ],
+ "expected_vocabulary": [
+  [
+   100.0,
+   2.5,
+   131.62467712449723
+  ],
+  [
+   100.0,
+   1.6,
+   208.023551557949
+  ],
+  [
+   812.345,
+   2.5,
+   1071.7351634055988
+  ],
+  [
+   812.345,
+   1.6,
+   1611.6961813495893
+  ],
+  [
+   3000.0,
+   2.5,
+   3934.035477364301
+  ],
+  [
+   3000.0,
+   1.6,
+   5453.698876375886
+  ]
+ ],
+ "solve_r50": [
+  [
+   5,
+   2.5,
+   7.9
+  ],
+  [
+   5,
+   3.2,
+   8.9
+  ],
+  [
+   300,
+   2.5,
+   227.5
+  ],
+  [
+   300,
+   3.2,
+   254.5
+  ],
+  [
+   1000,
+   2.5,
+   757.9
+  ],
+  [
+   1000,
+   3.2,
+   847.4
+  ],
+  [
+   5000,
+   2.5,
+   3825.3
+  ],
+  [
+   5000,
+   3.2,
+   4242.2
+  ],
+  [
+   20000,
+   2.5,
+   16733.2
+  ],
+  [
+   20000,
+   3.2,
+   17612.1
+  ],
+  [
+   60000,
+   2.5,
+   69763.6
+  ],
+  [
+   60000,
+   3.2,
+   60551.0
+  ]
+ ],
+ "hours_estimate": [
+  [
+   "es",
+   0.0,
+   null,
+   null,
+   {
+    "basis": "hours only",
+    "start_label": null,
+    "confidence": "low",
+    "divisor": 1.0,
+    "adjusted_hours": 0.0,
+    "position_hours": 0.0,
+    "level": 1,
+    "level_label": "Starting from zero",
+    "max_level": 7,
+    "next_level": 2,
+    "next_level_adjusted_hours": 50,
+    "hours_to_next_level": 50.0,
+    "progress_to_next": 0.0,
+    "words_prior": 0
+   }
+  ],
+  [
+   "es",
+   75.0,
+   null,
+   null,
+   {
+    "basis": "hours only",
+    "start_label": null,
+    "confidence": "low",
+    "divisor": 1.0,
+    "adjusted_hours": 75.0,
+    "position_hours": 75.0,
+    "level": 2,
+    "level_label": "You know some common words",
+    "max_level": 7,
+    "next_level": 3,
+    "next_level_adjusted_hours": 150,
+    "hours_to_next_level": 75.0,
+    "progress_to_next": 0.25,
+    "words_prior": 600
+   }
+  ],
+  [
+   "de",
+   640.0,
+   null,
+   null,
+   {
+    "basis": "hours only",
+    "start_label": null,
+    "confidence": "low",
+    "divisor": 1.33,
+    "adjusted_hours": 481.2,
+    "position_hours": 481.2,
+    "level": 4,
+    "level_label": "You understand someone speaking to you patiently",
+    "max_level": 7,
+    "next_level": 5,
+    "next_level_adjusted_hours": 600,
+    "hours_to_next_level": 158.0,
+    "progress_to_next": 0.604,
+    "words_prior": 4210
+   }
+  ],
+  [
+   "ja",
+   6000.0,
+   null,
+   null,
+   {
+    "basis": "hours only",
+    "start_label": null,
+    "confidence": "low",
+    "divisor": 3.0,
+    "adjusted_hours": 2000.0,
+    "position_hours": 2000.0,
+    "level": 7,
+    "level_label": "You can use the language for all practical purposes",
+    "max_level": 7,
+    "next_level": null,
+    "next_level_adjusted_hours": null,
+    "hours_to_next_level": 0.0,
+    "progress_to_next": 1.0,
+    "words_prior": 12000
+   }
+  ],
+  [
+   "es",
+   20.0,
+   2700,
+   "B1",
+   {
+    "basis": "chosen level",
+    "start_label": "B1",
+    "confidence": "low",
+    "divisor": 1.0,
+    "adjusted_hours": 20.0,
+    "position_hours": 270.0,
+    "level": 3,
+    "level_label": "You can follow topics adapted for learners",
+    "max_level": 7,
+    "next_level": 4,
+    "next_level_adjusted_hours": 300,
+    "hours_to_next_level": 30.0,
+    "progress_to_next": 0.8,
+    "words_prior": 2700
+   }
+  ],
+  [
+   "de",
+   900.0,
+   1500,
+   "A2",
+   {
+    "basis": "hours only",
+    "start_label": null,
+    "confidence": "low",
+    "divisor": 1.33,
+    "adjusted_hours": 676.7,
+    "position_hours": 676.7,
+    "level": 5,
+    "level_label": "You understand native speakers speaking to you normally",
+    "max_level": 7,
+    "next_level": 6,
+    "next_level_adjusted_hours": 1000,
+    "hours_to_next_level": 430.0,
+    "progress_to_next": 0.192,
+    "words_prior": 5380
+   }
+  ],
+  [
+   "zh",
+   120.0,
+   null,
+   null,
+   {
+    "basis": "hours only",
+    "start_label": null,
+    "confidence": "low",
+    "divisor": 3.0,
+    "adjusted_hours": 40.0,
+    "position_hours": 40.0,
+    "level": 1,
+    "level_label": "Starting from zero",
+    "max_level": 7,
+    "next_level": 2,
+    "next_level_adjusted_hours": 50,
+    "hours_to_next_level": 30.0,
+    "progress_to_next": 0.8,
+    "words_prior": 240
+   }
+  ]
+ ],
+ "band_for_size": [
+  [
+   "de",
+   0,
+   [
+    "A1",
+    null
+   ]
+  ],
+  [
+   "de",
+   999,
+   [
+    "A1",
+    null
+   ]
+  ],
+  [
+   "de",
+   1000,
+   [
+    "A2",
+    null
+   ]
+  ],
+  [
+   "de",
+   4200.5,
+   [
+    "B2",
+    null
+   ]
+  ],
+  [
+   "de",
+   12000,
+   [
+    "C2",
+    null
+   ]
+  ],
+  [
+   "ja",
+   0,
+   [
+    "A1",
+    "pre-N5"
+   ]
+  ],
+  [
+   "ja",
+   999,
+   [
+    "A1",
+    "N5"
+   ]
+  ],
+  [
+   "ja",
+   1000,
+   [
+    "A2",
+    "N5"
+   ]
+  ],
+  [
+   "ja",
+   4200.5,
+   [
+    "B2",
+    "N3"
+   ]
+  ],
+  [
+   "ja",
+   12000,
+   [
+    "C2",
+    "N1"
+   ]
+  ]
+ ],
+ "band_and_fit": [
+  [
+   0.5,
+   0.85,
+   0.95,
+   [
+    "too_hard",
+    0.0
+   ]
+  ],
+  [
+   0.5,
+   0.88,
+   0.97,
+   [
+    "too_hard",
+    0.0
+   ]
+  ],
+  [
+   0.79,
+   0.85,
+   0.95,
+   [
+    "stretch",
+    0.2982
+   ]
+  ],
+  [
+   0.79,
+   0.88,
+   0.97,
+   [
+    "stretch",
+    0.1054
+   ]
+  ],
+  [
+   0.86,
+   0.85,
+   0.95,
+   [
+    "i_plus_1",
+    0.8521
+   ]
+  ],
+  [
+   0.86,
+   0.88,
+   0.97,
+   [
+    "stretch",
+    0.5936
+   ]
+  ],
+  [
+   0.9,
+   0.85,
+   0.95,
+   [
+    "i_plus_1",
+    1.0
+   ]
+  ],
+  [
+   0.9,
+   0.88,
+   0.97,
+   [
+    "i_plus_1",
+    0.9257
+   ]
+  ],
+  [
+   0.95,
+   0.85,
+   0.95,
+   [
+    "i_plus_1",
+    0.907
+   ]
+  ],
+  [
+   0.95,
+   0.88,
+   0.97,
+   [
+    "i_plus_1",
+    0.9703
+   ]
+  ],
+  [
+   0.965,
+   0.85,
+   0.95,
+   [
+    "comfortable",
+    0.8479
+   ]
+  ],
+  [
+   0.965,
+   0.88,
+   0.97,
+   [
+    "i_plus_1",
+    0.9257
+   ]
+  ],
+  [
+   0.99,
+   0.85,
+   0.95,
+   [
+    "too_easy",
+    0.7288
+   ]
+  ],
+  [
+   0.99,
+   0.88,
+   0.97,
+   [
+    "comfortable",
+    0.8157
+   ]
+  ]
+ ],
+ "exam_weight": [
+  [
+   null,
+   "2026-12-05",
+   1.0
+  ],
+  [
+   "2025-01-01",
+   "2026-12-05",
+   1.0
+  ],
+  [
+   "2024-12-05",
+   "2026-12-05",
+   1.0
+  ],
+  [
+   "2024-06-01",
+   "2026-12-05",
+   0.4876712328767123
+  ],
+  [
+   "2023-01-01",
+   "2026-12-05",
+   0.0
+  ],
+  [
+   "bad",
+   "2026-12-05",
+   1.0
+  ]
+ ],
+ "level_test": [
+  {
+   "answers": [
+    {
+     "pseudo": false,
+     "rank": 138,
+     "category": "right",
+     "ms": 8755,
+     "word": "w0",
+     "gloss": "meaning 0"
+    },
+    {
+     "pseudo": false,
+     "rank": 292,
+     "category": "right",
+     "ms": 5770,
+     "word": "w1",
+     "gloss": "meaning 1"
+    },
+    {
+     "pseudo": false,
+     "rank": 3441,
+     "category": "skip",
+     "ms": null,
+     "word": "w2",
+     "gloss": "meaning 2"
+    },
+    {
+     "pseudo": false,
+     "rank": 107,
+     "category": "right",
+     "ms": 9439,
+     "word": "w3",
+     "gloss": "meaning 3"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "wrong",
+     "ms": null,
+     "word": "fake4",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 2615,
+     "category": "skip",
+     "ms": null,
+     "word": "w5",
+     "gloss": "meaning 5"
+    },
+    {
+     "pseudo": false,
+     "rank": 4530,
+     "category": "wrong",
+     "ms": null,
+     "word": "w6",
+     "gloss": "meaning 6"
+    },
+    {
+     "pseudo": false,
+     "rank": 8755,
+     "category": "skip",
+     "ms": null,
+     "word": "w7",
+     "gloss": "meaning 7"
+    },
+    {
+     "pseudo": false,
+     "rank": 113,
+     "category": "right",
+     "ms": 1712,
+     "word": "w8",
+     "gloss": "meaning 8"
+    },
+    {
+     "pseudo": false,
+     "rank": 3398,
+     "category": "right",
+     "ms": 9871,
+     "word": "w9",
+     "gloss": "meaning 9"
+    },
+    {
+     "pseudo": false,
+     "rank": 4275,
+     "category": "skip",
+     "ms": null,
+     "word": "w10",
+     "gloss": "meaning 10"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake11",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 1592,
+     "category": "skip",
+     "ms": null,
+     "word": "w12",
+     "gloss": "meaning 12"
+    },
+    {
+     "pseudo": false,
+     "rank": 20555,
+     "category": "skip",
+     "ms": null,
+     "word": "w13",
+     "gloss": "meaning 13"
+    },
+    {
+     "pseudo": false,
+     "rank": 514,
+     "category": "right",
+     "ms": 8729,
+     "word": "w14",
+     "gloss": "meaning 14"
+    },
+    {
+     "pseudo": false,
+     "rank": 22296,
+     "category": "skip",
+     "ms": null,
+     "word": "w15",
+     "gloss": "meaning 15"
+    },
+    {
+     "pseudo": false,
+     "rank": 796,
+     "category": "wrong",
+     "ms": null,
+     "word": "w16",
+     "gloss": "meaning 16"
+    },
+    {
+     "pseudo": false,
+     "rank": 18497,
+     "category": "wrong",
+     "ms": null,
+     "word": "w17",
+     "gloss": "meaning 17"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake18",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 127,
+     "category": "right",
+     "ms": 8354,
+     "word": "w19",
+     "gloss": "meaning 19"
+    },
+    {
+     "pseudo": false,
+     "rank": 4984,
+     "category": "skip",
+     "ms": null,
+     "word": "w20",
+     "gloss": "meaning 20"
+    },
+    {
+     "pseudo": false,
+     "rank": 826,
+     "category": "right",
+     "ms": 7867,
+     "word": "w21",
+     "gloss": "meaning 21"
+    },
+    {
+     "pseudo": false,
+     "rank": 395,
+     "category": "right",
+     "ms": 9883,
+     "word": "w22",
+     "gloss": "meaning 22"
+    },
+    {
+     "pseudo": false,
+     "rank": 11534,
+     "category": "skip",
+     "ms": null,
+     "word": "w23",
+     "gloss": "meaning 23"
+    },
+    {
+     "pseudo": false,
+     "rank": 2332,
+     "category": "right",
+     "ms": 3806,
+     "word": "w24",
+     "gloss": "meaning 24"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "wrong",
+     "ms": null,
+     "word": "fake25",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 787,
+     "category": "right",
+     "ms": 6713,
+     "word": "w26",
+     "gloss": "meaning 26"
+    },
+    {
+     "pseudo": false,
+     "rank": 4738,
+     "category": "skip",
+     "ms": null,
+     "word": "w27",
+     "gloss": "meaning 27"
+    },
+    {
+     "pseudo": false,
+     "rank": 615,
+     "category": "right",
+     "ms": 6330,
+     "word": "w28",
+     "gloss": "meaning 28"
+    },
+    {
+     "pseudo": false,
+     "rank": 7570,
+     "category": "skip",
+     "ms": null,
+     "word": "w29",
+     "gloss": "meaning 29"
+    },
+    {
+     "pseudo": false,
+     "rank": 691,
+     "category": "right",
+     "ms": 1780,
+     "word": "w30",
+     "gloss": "meaning 30"
+    },
+    {
+     "pseudo": false,
+     "rank": 78,
+     "category": "right",
+     "ms": 10840,
+     "word": "w31",
+     "gloss": "meaning 31"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "wrong",
+     "ms": null,
+     "word": "fake32",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 3348,
+     "category": "right",
+     "ms": 3655,
+     "word": "w33",
+     "gloss": "meaning 33"
+    },
+    {
+     "pseudo": false,
+     "rank": 64,
+     "category": "right",
+     "ms": 10240,
+     "word": "w34",
+     "gloss": "meaning 34"
+    },
+    {
+     "pseudo": false,
+     "rank": 1811,
+     "category": "right",
+     "ms": 4766,
+     "word": "w35",
+     "gloss": "meaning 35"
+    }
+   ],
+   "prior_mu": 6.684611727667927,
+   "lang": "de",
+   "result": {
+    "version": 2,
+    "vocabulary": 2900,
+    "low": 1640,
+    "high": 5060,
+    "band": "B1",
+    "band_low": "A2",
+    "band_high": "B2",
+    "jlpt": null,
+    "jlpt_low": null,
+    "jlpt_high": null,
+    "r50": 2233.2,
+    "k": 2.55,
+    "words_answered": 31,
+    "pseudo_shown": 5,
+    "pseudo_claimed": 3,
+    "guess_rate": 0.364,
+    "false_alarm_rate": 0.364,
+    "curve": [
+     {
+      "from": 1,
+      "to": 1000,
+      "known": 0.94,
+      "low": 0.829,
+      "high": 0.995,
+      "asked": 14,
+      "right": 13
+     },
+     {
+      "from": 1001,
+      "to": 2000,
+      "known": 0.683,
+      "low": 0.382,
+      "high": 0.916,
+      "asked": 2,
+      "right": 1
+     },
+     {
+      "from": 2001,
+      "to": 4000,
+      "known": 0.337,
+      "low": 0.104,
+      "high": 0.608,
+      "asked": 5,
+      "right": 3
+     },
+     {
+      "from": 4001,
+      "to": 8000,
+      "known": 0.103,
+      "low": 0.015,
+      "high": 0.25,
+      "asked": 5,
+      "right": 0
+     },
+     {
+      "from": 8001,
+      "to": 16000,
+      "known": 0.026,
+      "low": 0.002,
+      "high": 0.082,
+      "asked": 2,
+      "right": 0
+     },
+     {
+      "from": 16001,
+      "to": 32000,
+      "known": 0.007,
+      "low": 0.0,
+      "high": 0.027,
+      "asked": 3,
+      "right": 0
+     }
+    ],
+    "words": [
+     {
+      "word": "w34",
+      "rank": 64,
+      "meaning": "meaning 34",
+      "outcome": "knew"
+     },
+     {
+      "word": "w31",
+      "rank": 78,
+      "meaning": "meaning 31",
+      "outcome": "knew"
+     },
+     {
+      "word": "w3",
+      "rank": 107,
+      "meaning": "meaning 3",
+      "outcome": "knew"
+     },
+     {
+      "word": "w8",
+      "rank": 113,
+      "meaning": "meaning 8",
+      "outcome": "knew"
+     },
+     {
+      "word": "w19",
+      "rank": 127,
+      "meaning": "meaning 19",
+      "outcome": "knew"
+     },
+     {
+      "word": "w0",
+      "rank": 138,
+      "meaning": "meaning 0",
+      "outcome": "knew"
+     },
+     {
+      "word": "w1",
+      "rank": 292,
+      "meaning": "meaning 1",
+      "outcome": "knew"
+     },
+     {
+      "word": "w22",
+      "rank": 395,
+      "meaning": "meaning 22",
+      "outcome": "knew"
+     },
+     {
+      "word": "w14",
+      "rank": 514,
+      "meaning": "meaning 14",
+      "outcome": "knew"
+     },
+     {
+      "word": "w28",
+      "rank": 615,
+      "meaning": "meaning 28",
+      "outcome": "knew"
+     },
+     {
+      "word": "w30",
+      "rank": 691,
+      "meaning": "meaning 30",
+      "outcome": "knew"
+     },
+     {
+      "word": "w26",
+      "rank": 787,
+      "meaning": "meaning 26",
+      "outcome": "knew"
+     },
+     {
+      "word": "w16",
+      "rank": 796,
+      "meaning": "meaning 16",
+      "outcome": "missed"
+     },
+     {
+      "word": "w21",
+      "rank": 826,
+      "meaning": "meaning 21",
+      "outcome": "knew"
+     },
+     {
+      "word": "w12",
+      "rank": 1592,
+      "meaning": "meaning 12",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w35",
+      "rank": 1811,
+      "meaning": "meaning 35",
+      "outcome": "knew"
+     },
+     {
+      "word": "w24",
+      "rank": 2332,
+      "meaning": "meaning 24",
+      "outcome": "knew"
+     },
+     {
+      "word": "w5",
+      "rank": 2615,
+      "meaning": "meaning 5",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w33",
+      "rank": 3348,
+      "meaning": "meaning 33",
+      "outcome": "knew"
+     },
+     {
+      "word": "w9",
+      "rank": 3398,
+      "meaning": "meaning 9",
+      "outcome": "knew"
+     },
+     {
+      "word": "w2",
+      "rank": 3441,
+      "meaning": "meaning 2",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w10",
+      "rank": 4275,
+      "meaning": "meaning 10",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w6",
+      "rank": 4530,
+      "meaning": "meaning 6",
+      "outcome": "missed"
+     },
+     {
+      "word": "w27",
+      "rank": 4738,
+      "meaning": "meaning 27",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w20",
+      "rank": 4984,
+      "meaning": "meaning 20",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w29",
+      "rank": 7570,
+      "meaning": "meaning 29",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w7",
+      "rank": 8755,
+      "meaning": "meaning 7",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w23",
+      "rank": 11534,
+      "meaning": "meaning 23",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w17",
+      "rank": 18497,
+      "meaning": "meaning 17",
+      "outcome": "missed"
+     },
+     {
+      "word": "w13",
+      "rank": 20555,
+      "meaning": "meaning 13",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w15",
+      "rank": 22296,
+      "meaning": "meaning 15",
+      "outcome": "didn't know"
+     }
+    ]
+   },
+   "slow_after": 12000.0,
+   "guess": 0.36363636363636365,
+   "information": [
+    9.406162631209192e-05,
+    0.00012798600344043898,
+    0.00017424873499849447,
+    0.00023732925369446267,
+    0.0003232916426663124,
+    0.000440302533617154,
+    0.0005992849443389736,
+    0.0008147202321673319,
+    0.0011055936942561684,
+    0.001496448428849162,
+    0.0020184612419730796,
+    0.002710378140313552,
+    0.0036190412356124635,
+    0.004799102553982304,
+    0.006311357250131322,
+    0.008218954657977173,
+    0.010580607044263723,
+    0.013439929433022302,
+    0.01681043558122497,
+    0.02065678913848179,
+    0.02487485306484638,
+    0.02927563657914456,
+    0.03358048350296727,
+    0.03743536342755638,
+    0.04044956739524086,
+    0.042257844930311594,
+    0.042595764807472625,
+    0.04136853081359826,
+    0.038688521102554274,
+    0.034862004470354924,
+    0.03032285079723529,
+    0.025534352569775765,
+    0.020895614619687475,
+    0.016684603257616448,
+    0.013048205005446789,
+    0.010026658260666066,
+    0.007590453154051602,
+    0.00567321183143743,
+    0.004194465257989388,
+    0.0030732234821804205,
+    0.002235261477075534,
+    0.0016165174689544148,
+    0.0011640994478143707,
+    0.0008358393497739369,
+    0.0005990510628036683,
+    0.00042896198556008347,
+    0.00030712754360828765,
+    0.00022000255387222278,
+    0.00015774336238694175,
+    0.00011325156692709726
+   ]
+  },
+  {
+   "answers": [
+    {
+     "pseudo": false,
+     "rank": 22827,
+     "category": "skip",
+     "ms": null,
+     "word": "w0",
+     "gloss": "meaning 0"
+    },
+    {
+     "pseudo": false,
+     "rank": 85,
+     "category": "right",
+     "ms": 9437,
+     "word": "w1",
+     "gloss": "meaning 1"
+    },
+    {
+     "pseudo": false,
+     "rank": 5814,
+     "category": "skip",
+     "ms": null,
+     "word": "w2",
+     "gloss": "meaning 2"
+    },
+    {
+     "pseudo": false,
+     "rank": 407,
+     "category": "wrong",
+     "ms": null,
+     "word": "w3",
+     "gloss": "meaning 3"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake4",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 2222,
+     "category": "wrong",
+     "ms": null,
+     "word": "w5",
+     "gloss": "meaning 5"
+    },
+    {
+     "pseudo": false,
+     "rank": 871,
+     "category": "wrong",
+     "ms": null,
+     "word": "w6",
+     "gloss": "meaning 6"
+    },
+    {
+     "pseudo": false,
+     "rank": 5364,
+     "category": "skip",
+     "ms": null,
+     "word": "w7",
+     "gloss": "meaning 7"
+    },
+    {
+     "pseudo": false,
+     "rank": 21904,
+     "category": "skip",
+     "ms": null,
+     "word": "w8",
+     "gloss": "meaning 8"
+    },
+    {
+     "pseudo": false,
+     "rank": 952,
+     "category": "wrong",
+     "ms": null,
+     "word": "w9",
+     "gloss": "meaning 9"
+    },
+    {
+     "pseudo": false,
+     "rank": 75,
+     "category": "right",
+     "ms": 5916,
+     "word": "w10",
+     "gloss": "meaning 10"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake11",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 16909,
+     "category": "skip",
+     "ms": null,
+     "word": "w12",
+     "gloss": "meaning 12"
+    },
+    {
+     "pseudo": false,
+     "rank": 14595,
+     "category": "wrong",
+     "ms": null,
+     "word": "w13",
+     "gloss": "meaning 13"
+    },
+    {
+     "pseudo": false,
+     "rank": 180,
+     "category": "right",
+     "ms": 3178,
+     "word": "w14",
+     "gloss": "meaning 14"
+    },
+    {
+     "pseudo": false,
+     "rank": 176,
+     "category": "right",
+     "ms": 4917,
+     "word": "w15",
+     "gloss": "meaning 15"
+    },
+    {
+     "pseudo": false,
+     "rank": 1461,
+     "category": "skip",
+     "ms": null,
+     "word": "w16",
+     "gloss": "meaning 16"
+    },
+    {
+     "pseudo": false,
+     "rank": 29114,
+     "category": "skip",
+     "ms": null,
+     "word": "w17",
+     "gloss": "meaning 17"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "wrong",
+     "ms": null,
+     "word": "fake18",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 5758,
+     "category": "skip",
+     "ms": null,
+     "word": "w19",
+     "gloss": "meaning 19"
+    },
+    {
+     "pseudo": false,
+     "rank": 6873,
+     "category": "skip",
+     "ms": null,
+     "word": "w20",
+     "gloss": "meaning 20"
+    },
+    {
+     "pseudo": false,
+     "rank": 540,
+     "category": "skip",
+     "ms": null,
+     "word": "w21",
+     "gloss": "meaning 21"
+    },
+    {
+     "pseudo": false,
+     "rank": 23675,
+     "category": "wrong",
+     "ms": null,
+     "word": "w22",
+     "gloss": "meaning 22"
+    },
+    {
+     "pseudo": false,
+     "rank": 6504,
+     "category": "skip",
+     "ms": null,
+     "word": "w23",
+     "gloss": "meaning 23"
+    },
+    {
+     "pseudo": false,
+     "rank": 1055,
+     "category": "skip",
+     "ms": null,
+     "word": "w24",
+     "gloss": "meaning 24"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "wrong",
+     "ms": null,
+     "word": "fake25",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 339,
+     "category": "right",
+     "ms": 6396,
+     "word": "w26",
+     "gloss": "meaning 26"
+    },
+    {
+     "pseudo": false,
+     "rank": 8455,
+     "category": "skip",
+     "ms": null,
+     "word": "w27",
+     "gloss": "meaning 27"
+    },
+    {
+     "pseudo": false,
+     "rank": 1012,
+     "category": "skip",
+     "ms": null,
+     "word": "w28",
+     "gloss": "meaning 28"
+    },
+    {
+     "pseudo": false,
+     "rank": 530,
+     "category": "skip",
+     "ms": null,
+     "word": "w29",
+     "gloss": "meaning 29"
+    },
+    {
+     "pseudo": false,
+     "rank": 1918,
+     "category": "skip",
+     "ms": null,
+     "word": "w30",
+     "gloss": "meaning 30"
+    },
+    {
+     "pseudo": false,
+     "rank": 3601,
+     "category": "skip",
+     "ms": null,
+     "word": "w31",
+     "gloss": "meaning 31"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake32",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 13942,
+     "category": "skip",
+     "ms": null,
+     "word": "w33",
+     "gloss": "meaning 33"
+    },
+    {
+     "pseudo": false,
+     "rank": 7318,
+     "category": "skip",
+     "ms": null,
+     "word": "w34",
+     "gloss": "meaning 34"
+    },
+    {
+     "pseudo": false,
+     "rank": 395,
+     "category": "skip",
+     "ms": null,
+     "word": "w35",
+     "gloss": "meaning 35"
+    }
+   ],
+   "prior_mu": 8.006367567650246,
+   "lang": "de",
+   "result": {
+    "version": 2,
+    "vocabulary": 410,
+    "low": 240,
+    "high": 750,
+    "band": "A1",
+    "band_low": "A1",
+    "band_high": "A1",
+    "jlpt": null,
+    "jlpt_low": null,
+    "jlpt_high": null,
+    "r50": 337.4,
+    "k": 2.92,
+    "words_answered": 31,
+    "pseudo_shown": 5,
+    "pseudo_claimed": 2,
+    "guess_rate": 0.273,
+    "false_alarm_rate": 0.273,
+    "curve": [
+     {
+      "from": 1,
+      "to": 1000,
+      "known": 0.391,
+      "low": 0.238,
+      "high": 0.578,
+      "asked": 11,
+      "right": 5
+     },
+     {
+      "from": 1001,
+      "to": 2000,
+      "known": 0.028,
+      "low": 0.001,
+      "high": 0.101,
+      "asked": 4,
+      "right": 0
+     },
+     {
+      "from": 2001,
+      "to": 4000,
+      "known": 0.006,
+      "low": 0.0,
+      "high": 0.028,
+      "asked": 2,
+      "right": 0
+     },
+     {
+      "from": 4001,
+      "to": 8000,
+      "known": 0.002,
+      "low": 0.0,
+      "high": 0.008,
+      "asked": 6,
+      "right": 0
+     },
+     {
+      "from": 8001,
+      "to": 16000,
+      "known": 0.0,
+      "low": 0.0,
+      "high": 0.002,
+      "asked": 3,
+      "right": 0
+     },
+     {
+      "from": 16001,
+      "to": 32000,
+      "known": 0.0,
+      "low": 0.0,
+      "high": 0.001,
+      "asked": 5,
+      "right": 0
+     }
+    ],
+    "words": [
+     {
+      "word": "w10",
+      "rank": 75,
+      "meaning": "meaning 10",
+      "outcome": "knew"
+     },
+     {
+      "word": "w1",
+      "rank": 85,
+      "meaning": "meaning 1",
+      "outcome": "knew"
+     },
+     {
+      "word": "w15",
+      "rank": 176,
+      "meaning": "meaning 15",
+      "outcome": "knew"
+     },
+     {
+      "word": "w14",
+      "rank": 180,
+      "meaning": "meaning 14",
+      "outcome": "knew"
+     },
+     {
+      "word": "w26",
+      "rank": 339,
+      "meaning": "meaning 26",
+      "outcome": "knew"
+     },
+     {
+      "word": "w35",
+      "rank": 395,
+      "meaning": "meaning 35",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w3",
+      "rank": 407,
+      "meaning": "meaning 3",
+      "outcome": "missed"
+     },
+     {
+      "word": "w29",
+      "rank": 530,
+      "meaning": "meaning 29",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w21",
+      "rank": 540,
+      "meaning": "meaning 21",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w6",
+      "rank": 871,
+      "meaning": "meaning 6",
+      "outcome": "missed"
+     },
+     {
+      "word": "w9",
+      "rank": 952,
+      "meaning": "meaning 9",
+      "outcome": "missed"
+     },
+     {
+      "word": "w28",
+      "rank": 1012,
+      "meaning": "meaning 28",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w24",
+      "rank": 1055,
+      "meaning": "meaning 24",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w16",
+      "rank": 1461,
+      "meaning": "meaning 16",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w30",
+      "rank": 1918,
+      "meaning": "meaning 30",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w5",
+      "rank": 2222,
+      "meaning": "meaning 5",
+      "outcome": "missed"
+     },
+     {
+      "word": "w31",
+      "rank": 3601,
+      "meaning": "meaning 31",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w7",
+      "rank": 5364,
+      "meaning": "meaning 7",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w19",
+      "rank": 5758,
+      "meaning": "meaning 19",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w2",
+      "rank": 5814,
+      "meaning": "meaning 2",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w23",
+      "rank": 6504,
+      "meaning": "meaning 23",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w20",
+      "rank": 6873,
+      "meaning": "meaning 20",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w34",
+      "rank": 7318,
+      "meaning": "meaning 34",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w27",
+      "rank": 8455,
+      "meaning": "meaning 27",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w33",
+      "rank": 13942,
+      "meaning": "meaning 33",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w13",
+      "rank": 14595,
+      "meaning": "meaning 13",
+      "outcome": "missed"
+     },
+     {
+      "word": "w12",
+      "rank": 16909,
+      "meaning": "meaning 12",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w8",
+      "rank": 21904,
+      "meaning": "meaning 8",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w0",
+      "rank": 22827,
+      "meaning": "meaning 0",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w22",
+      "rank": 23675,
+      "meaning": "meaning 22",
+      "outcome": "missed"
+     },
+     {
+      "word": "w17",
+      "rank": 29114,
+      "meaning": "meaning 17",
+      "outcome": "didn't know"
+     }
+    ]
+   },
+   "slow_after": 11916.300000000001,
+   "guess": 0.2727272727272727,
+   "information": [
+    0.008407862145274947,
+    0.011061431945709743,
+    0.01433901480853872,
+    0.018274743030363305,
+    0.02284513287850176,
+    0.0279419366693886,
+    0.03334640469904404,
+    0.03871390613621284,
+    0.04358218827994609,
+    0.047417235623233966,
+    0.049702488075369256,
+    0.05005798656424776,
+    0.048352713196606056,
+    0.044762032388474315,
+    0.0397372357305692,
+    0.033893174795989967,
+    0.02785942891291948,
+    0.022153481787496987,
+    0.017114274558682196,
+    0.01289948750604164,
+    0.009524361455523045,
+    0.00691422043259593,
+    0.004951245799820203,
+    0.0035075235441330843,
+    0.0024643145142673184,
+    0.0017208851130410263,
+    0.0011967007667229579,
+    0.0008300264736390561,
+    0.0005749804224651767,
+    0.00039824410187538906,
+    0.0002760395022463058,
+    0.00019161549050683568,
+    0.00013328210999663526,
+    9.293553404210453e-05,
+    6.498282738520711e-05,
+    4.557424984619196e-05,
+    3.206325631210927e-05,
+    2.2630677196100457e-05,
+    1.6025093943383695e-05,
+    1.13843704078187e-05,
+    8.11334482098136e-06,
+    5.800140227107953e-06,
+    4.1589217847359805e-06,
+    2.990722151263725e-06,
+    2.156597563085505e-06,
+    1.5591990045749071e-06,
+    1.130091006773526e-06,
+    8.210020213672564e-07,
+    5.977695988201859e-07,
+    4.361371591654617e-07
+   ]
+  },
+  {
+   "answers": [
+    {
+     "pseudo": false,
+     "rank": 263,
+     "category": "right",
+     "ms": 5014,
+     "word": "w0",
+     "gloss": "meaning 0"
+    },
+    {
+     "pseudo": false,
+     "rank": 2559,
+     "category": "right",
+     "ms": 2122,
+     "word": "w1",
+     "gloss": "meaning 1"
+    },
+    {
+     "pseudo": false,
+     "rank": 65,
+     "category": "right",
+     "ms": 3963,
+     "word": "w2",
+     "gloss": "meaning 2"
+    },
+    {
+     "pseudo": false,
+     "rank": 257,
+     "category": "right",
+     "ms": 5967,
+     "word": "w3",
+     "gloss": "meaning 3"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "wrong",
+     "ms": null,
+     "word": "fake4",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 707,
+     "category": "right",
+     "ms": 3703,
+     "word": "w5",
+     "gloss": "meaning 5"
+    },
+    {
+     "pseudo": false,
+     "rank": 153,
+     "category": "right",
+     "ms": 5204,
+     "word": "w6",
+     "gloss": "meaning 6"
+    },
+    {
+     "pseudo": false,
+     "rank": 65,
+     "category": "right",
+     "ms": 3014,
+     "word": "w7",
+     "gloss": "meaning 7"
+    },
+    {
+     "pseudo": false,
+     "rank": 23036,
+     "category": "right",
+     "ms": 8910,
+     "word": "w8",
+     "gloss": "meaning 8"
+    },
+    {
+     "pseudo": false,
+     "rank": 10021,
+     "category": "right",
+     "ms": 7150,
+     "word": "w9",
+     "gloss": "meaning 9"
+    },
+    {
+     "pseudo": false,
+     "rank": 18265,
+     "category": "skip",
+     "ms": null,
+     "word": "w10",
+     "gloss": "meaning 10"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "wrong",
+     "ms": null,
+     "word": "fake11",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 698,
+     "category": "right",
+     "ms": 5723,
+     "word": "w12",
+     "gloss": "meaning 12"
+    },
+    {
+     "pseudo": false,
+     "rank": 20103,
+     "category": "skip",
+     "ms": null,
+     "word": "w13",
+     "gloss": "meaning 13"
+    },
+    {
+     "pseudo": false,
+     "rank": 109,
+     "category": "right",
+     "ms": 3561,
+     "word": "w14",
+     "gloss": "meaning 14"
+    },
+    {
+     "pseudo": false,
+     "rank": 24207,
+     "category": "skip",
+     "ms": null,
+     "word": "w15",
+     "gloss": "meaning 15"
+    },
+    {
+     "pseudo": false,
+     "rank": 2947,
+     "category": "right",
+     "ms": 6318,
+     "word": "w16",
+     "gloss": "meaning 16"
+    },
+    {
+     "pseudo": false,
+     "rank": 660,
+     "category": "right",
+     "ms": 7058,
+     "word": "w17",
+     "gloss": "meaning 17"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake18",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 16541,
+     "category": "skip",
+     "ms": null,
+     "word": "w19",
+     "gloss": "meaning 19"
+    },
+    {
+     "pseudo": false,
+     "rank": 19290,
+     "category": "skip",
+     "ms": null,
+     "word": "w20",
+     "gloss": "meaning 20"
+    },
+    {
+     "pseudo": false,
+     "rank": 28366,
+     "category": "skip",
+     "ms": null,
+     "word": "w21",
+     "gloss": "meaning 21"
+    },
+    {
+     "pseudo": false,
+     "rank": 165,
+     "category": "right",
+     "ms": 10664,
+     "word": "w22",
+     "gloss": "meaning 22"
+    },
+    {
+     "pseudo": false,
+     "rank": 16591,
+     "category": "skip",
+     "ms": null,
+     "word": "w23",
+     "gloss": "meaning 23"
+    },
+    {
+     "pseudo": false,
+     "rank": 5066,
+     "category": "right",
+     "ms": 9400,
+     "word": "w24",
+     "gloss": "meaning 24"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake25",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 352,
+     "category": "right",
+     "ms": 9612,
+     "word": "w26",
+     "gloss": "meaning 26"
+    },
+    {
+     "pseudo": false,
+     "rank": 28158,
+     "category": "wrong",
+     "ms": null,
+     "word": "w27",
+     "gloss": "meaning 27"
+    },
+    {
+     "pseudo": false,
+     "rank": 8688,
+     "category": "right",
+     "ms": 2932,
+     "word": "w28",
+     "gloss": "meaning 28"
+    },
+    {
+     "pseudo": false,
+     "rank": 372,
+     "category": "right",
+     "ms": 9791,
+     "word": "w29",
+     "gloss": "meaning 29"
+    },
+    {
+     "pseudo": false,
+     "rank": 78,
+     "category": "right",
+     "ms": 1926,
+     "word": "w30",
+     "gloss": "meaning 30"
+    },
+    {
+     "pseudo": false,
+     "rank": 5214,
+     "category": "right",
+     "ms": 9868,
+     "word": "w31",
+     "gloss": "meaning 31"
+    },
+    {
+     "pseudo": true,
+     "rank": null,
+     "category": "skip",
+     "ms": null,
+     "word": "fake32",
+     "gloss": null
+    },
+    {
+     "pseudo": false,
+     "rank": 1387,
+     "category": "skip",
+     "ms": null,
+     "word": "w33",
+     "gloss": "meaning 33"
+    },
+    {
+     "pseudo": false,
+     "rank": 411,
+     "category": "right",
+     "ms": 7197,
+     "word": "w34",
+     "gloss": "meaning 34"
+    },
+    {
+     "pseudo": false,
+     "rank": 72,
+     "category": "right",
+     "ms": 5375,
+     "word": "w35",
+     "gloss": "meaning 35"
+    }
+   ],
+   "prior_mu": 6.684611727667927,
+   "lang": "de",
+   "result": {
+    "version": 2,
+    "vocabulary": 12220,
+    "low": 6710,
+    "high": 19310,
+    "band": "C2",
+    "band_low": "C1",
+    "band_high": "C2",
+    "jlpt": null,
+    "jlpt_low": null,
+    "jlpt_high": null,
+    "r50": 9825.5,
+    "k": 2.61,
+    "words_answered": 31,
+    "pseudo_shown": 5,
+    "pseudo_claimed": 2,
+    "guess_rate": 0.273,
+    "false_alarm_rate": 0.273,
+    "curve": [
+     {
+      "from": 1,
+      "to": 1000,
+      "known": 0.994,
+      "low": 0.973,
+      "high": 1.0,
+      "asked": 15,
+      "right": 15
+     },
+     {
+      "from": 1001,
+      "to": 2000,
+      "known": 0.971,
+      "low": 0.878,
+      "high": 1.0,
+      "asked": 1,
+      "right": 0
+     },
+     {
+      "from": 2001,
+      "to": 4000,
+      "known": 0.907,
+      "low": 0.693,
+      "high": 0.996,
+      "asked": 2,
+      "right": 2
+     },
+     {
+      "from": 4001,
+      "to": 8000,
+      "known": 0.725,
+      "low": 0.386,
+      "high": 0.953,
+      "asked": 2,
+      "right": 2
+     },
+     {
+      "from": 8001,
+      "to": 16000,
+      "known": 0.39,
+      "low": 0.123,
+      "high": 0.682,
+      "asked": 2,
+      "right": 2
+     },
+     {
+      "from": 16001,
+      "to": 32000,
+      "known": 0.124,
+      "low": 0.02,
+      "high": 0.296,
+      "asked": 9,
+      "right": 1
+     }
+    ],
+    "words": [
+     {
+      "word": "w2",
+      "rank": 65,
+      "meaning": "meaning 2",
+      "outcome": "knew"
+     },
+     {
+      "word": "w7",
+      "rank": 65,
+      "meaning": "meaning 7",
+      "outcome": "knew"
+     },
+     {
+      "word": "w35",
+      "rank": 72,
+      "meaning": "meaning 35",
+      "outcome": "knew"
+     },
+     {
+      "word": "w30",
+      "rank": 78,
+      "meaning": "meaning 30",
+      "outcome": "knew"
+     },
+     {
+      "word": "w14",
+      "rank": 109,
+      "meaning": "meaning 14",
+      "outcome": "knew"
+     },
+     {
+      "word": "w6",
+      "rank": 153,
+      "meaning": "meaning 6",
+      "outcome": "knew"
+     },
+     {
+      "word": "w22",
+      "rank": 165,
+      "meaning": "meaning 22",
+      "outcome": "knew"
+     },
+     {
+      "word": "w3",
+      "rank": 257,
+      "meaning": "meaning 3",
+      "outcome": "knew"
+     },
+     {
+      "word": "w0",
+      "rank": 263,
+      "meaning": "meaning 0",
+      "outcome": "knew"
+     },
+     {
+      "word": "w26",
+      "rank": 352,
+      "meaning": "meaning 26",
+      "outcome": "knew"
+     },
+     {
+      "word": "w29",
+      "rank": 372,
+      "meaning": "meaning 29",
+      "outcome": "knew"
+     },
+     {
+      "word": "w34",
+      "rank": 411,
+      "meaning": "meaning 34",
+      "outcome": "knew"
+     },
+     {
+      "word": "w17",
+      "rank": 660,
+      "meaning": "meaning 17",
+      "outcome": "knew"
+     },
+     {
+      "word": "w12",
+      "rank": 698,
+      "meaning": "meaning 12",
+      "outcome": "knew"
+     },
+     {
+      "word": "w5",
+      "rank": 707,
+      "meaning": "meaning 5",
+      "outcome": "knew"
+     },
+     {
+      "word": "w33",
+      "rank": 1387,
+      "meaning": "meaning 33",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w1",
+      "rank": 2559,
+      "meaning": "meaning 1",
+      "outcome": "knew"
+     },
+     {
+      "word": "w16",
+      "rank": 2947,
+      "meaning": "meaning 16",
+      "outcome": "knew"
+     },
+     {
+      "word": "w24",
+      "rank": 5066,
+      "meaning": "meaning 24",
+      "outcome": "knew"
+     },
+     {
+      "word": "w31",
+      "rank": 5214,
+      "meaning": "meaning 31",
+      "outcome": "knew"
+     },
+     {
+      "word": "w28",
+      "rank": 8688,
+      "meaning": "meaning 28",
+      "outcome": "knew"
+     },
+     {
+      "word": "w9",
+      "rank": 10021,
+      "meaning": "meaning 9",
+      "outcome": "knew"
+     },
+     {
+      "word": "w19",
+      "rank": 16541,
+      "meaning": "meaning 19",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w23",
+      "rank": 16591,
+      "meaning": "meaning 23",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w10",
+      "rank": 18265,
+      "meaning": "meaning 10",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w20",
+      "rank": 19290,
+      "meaning": "meaning 20",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w13",
+      "rank": 20103,
+      "meaning": "meaning 13",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w8",
+      "rank": 23036,
+      "meaning": "meaning 8",
+      "outcome": "knew"
+     },
+     {
+      "word": "w15",
+      "rank": 24207,
+      "meaning": "meaning 15",
+      "outcome": "didn't know"
+     },
+     {
+      "word": "w27",
+      "rank": 28158,
+      "meaning": "meaning 27",
+      "outcome": "missed"
+     },
+     {
+      "word": "w21",
+      "rank": 28366,
+      "meaning": "meaning 21",
+      "outcome": "didn't know"
+     }
+    ]
+   },
+   "slow_after": 11448.800000000001,
+   "guess": 0.2727272727272727,
+   "information": [
+    9.52953178046112e-06,
+    1.272107009825385e-05,
+    1.6976321677464323e-05,
+    2.264759594261534e-05,
+    3.0203014062535338e-05,
+    4.0264223611807815e-05,
+    5.3656208517993687e-05,
+    7.147293778286823e-05,
+    9.516364701755986e-05,
+    0.00012664581017801657,
+    0.000168452317881429,
+    0.0002239219605036924,
+    0.0002974438505952137,
+    0.0003947675889582891,
+    0.0005233912353350134,
+    0.0006930376399793547,
+    0.0009162252183335662,
+    0.0012089302271469093,
+    0.0015913221190197446,
+    0.0020885294838393076,
+    0.0027313592997548763,
+    0.0035568451046726346,
+    0.004608440231130606,
+    0.005935603557679914,
+    0.007592455342244453,
+    0.009635123908195542,
+    0.012117381757483114,
+    0.015084211626847421,
+    0.018563087247301602,
+    0.02255304542713632,
+    0.027012109896417558,
+    0.03184432574898832,
+    0.036888542441263605,
+    0.041912015896222066,
+    0.046612651051011755,
+    0.05063395088324585,
+    0.05359607367243202,
+    0.05514427633764463,
+    0.055011680090896076,
+    0.05308620263448871,
+    0.049462850681314285,
+    0.04445718153221734,
+    0.038561390366974146,
+    0.03234555863062827,
+    0.02633533114153075,
+    0.020913677717221635,
+    0.016282260904554535,
+    0.01248390658958054,
+    0.00945816847736669,
+    0.007096945871880256
+   ]
+  }
+ ]
+}

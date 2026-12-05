@@ -230,6 +230,17 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
     return data;
   } catch (error) {
     if (!(error instanceof OfflineError)) throw error;
+    if (usesLocalCopy()) {
+      // out of reach: what the phone can work out itself (its suggestions, your level) comes from its copy
+      const local = await localCopy();
+      try {
+        const found = await local.localAnswer(method, url.pathname, url.searchParams, body, true);
+        if (found) return found.data as T;
+      } catch (failure) {
+        if (failure instanceof local.LocalApiError) throw new ApiError(failure.status, failure.message);
+        throw failure;
+      }
+    }
     try {
       return (await offlineAnswer(method, url.pathname, url.searchParams, body)) as T;
     } catch (offline) {

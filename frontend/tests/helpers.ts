@@ -7,6 +7,7 @@ import initSqlJs from "sql.js";
 
 import { start } from "../src/local/changelog.ts";
 import { LocalDb, migrate, type Migration } from "../src/local/db.ts";
+import { preparePacks } from "../src/local/packs.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const ROOT = join(here, "..", "..");
@@ -23,6 +24,7 @@ const SQL = await initSqlJs();
 export function phone(device = "PHONE", bytes?: Uint8Array): LocalDb {
   const db = new LocalDb(new SQL.Database(bytes));
   migrate(db, MIGRATIONS);
+  preparePacks(db);
   start(db, device);
   return db;
 }

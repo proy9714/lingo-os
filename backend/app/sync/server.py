@@ -173,6 +173,26 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
             _download_missing(cfg, engine)
         return out
 
+    def _packs(message: dict[str, Any]) -> dict[str, Any]:
+        from app.sync import phone_packs
+
+        lang = str(message.get("lang") or "")
+        have = message.get("have") if isinstance(message.get("have"), dict) else {}
+        with engine.connect() as conn:
+            if not conn.execute(text("SELECT 1 FROM languages WHERE code = :l"), {"l": lang}).first():
+                raise ValueError("no such language")
+            with main_app.state.dict_engine.connect() as dict_conn:
+                return {"packs": phone_packs.packs(cfg, conn, dict_conn, lang, {str(k): str(v) for k, v in have.items()})}
+
+    @app.post(f"{base}/phone/packs")
+    async def packs(request: Request):
+        try:
+            device, key, message = await unwrap_async(request)
+            result = await run_in_threadpool(_packs, message)
+        except (EnvelopeError, SyncAuthError, ValueError) as exc:
+            return fail(403, str(exc))
+        return seal(key, device, result)
+
     @app.post(f"{base}/log/pull")
     async def log_pull(request: Request):
         try:
@@ -193,7 +213,7 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
 
     @app.post(f"{base}/hello")
     async def hello() -> dict[str, Any]:
-        return {"app": "lingo-os", "sync": 1, "log": 1}
+        return {"app": "lingo-os", "sync": 1, "log": 1, "packs": 1}
 
     @app.post(f"{base}/pair")
     async def pair(request: Request):

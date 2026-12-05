@@ -65,6 +65,14 @@ with a wider range.
   only if it was new, seen or learning. Missed words are noted as met. No word is moved down, and nothing becomes a
   review item.
 
+## On the phone
+
+The phone runs the same test with the same model (`frontend/src/local/leveltest.ts`, checked against this one by
+`npm test` in `frontend/`). It has no dictionary to make questions from, so the computer builds it a pool of about 240
+test words, chosen and given wrong meanings exactly as above, plus made-up words (`app/sync/phone_packs.py`). The
+phone picks each next word from that pool, the one nearest the most telling rank. Once the pool has arrived (after a
+sync), a test works with no connection. Its result reaches the computer with the next sync.
+
 ## Older results
 
 `uv run --project backend lingo level rescore --lang de` scores your latest finished test again with this model,
