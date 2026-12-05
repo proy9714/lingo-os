@@ -9,6 +9,10 @@ its own folder, so two devices never change the same file and a folder service h
 2. works out what the folder holds (each file says which entries its writer had) and writes one new file with the
    entries it holds that the folder doesn't.
 
+A computer also keeps `lingo-sync/<device>/packs.lingosync` there, a sync file with no entries and the phone's
+offline packs (bundle.py), overwritten when they change, so a phone that only ever syncs through the folder still has
+its word ranks, Level Lab pool and suggestions. Readers skip it when they look for changes.
+
 What a device has read and written is kept in its local settings (`sync.folder.*`, never synced). A file that can't
 be read yet (still being copied in) is tried again next time. With a passphrase every file is encrypted, so a
 cloud folder never sees your data.
@@ -30,6 +34,8 @@ FOLDER = "lingo-sync"
 STATE = "sync.folder.state"  # {"read": {relative path: versions it carries}}
 PATH = "sync.folder.path"
 PASSPHRASE = "sync.folder.passphrase"
+PACKS = "packs" + bundle.SUFFIX
+PACKS_STATE = "sync.folder.packs"  # {"folder": ..., "versions": {lang: {name: version}}}: what was put there last
 _SAFE = re.compile(r"[^A-Za-z0-9_]")
 
 
@@ -70,7 +76,7 @@ def sync(conn: Connection, folder: Path, passphrase: str | None = None) -> dict[
     waiting: list[str] = []
     for path in sorted(root.glob(f"*/*{bundle.SUFFIX}")):
         name = path.relative_to(root).as_posix()
-        if name in read or path.name.startswith("."):
+        if name in read or path.name.startswith(".") or path.name == PACKS:
             continue
         try:
             body = bundle.unpack(path.read_bytes(), passphrase)
@@ -120,3 +126,23 @@ def configured(conn: Connection) -> tuple[Path | None, str | None]:
     path = settings_store.get(conn, PATH, None)
     return (Path(path) if path else None), (settings_store.get(conn, PASSPHRASE, None) or None)
 
+
+
+def write_packs(conn: Connection, folder: Path, packs: dict[str, Any], passphrase: str | None = None) -> bool:
+    """Put the phone's packs in this device's folder there, if they changed since last time. True if written."""
+    from app.sync.phone_packs import pack_versions
+
+    folder = Path(folder)
+    mine = folder / FOLDER / _SAFE.sub("_", bundle.own_device(conn))
+    target = mine / PACKS
+    versions = pack_versions(packs)
+    last = settings_store.get(conn, PACKS_STATE, None) or {}
+    if last.get("folder") == str(folder.resolve()) and last.get("versions") == versions and target.exists():
+        return False
+    mine.mkdir(parents=True, exist_ok=True)
+    data = bundle.pack(bundle.own_device(conn), changelog.versions(conn), [], passphrase, packs)
+    temporary = mine / f".{PACKS}.tmp"
+    temporary.write_bytes(data)
+    os.replace(temporary, target)
+    settings_store.put(conn, PACKS_STATE, {"folder": str(folder.resolve()), "versions": versions})
+    return True

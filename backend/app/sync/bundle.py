@@ -4,7 +4,11 @@ stick, email, a chat app, Quick Share), and the segments of a shared sync folder
 A file is the gzip-compressed JSON
 
     {"format": "lingo-changes", "version": 1, "device": <who wrote it>, "made_at": <ISO time>,
-     "versions": <the writer's whole log: its latest entry from each device>, "entries": [<entry>, ...]}
+     "versions": <the writer's whole log: its latest entry from each device>, "entries": [<entry>, ...],
+     "packs": {<language>: {<name>: {"version", "body"}}}}
+
+where `packs`, only in what a computer writes, are the phone's offline packs (phone_packs.py), so a phone that
+never reaches the computer over Wi-Fi still gets its word ranks, Level Lab pool and suggestions; a computer ignores them
 
 or, protected with a passphrase, the JSON
 
@@ -47,12 +51,17 @@ def passphrase_key(passphrase: str, salt: bytes, iterations: int = ITERATIONS) -
     return hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, iterations, 32)
 
 
-def pack(device: str, versions: dict[str, str], entries: list[dict[str, Any]], passphrase: str | None = None) -> bytes:
-    body = {
+def pack(
+    device: str, versions: dict[str, str], entries: list[dict[str, Any]], passphrase: str | None = None,
+    packs: dict[str, dict[str, Any]] | None = None,
+) -> bytes:
+    body: dict[str, Any] = {
         "format": FORMAT, "version": VERSION, "device": device,
         "made_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "versions": versions, "entries": [{k: v for k, v in e.items() if k != "seq"} for e in entries],
     }
+    if packs:
+        body["packs"] = packs
     raw = gzip.compress(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), mtime=0)
     if not passphrase:
         return raw
@@ -107,15 +116,17 @@ def own_device(conn: Connection) -> str:
     return str(changelog.summary(conn)["device"])
 
 
-def export(conn: Connection, have: dict[str, str] | None = None, passphrase: str | None = None) -> tuple[bytes, int]:
-    """A sync file with every entry a device that has `have` lacks (all of them when it's None)."""
+def export(
+    conn: Connection, have: dict[str, str] | None = None, passphrase: str | None = None, packs: dict[str, Any] | None = None,
+) -> tuple[bytes, int]:
+    """A sync file with every entry a device that has `have` lacks (all of them when it's None), and `packs` if given."""
     entries: list[dict[str, Any]] = []
     while True:
         batch, more = changelog.missing(conn, _merged(have or {}, entries), limit=20_000)
         entries.extend(batch)
         if not more:
             break
-    return pack(own_device(conn), changelog.versions(conn), entries, passphrase), len(entries)
+    return pack(own_device(conn), changelog.versions(conn), entries, passphrase, packs), len(entries)
 
 
 def _merged(have: dict[str, str], sent: list[dict[str, Any]]) -> dict[str, str]:

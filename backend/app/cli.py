@@ -1025,7 +1025,7 @@ def changes_export(
     cfg = load_config()
     with bootstrap(cfg).connect() as conn:
         try:
-            info = files.export_file(conn, file, to=to, passphrase=passphrase)
+            info = files.export_file(conn, file, to=to, passphrase=passphrase, cfg=cfg)
         except files.SyncFileError as exc:
             _fail(str(exc), as_json)
             return

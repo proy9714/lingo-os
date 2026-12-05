@@ -84,8 +84,13 @@ When the phone and the computer can't reach each other, they can still swap chan
 phone, open the sync screen (`/connect`) → **Sync without a connection** → **Save a sync file**, and send it to the
 computer with Quick Share, email or a chat; on the computer, Settings → Phone → **Sync without a connection** →
 **Open a sync file**. Then the other way round. A passphrase (the same on both) encrypts the file. Opening a file
-twice changes nothing. On the computer, a shared folder (Syncthing, Dropbox, OneDrive) can do this for you every few
-minutes ([SYNC.md](SYNC.md), phase 6).
+twice changes nothing. The computer's file also brings the phone its word lists and suggestions.
+
+A **shared folder** does this for you: one that Syncthing, Google Drive or Dropbox keeps on both devices. On the
+computer, Settings → Phone → **Sync without a connection** → **Shared folder**; on the phone, the same screen →
+**Choose a folder…** (the same folder, and the same passphrase if you set one). The phone then syncs with it when you
+open or leave the app and every few minutes, the computer every few minutes, and the two never need to be on at
+the same time ([SYNC.md](SYNC.md), phase 6).
 
 ### Backups
 

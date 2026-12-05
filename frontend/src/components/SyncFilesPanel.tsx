@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { syncFilesApi, type SyncFileResult } from "../api/client";
+import { chooseFolder } from "../sync/folder";
 import { shareFile } from "../sync/share";
 import { Button } from "./ui";
 
@@ -16,7 +17,7 @@ export function SyncFilesPanel({ phone = false }: { phone?: boolean }) {
       <summary className="cursor-pointer font-semibold">Other ways to sync</summary>
       <div className="mt-2 flex flex-col gap-4 text-ink-2">
         <SyncFile phone={phone} />
-        {!phone && <SyncFolder />}
+        {phone ? <PhoneSyncFolder /> : <SyncFolder />}
       </div>
     </details>
   );
@@ -157,6 +158,86 @@ function SyncFolder() {
           Last sync {new Date(data.last.at).toLocaleString()}:{" "}
           {data.last.ok
             ? `${data.last.applied ?? 0} new changes, ${data.last.sent ?? 0} of yours written${data.last.waiting ? `, ${data.last.waiting} file(s) still arriving` : ""}.`
+            : data.last.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The phone's side of a shared folder: a folder chosen in Android's picker (Syncthing's, Google Drive's, an SD card),
+ * as the app can't see files other apps put in its own Documents folder. */
+function PhoneSyncFolder() {
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: ["phone-sync-folder"], queryFn: () => import("../local/phone").then((m) => m.folderSyncInfo()), refetchInterval: 60_000 });
+  const [passphrase, setPassphrase] = useState("");
+  const choose = useMutation({
+    mutationFn: async () => {
+      const picked = await chooseFolder();
+      if (!picked) return null;
+      return import("../local/phone").then((m) => m.setSyncFolder(picked, passphrase || null));
+    },
+    onSuccess: (data) => {
+      if (!data) return;
+      qc.setQueryData(["phone-sync-folder"], data);
+      run.mutate();
+    },
+  });
+  const stop = useMutation({
+    mutationFn: () => import("../local/phone").then((m) => m.setSyncFolder(null, null)),
+    onSuccess: (data) => qc.setQueryData(["phone-sync-folder"], data),
+  });
+  const run = useMutation({
+    mutationFn: () => import("../local/phone").then((m) => m.syncWithFolder()),
+    onSettled: () => void qc.invalidateQueries(),
+  });
+  const data = status.data;
+  if (data && !data.available) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs leading-relaxed">
+        <strong>Shared folder.</strong> A folder this phone and your computer both see a copy of (Syncthing, Google Drive, Dropbox):
+        choose the same folder you chose on the computer. Lingo OS syncs with it when you open and leave the app and every few
+        minutes, and the computer leaves the word lists and suggestions there for the phone. With a passphrase (the same as the
+        computer's), the files are encrypted.
+      </p>
+      {!data?.native && <p className="text-xs text-ink-3">Choosing a folder works in the Android app.</p>}
+      {data?.native && (
+        <>
+          <label className="flex flex-col gap-1 text-xs">
+            Passphrase (optional; the same on every device{data.protected ? ", one is set" : ""})
+            <input
+              type="password"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              autoComplete="off"
+              className="rounded-lg border border-white/14 bg-surface p-2 text-sm text-ink"
+            />
+          </label>
+          {data.folder && <p className="text-xs">Syncing with <strong>{data.name ?? "the folder you chose"}</strong>.</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button disabled={choose.isPending} onClick={() => choose.mutate()}>
+              {data.folder ? "Choose another folder…" : "Choose a folder…"}
+            </Button>
+            {data.folder && (
+              <>
+                <Button variant="ghost" disabled={run.isPending} onClick={() => run.mutate()}>
+                  {run.isPending ? "Syncing…" : "Sync now"}
+                </Button>
+                <Button variant="ghost" onClick={() => stop.mutate()}>
+                  Stop
+                </Button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+      {choose.isError && <p className="text-xs text-red-200">{choose.error.message}</p>}
+      {data?.folder && data.last && (
+        <p className="text-xs text-ink-3">
+          Last sync {new Date(data.last.at).toLocaleString()}:{" "}
+          {data.last.ok
+            ? `${data.last.applied ?? 0} new changes, ${data.last.sent ?? 0} of yours written${data.last.packs ? ", word lists updated" : ""}${data.last.waiting ? `, ${data.last.waiting} file(s) still arriving` : ""}.`
             : data.last.error}
         </p>
       )}

@@ -171,14 +171,14 @@ def run_folder(request: Request, cfg: AppConfig = Depends(get_cfg)) -> dict[str,
 
 
 @router.post("/sync/file/export")
-def export_sync_file(body: ExportRequest, conn: Connection = Depends(get_conn)) -> Response:
+def export_sync_file(body: ExportRequest, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> Response:
     """A sync file with your changes (all of them, or what one device lacks), to move to another device."""
     from datetime import date
 
     from app.sync import files
 
     try:
-        data, count = files.export_bytes(conn, to=body.to, passphrase=body.passphrase)
+        data, count = files.export_bytes(conn, to=body.to, passphrase=body.passphrase, cfg=cfg)
     except files.SyncFileError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     name = f"lingo-{date.today().isoformat()}.lingosync"

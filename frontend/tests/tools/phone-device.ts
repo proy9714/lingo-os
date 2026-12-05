@@ -2,13 +2,16 @@
 //   node frontend/tests/tools/phone-device.ts plan.json
 // The plan names where the phone's database is kept between runs and lists steps: receive entries, keep a pack from
 // the computer, call the local API, take a snapshot, list what another device lacks. Results are written to plan.results as JSON.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { answer, LocalApiError } from "../../src/local/api.ts";
 import { exportBundle, importBundle } from "../../src/local/bundle.ts";
 import { device, missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
 import { makeBackup, readBackup } from "../../src/local/backup.ts";
-import { storePack, type PackName } from "../../src/local/packs.ts";
+import { syncFolder } from "../../src/local/folder-sync.ts";
+import { packVersions, storePack, type PackName } from "../../src/local/packs.ts";
+import type { Folder } from "../../src/sync/folder.ts";
 import { phone } from "../helpers.ts";
 
 interface Step {
@@ -24,6 +27,8 @@ interface Step {
   restore?: [string, string]; // put a backup back, then go on under a new name in the log
   readBackup?: string; // only check whether the phone would take a backup
   tables?: boolean; // every row of every table
+  folderSync?: [string, string | null]; // sync with a shared folder on disk, and its passphrase
+  packVersions?: string; // the packs the phone keeps for a language
   name?: string;
 }
 
@@ -32,6 +37,27 @@ interface Plan {
   device: string;
   results: string;
   steps: Step[];
+}
+
+/** A folder on disk, as the Android app's Folder plugin shows a chosen folder. */
+function diskFolder(root: string): Folder {
+  return {
+    where: root,
+    list: async (dir = "") => {
+      const at = join(root, dir);
+      if (!existsSync(at)) return [];
+      return readdirSync(at, { withFileTypes: true }).map((d) => {
+        const info = statSync(join(at, d.name));
+        return { name: d.name, bytes: d.isDirectory() ? 0 : info.size, modified: info.mtimeMs, dir: d.isDirectory() };
+      });
+    },
+    write: async (path, data) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), data);
+    },
+    read: async (path) => new Uint8Array(readFileSync(join(root, path))),
+    remove: async (path) => rmSync(join(root, path), { force: true }),
+  };
 }
 
 const plan = JSON.parse(readFileSync(process.argv[2], "utf-8")) as Plan;
@@ -79,7 +105,14 @@ for (const [i, step] of plan.steps.entries()) {
     const { data, entries } = await exportBundle(db, { passphrase, to });
     writeFileSync(file, data);
     results[name] = { entries };
-  } else if (step.pack) {
+  } else if (step.folderSync) {
+    try {
+      results[name] = await syncFolder(db, diskFolder(step.folderSync[0]), step.folderSync[0], step.folderSync[1]);
+    } catch (error) {
+      results[name] = { error: error instanceof Error ? error.message : String(error) };
+    }
+  } else if (step.packVersions) results[name] = packVersions(db, step.packVersions);
+  else if (step.pack) {
     const [packName, lang, version, file] = step.pack;
     storePack(db, packName, lang, version, JSON.parse(readFileSync(file, "utf-8")));
   }

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -28,6 +29,25 @@ export function usePhoneSync() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
+
+  // a shared folder, if you chose one (docs/SYNC.md, phase 6): when the app opens, every five minutes, and when you
+  // leave it, so what you just did reaches the folder; changes that come in make the pages look again
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!remoteConfig() && !usedAlone()) return;
+    const run = () => void import("../local/phone").then((m) => m.syncWithFolder()).catch(() => undefined);
+    const onData = () => void qc.invalidateQueries();
+    const first = window.setTimeout(run, 3_000);
+    const timer = window.setInterval(run, 5 * 60_000);
+    document.addEventListener("visibilitychange", run); // coming back, and leaving
+    window.addEventListener("lingo:data-changed", onData);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", run);
+      window.removeEventListener("lingo:data-changed", onData);
+    };
+  }, [qc]);
 
   useEffect(() => {
     if (isNativeApp() && !remoteConfig() && !usedAlone() && path !== "/connect") void navigate({ to: "/connect" });

@@ -5,6 +5,7 @@
 import { b64d, b64e } from "../sync/crypto.ts";
 import { device, missing, receive, versions, type Entry, type ReceiveResult } from "./changelog.ts";
 import type { LocalDb } from "./db.ts";
+import { PACK_NAMES, packVersions, storePack, type PackName } from "./packs.ts";
 import { putSetting, setting } from "./router.ts";
 
 export const FORMAT = "lingo-changes";
@@ -23,6 +24,9 @@ export interface Bundle {
   made_at: string;
   versions: Record<string, string>;
   entries: Entry[];
+  /** Only in a computer's files: the phone's offline packs ({lang: {name: {version, body}}}), for a phone that syncs
+   * without Wi-Fi (backend/app/sync/phone_packs.py). */
+  packs?: Record<string, Partial<Record<PackName, { version: string; body: unknown } | null>>>;
 }
 
 async function through(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
@@ -105,13 +109,34 @@ export async function exportBundle(db: LocalDb, options: { to?: string | null; p
   return { data: await pack(device(db), versions(db), entries, options.passphrase), entries: entries.length };
 }
 
-/** Merge a sync file in (oldest change first; those already here are skipped) and remember what its writer has. */
-export async function importBundle(db: LocalDb, data: Uint8Array, passphrase?: string | null): Promise<ReceiveResult & { from: string; made_at: string; entries: number }> {
+/** Keep the packs a computer's file carries for the languages on this phone, those whose version is new here.
+ * After the entries, so the suggestions find the items they score. Returns how many were kept. */
+export function storePacks(db: LocalDb, packs: Bundle["packs"]): number {
+  if (!packs || typeof packs !== "object") return 0;
+  let kept = 0;
+  const here = new Set(db.rows("SELECT code FROM languages").map((r) => String(r[0])));
+  for (const [lang, made] of Object.entries(packs)) {
+    if (!here.has(lang) || !made || typeof made !== "object") continue;
+    const have = packVersions(db, lang);
+    for (const name of PACK_NAMES) {
+      const pack = made[name];
+      if (!pack?.version || pack.body === undefined || have[name] === pack.version) continue;
+      storePack(db, name, lang, pack.version, pack.body);
+      kept++;
+    }
+  }
+  return kept;
+}
+
+/** Merge a sync file in (oldest change first; those already here are skipped), keep any packs it carries, and
+ * remember what its writer has. */
+export async function importBundle(db: LocalDb, data: Uint8Array, passphrase?: string | null): Promise<ReceiveResult & { from: string; made_at: string; entries: number; packs: number }> {
   const body = await unpack(data, passphrase);
   const entries = body.entries.filter((e) => e && e.hlc).sort((a, b) => (a.hlc < b.hlc ? -1 : a.hlc > b.hlc ? 1 : 0));
   const result = receive(db, entries);
+  const packs = storePacks(db, body.packs);
   if (body.device && body.device !== device(db) && body.versions && typeof body.versions === "object") {
     db.tx(() => putSetting(db, PEERS, { ...peers(db), [body.device]: body.versions }));
   }
-  return { ...result, errors: result.errors.slice(0, 20), from: body.device, made_at: body.made_at, entries: entries.length };
+  return { ...result, errors: result.errors.slice(0, 20), from: body.device, made_at: body.made_at, entries: entries.length, packs };
 }

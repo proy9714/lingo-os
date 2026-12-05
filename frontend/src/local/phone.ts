@@ -7,7 +7,7 @@
 import initSqlJs from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 
-import { hubCall, onReachability, remoteConfig, useSyncState } from "../sync/remote";
+import { hubCall, isNativeApp, onReachability, remoteConfig, useSyncState } from "../sync/remote";
 import { allPacks } from "../sync/packs";
 import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { device, missing, receive, start, versions } from "./changelog.ts";
@@ -406,4 +406,74 @@ export async function restoreBackup(data: Uint8Array): Promise<backups.BackupMan
 export async function restoreListedBackup(name: string): Promise<backups.BackupManifest> {
   const db = await open();
   return restoreBackup(await backupFolder(backupPlan(db).schedule).read(name));
+}
+
+// ------------------------------------------------------------------------------------- a shared folder (phase 6)
+
+export interface PhoneFolderSync {
+  available: boolean; // false: this device keeps no copy of its own
+  native: boolean; // in the Android app: a folder can be chosen
+  folder: string | null;
+  name: string | null;
+  protected: boolean;
+  files_read: number;
+  last: { at: string; ok: boolean; applied?: number; sent?: number; waiting?: number; packs?: number; error?: string } | null;
+}
+
+/** Changes that came in on their own (from the folder): the pages should look again. */
+export const DATA_CHANGED = "lingo:data-changed";
+
+export async function folderSyncInfo(): Promise<PhoneFolderSync> {
+  const off: PhoneFolderSync = { available: false, native: isNativeApp(), folder: null, name: null, protected: false, files_read: 0, last: null };
+  if (!wanted()) return off;
+  const db = await open();
+  const fs = await import("./folder-sync.ts");
+  const place = setting<{ folder: string; name: string } | null>(db, fs.PLACE, null);
+  const state = setting<{ folder: string; read: Record<string, unknown> } | null>(db, fs.STATE, null);
+  return {
+    ...off, available: true, folder: place?.folder ?? null, name: place?.name ?? null,
+    protected: Boolean(setting<string | null>(db, fs.PASSPHRASE, null)),
+    files_read: place && state?.folder === place.folder ? Object.keys(state.read).length : 0,
+    last: setting(db, fs.LAST, null),
+  };
+}
+
+/** Sync with this folder from now on (null: stop). Kept on this phone only, the passphrase too. */
+export async function setSyncFolder(place: { folder: string; name: string } | null, passphrase: string | null): Promise<PhoneFolderSync> {
+  const db = await open();
+  const fs = await import("./folder-sync.ts");
+  db.tx(() => {
+    putSetting(db, fs.PLACE, place);
+    putSetting(db, fs.PASSPHRASE, place ? passphrase || null : null);
+    if (!place) putSetting(db, fs.LAST, null);
+  });
+  await store(db.export());
+  return folderSyncInfo();
+}
+
+let folderSyncing: Promise<import("./folder-sync.ts").FolderSyncResult | null> | null = null;
+
+/** One sync with the chosen folder, if there is one: read what's new there, write what it lacks. */
+export function syncWithFolder(): Promise<import("./folder-sync.ts").FolderSyncResult | null> {
+  folderSyncing ??= (async () => {
+    if (restoring || !wanted()) return null;
+    const db = await open();
+    const fs = await import("./folder-sync.ts");
+    const place = setting<{ folder: string; name: string } | null>(db, fs.PLACE, null);
+    if (!place) return null;
+    const at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    let result: import("./folder-sync.ts").FolderSyncResult | null = null;
+    try {
+      result = await fs.syncFolder(db, openFolder(place.folder, place.name), place.folder, setting<string | null>(db, fs.PASSPHRASE, null));
+      putSetting(db, fs.LAST, { at, ok: true, applied: result.applied, sent: result.sent, waiting: result.waiting.length, packs: result.packs });
+    } catch (e) {
+      putSetting(db, fs.LAST, { at, ok: false, error: e instanceof Error ? e.message : String(e) });
+    }
+    await store(db.export());
+    if (result && (result.applied || result.packs)) window.dispatchEvent(new Event(DATA_CHANGED));
+    return result;
+  })().finally(() => {
+    folderSyncing = null;
+  });
+  return folderSyncing;
 }

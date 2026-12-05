@@ -26,18 +26,26 @@ def peers(conn: Connection) -> dict[str, dict[str, str]]:
     return settings_store.get(conn, PEERS, None) or {}
 
 
-def export_bytes(conn: Connection, *, to: str | None = None, passphrase: str | None = None) -> tuple[bytes, int]:
+def export_bytes(conn: Connection, *, to: str | None = None, passphrase: str | None = None, cfg: Any = None) -> tuple[bytes, int]:
+    """A sync file; with `cfg`, it also carries the phone's offline packs (the computer's files, for a phone)."""
     have = None
     if to:
         known = peers(conn)
         if to not in known:
             raise SyncFileError(f"no sync file from {to} has been read here yet: export everything instead")
         have = known[to]
-    return bundle.export(conn, have, passphrase or None)
+    made = None
+    if cfg is not None:
+        from app.sync import phone_packs
+
+        made = phone_packs.all_packs(cfg, conn)
+    return bundle.export(conn, have, passphrase or None, made)
 
 
-def export_file(conn: Connection, file: Path, *, to: str | None = None, passphrase: str | None = None) -> dict[str, Any]:
-    data, count = export_bytes(conn, to=to, passphrase=passphrase)
+def export_file(
+    conn: Connection, file: Path, *, to: str | None = None, passphrase: str | None = None, cfg: Any = None,
+) -> dict[str, Any]:
+    data, count = export_bytes(conn, to=to, passphrase=passphrase, cfg=cfg)
     file = Path(file)
     if file.suffix != bundle.SUFFIX:
         file = file.with_name(file.name + bundle.SUFFIX)
@@ -100,11 +108,30 @@ def sync_folder(cfg: Any, engine: Engine, path: Path, passphrase: str | None = N
             result = folder.sync(conn, Path(path), passphrase or None)
     except bundle.BundleError as exc:
         raise SyncFileError(str(exc)) from exc
+    result["packs"] = _folder_packs(cfg, engine, Path(path), passphrase or None)
     if result["applied"]:
         with engine.connect() as conn:
             arrived, _ = changelog.missing(conn, before, limit=50_000)
         after_receive(cfg, engine, arrived)
     return result
+
+
+def _folder_packs(cfg: Any, engine: Engine, path: Path, passphrase: str | None) -> bool:
+    """Put the phone's offline packs in the folder too (only when they changed), for a phone that syncs through it."""
+    import logging
+
+    from app.sync import phone_packs
+
+    try:
+        with engine.connect() as conn:
+            made = phone_packs.all_packs(cfg, conn)
+        if not made:
+            return False
+        with engine.begin() as conn:
+            return folder.write_packs(conn, path, made, passphrase)
+    except Exception:  # noqa: BLE001 - packs are a convenience: the folder sync itself went through
+        logging.getLogger("lingo.sync").warning("couldn't put the phone's packs in the sync folder", exc_info=True)
+        return False
 
 
 def sync_configured(cfg: Any, engine: Engine) -> dict[str, Any] | None:

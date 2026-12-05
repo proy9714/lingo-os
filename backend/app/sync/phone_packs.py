@@ -159,3 +159,28 @@ def packs(cfg: AppConfig, conn: Connection, dict_conn: Connection, lang: str, ha
         else:
             out[name] = pack
     return out
+
+
+def all_packs(cfg: AppConfig, conn: Connection) -> dict[str, dict[str, Any]]:
+    """Every pack for every language you're learning, as sync files and the shared folder carry them to a phone that
+    syncs without Wi-Fi: {lang: {name: {version, body}}}. A pack that can't be made now is left out."""
+    from app.db.engine import make_engine
+
+    langs = [str(r[0]) for r in conn.execute(text("SELECT code FROM languages WHERE enabled = 1 ORDER BY position"))]
+    if not langs:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    dict_engine = make_engine(cfg.dict_db_path)
+    try:
+        with dict_engine.connect() as dict_conn:
+            for lang in langs:
+                made = {name: pack for name, pack in packs(cfg, conn, dict_conn, lang, {}).items() if pack and pack.get("version")}
+                if made:
+                    out[lang] = made
+    finally:
+        dict_engine.dispose()
+    return out
+
+
+def pack_versions(made: dict[str, dict[str, Any]]) -> dict[str, dict[str, str]]:
+    return {lang: {name: str(p["version"]) for name, p in packs_.items()} for lang, packs_ in made.items()}
