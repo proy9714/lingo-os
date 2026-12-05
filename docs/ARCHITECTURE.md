@@ -432,6 +432,10 @@ Hours alone are a weak signal. The first estimate is built in four layers, and e
 Layers 1–3 produce a starting range, and layer 4 measures it. After that, how you use the app keeps the estimate current: lookups, finished and abandoned items, tutor turns, and the weekly `evolve` recalibration. Every estimate is shown as a range with a confidence value.
 
 ### 6.13 Laptop + Android phone, with sync
+> **Moving on (Dec 2026):** every device becomes a full peer with its own copy of your data, and devices swap a
+> change log instead of the phone depending on the laptop. Phase 1, the change log, is in place. See
+> [SYNC.md](SYNC.md) for the design and the phases. The hub model below describes the current phone app.
+
 **Model: the laptop is the hub, and the phone is a full client that also works offline.**
 
 | | Laptop (hub) | Android phone |

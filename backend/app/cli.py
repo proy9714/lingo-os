@@ -913,6 +913,55 @@ def import_tracker(
 
 # ------------------------------------------------------------------ releases
 
+changes_app = typer.Typer(help="The change log every device keeps of your data (docs/SYNC.md).", no_args_is_help=True)
+app.add_typer(changes_app, name="changes")
+
+
+@changes_app.command("status")
+def changes_status(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
+    """How many changes this computer has recorded, by kind. Read-only."""
+    from app.main import bootstrap
+    from app.sync import changelog
+
+    cfg = load_config()
+    with bootstrap(cfg).connect() as conn:
+        info = changelog.summary(conn)
+    if as_json:
+        _emit_json(info)
+        return
+    console.print(f"Device {info['device']} · recording {'on' if info['recording'] else 'OFF'} · {info['entries']:,} changes")
+    table = Table(title="Changes by kind")
+    for column in ("Kind", "Insert", "Update", "Delete"):
+        table.add_column(column)
+    for entity, ops in info["by_entity"].items():
+        table.add_row(entity, *(f"{ops.get(op, 0):,}" for op in ("insert", "update", "delete")))
+    console.print(table)
+
+
+@changes_app.command("verify")
+def changes_verify(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
+    """Rebuild your data from the change log in a temporary database and check it matches. Changes nothing."""
+    import tempfile
+
+    from app.main import bootstrap
+    from app.sync import changelog
+
+    cfg = load_config()
+    engine = bootstrap(cfg)
+    with tempfile.TemporaryDirectory() as tmp, engine.connect() as conn:
+        result = changelog.verify(conn, Path(tmp))
+    if as_json:
+        _emit_json(result)
+    elif result["identical"]:
+        console.print(f"[green]Identical[/]: replaying {result['entries']:,} changes rebuilds exactly your data.")
+    else:
+        console.print("[red]Different[/]: replaying the log does not rebuild your data.")
+        for item in result["differences"] + result["errors"]:
+            console.print(f"  {json.dumps(item, ensure_ascii=False)[:300]}")
+    if not result["identical"]:
+        raise typer.Exit(1)
+
+
 release_app = typer.Typer(help="Publish a release to GitHub (with the Android APK).", no_args_is_help=True)
 app.add_typer(release_app, name="release")
 

@@ -89,7 +89,8 @@ CREATE TABLE progress_reports (
   adjustments_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(adjustments_json)), -- what changed & why
   llm_model        TEXT,
   markdown_path    TEXT,                                 -- data/reports/2026-W48.md
-  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  gid            TEXT                                    -- global id, the same on every device (0009, app/sync/changelog.py)
 );
 
 -- Immutable history of the profile, for charts and rollback.
@@ -168,7 +169,8 @@ CREATE TABLE goals (
   modality       TEXT CHECK (modality IN ('listening','reading','speaking','writing')),
   target         REAL NOT NULL,
   active         INTEGER NOT NULL DEFAULT 1,
-  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  gid            TEXT                                    -- global id, the same on every device (0009, app/sync/changelog.py)
 );
 
 -- Topics you care about; drive content discovery and tutor small talk.
@@ -335,7 +337,8 @@ CREATE TABLE collections (
   cover_path     TEXT,
   subscribed     INTEGER NOT NULL DEFAULT 0,             -- update-content pulls new items
   metadata_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata_json)),
-  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  gid            TEXT                                    -- global id, the same on every device (0009, app/sync/changelog.py)
 );
 
 -- Where `update-content` looks (seeded from config/sources.yaml, editable in UI).
@@ -393,6 +396,7 @@ CREATE TABLE content_items (
   last_opened_at    TEXT,
   finished_at       TEXT,
   progress_hlc      TEXT,                                -- clock of the last progress/status edit (phone vs laptop)
+  gid               TEXT,                                -- global id, the same on every device (0009, app/sync/changelog.py)
   UNIQUE (source, external_id)
 );
 CREATE INDEX ix_content_lang_status ON content_items(language_code, status, type);
@@ -707,7 +711,8 @@ CREATE TABLE grammar_evidence (
   original_text     TEXT,
   corrected_text    TEXT,
   note              TEXT,
-  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  gid            TEXT                                    -- global id, the same on every device (0009, app/sync/changelog.py)
 );
 CREATE INDEX ix_grammar_evidence_point ON grammar_evidence(grammar_point_id, created_at);
 
@@ -728,7 +733,8 @@ CREATE TABLE shadow_clips (
   analysis_json     TEXT CHECK (analysis_json IS NULL OR json_valid(analysis_json)), -- pitch contour, energy
   favorite          INTEGER NOT NULL DEFAULT 0,
   practice_count    INTEGER NOT NULL DEFAULT 0,
-  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  gid            TEXT                                    -- global id, the same on every device (0009, app/sync/changelog.py)
 );
 
 CREATE TABLE shadow_attempts (
@@ -883,3 +889,34 @@ CREATE TABLE offline_packs (
   built_at         TEXT,
   PRIMARY KEY (device_id, content_item_id)
 );
+
+-- =====================================================================
+-- 14. CHANGE LOG  (every device a full peer; docs/SYNC.md, migration 0009)
+--     Triggers named cl_<table>_{insert,update,rekey,delete} on every synced
+--     table write one entry per changed row. They are GENERATED from the
+--     specification in backend/app/sync/changelog.py and not repeated here;
+--     test_changelog.py checks the migrated database still matches it.
+-- =====================================================================
+
+-- This device's hybrid logical clock, advanced by the triggers themselves.
+CREATE TABLE sync_clock (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),
+  device       TEXT NOT NULL DEFAULT '',                 -- this device's id (data/device.json)
+  millis       INTEGER NOT NULL DEFAULT 0,               -- clock: wall-clock ms ...
+  counter      INTEGER NOT NULL DEFAULT 0,               -- ... and a tie-breaking counter
+  capture      INTEGER NOT NULL DEFAULT 0,               -- 1 = triggers record changes (0 while replaying)
+  baseline_at  TEXT                                      -- when rows that existed before 0009 were recorded
+);
+
+-- One entry per inserted, updated or deleted row of your data, named by global keys.
+CREATE TABLE change_log (
+  seq         INTEGER PRIMARY KEY,                       -- order written on this device
+  hlc         TEXT NOT NULL UNIQUE,                      -- '<ms>-<counter>-<device>': sorts in time, is the entry's id
+  device_id   TEXT NOT NULL,                             -- the device the change was made on
+  entity      TEXT NOT NULL,                             -- table name
+  entity_key  TEXT NOT NULL CHECK (json_valid(entity_key)), -- global key: ["de"], [["de","anrufen",""]], ["<gid>"]
+  op          TEXT NOT NULL CHECK (op IN ('insert','update','delete')),
+  data_json   TEXT CHECK (data_json IS NULL OR json_valid(data_json)) -- insert: whole row; update: changed columns
+);
+CREATE INDEX ix_change_log_entity ON change_log(entity, entity_key);
+CREATE INDEX ix_change_log_device ON change_log(device_id, hlc);

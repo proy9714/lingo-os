@@ -16,7 +16,9 @@ from app.sync.ids import new_ulid
 def seed(conn: Connection, cfg: AppConfig) -> None:
     from app.config import forget_added_languages
     from app.services import languages
+    from app.sync import changelog
 
+    changelog.start(conn, hub_device_id(cfg.data_dir))  # before any write below, so the log has every change
     if not conn.execute(text("SELECT COUNT(*) FROM languages")).scalar():
         for code in cfg.starting_languages:  # a brand-new data folder (tests, or codes listed in config/app.yaml)
             languages.add_row(conn, code, None)
