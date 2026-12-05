@@ -13,8 +13,8 @@ the entries the other lacks and merge them so they end up equal, whatever order 
 | 2 | Two-way sync: devices swap the entries the other is missing; merge rules for changes made on both sides | **done** |
 | 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | **done** |
 | 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | **done** |
-| 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | next |
-| 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | |
+| 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | **done** |
+| 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | next |
 | 7 | Optional accounts: a server that only stores the encrypted entries | |
 
 Heavy work (Whisper, manga OCR, video downloads, deep discovery, AI) stays on the computer. Its results reach the
@@ -47,7 +47,8 @@ list (titles, status, progress, likes).
 
 `NOT_SYNCED` in the same file lists every other table and why. In short:
 * word dictionary data (recreated from the word's key);
-* content bodies (texts, transcripts, manga pages), which will travel as files;
+* content bodies (transcripts, books, manga pages), which travel as files; the paragraphs of a text or article you
+  added yourself do sync (`content_chunks`, phase 5);
 * scores each device recomputes;
 * imports, jobs, the AI cache and usage, which belong to the machine that did them.
 
@@ -172,6 +173,33 @@ finished, dismissed or disliked, and with the texts the phone scored itself plac
 Tests: `frontend/tests/engine.test.ts`, and `backend/tests/test_phone_copy.py`, which checks the phone's overview,
 level, starting point, library and suggestions against the computer's API on the same data.
 
+## The phone adds content itself (phase 5)
+
+Away from the computer, or with no computer at all, the phone adds and reads texts on its own
+(`frontend/src/local/content-routes.ts`):
+
+* **Pasted text** and **an article from a link** become library items with their paragraphs. The phone fetches the
+  page itself (natively in the Android app, so any site can be read) and keeps the article's paragraphs, title,
+  picture and site (`documents.ts`; the computer uses a full article extractor, the phone takes the article's
+  paragraphs).
+* **Podcasts:** following a show by its feed address and checking for new episodes (at most every 12 hours unless
+  asked) read the RSS feed on the phone. The list of shows and their episodes always comes from the phone's copy.
+* **Words.** The phone splits text into words and sentences with the system's own word splitter (`Intl.Segmenter`,
+  which knows Japanese and Chinese words too: `words.ts`). It has no lemmatiser: a word's lemma is its form as
+  written, lower-cased, except a German noun's capital. That is enough to colour the words you know and to look them
+  up, and to score the text for your level (`analyzer_version = 'phone-1'`, kept on the phone).
+* **Reading.** A text with its paragraphs on the phone is shown page by page with every word coloured and clickable,
+  as on the computer. While the computer is in reach it shows the texts it analysed itself (with real lemmas and,
+  in Japanese, readings); the phone shows the ones it analysed, and every text when the computer is out of reach.
+
+**Texts travel.** The paragraphs of texts and articles you added (`origin = 'user_added'`, type `text` or `article`)
+sync like the rest (`content_chunks`), so a text pasted on either device can be read on both. When one arrives, the
+computer queues its own analysis (`app/sync/arrivals.py`, run after entries arrive in any way), and its result
+(word count, analysis done) comes back to the phone at the next sync.
+
+Tests: `frontend/tests/content.test.ts`, and in `backend/tests/test_sync_merge.py`, a text added on one device that
+arrives with its paragraphs and is analysed there.
+
 ## Known gaps
 
 * **Phone outbox.** Changes an older phone app sends through the outbox (and a new one sends while its copy is
@@ -179,6 +207,8 @@ level, starting point, library and suggestions against the computer's API on the
   entries instead, under their own name.
 * **Suggestions offline** are the computer's last ranking: your taste and the variety rules are applied on the
   computer only.
-* **Text bodies.** The copy holds every item's details, not the text of books and articles: reading one needs the
-  computer, or a copy saved offline. Phase 5 syncs the texts you add yourself.
+* **Text bodies.** The copy holds every item's details, but of the texts only those you added yourself: reading a
+  book or a video's transcript needs the computer, or a copy saved offline.
+* **Words on the phone** are their written forms (no lemmatiser, no Japanese readings) until the computer analyses
+  the text; the phone keeps its own analysis of a text it added.
 * **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.

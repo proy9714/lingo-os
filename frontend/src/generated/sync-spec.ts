@@ -169,6 +169,21 @@ export const SYNC_SPEC: SyncSpec = {
    }
   },
   {
+   "table": "content_chunks",
+   "key": [
+    "content_item_id",
+    "seq"
+   ],
+   "refs": {
+    "content_item_id": "content_item"
+   },
+   "local": [],
+   "assign": null,
+   "only": "X.content_item_id IN (SELECT id FROM content_items WHERE origin = 'user_added' AND type IN ('text', 'article'))",
+   "sums": [],
+   "maxes": {}
+  },
+  {
    "table": "proficiency_profiles",
    "key": [
     "language_code"

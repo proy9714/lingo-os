@@ -80,13 +80,16 @@ switching to the release APK (and the other way round).
 The app keeps its own copy of your data on the phone ([SYNC.md](SYNC.md), "The phone's own copy"). After the first
 full sync with the laptop or server, your shelves, words, settings and time come from the phone itself, so they work
 with no connection at all, and changes made on either side meet up at the next sync (each side's later change wins,
-counts add up, reading progress never goes backwards). Search, discovery, AI and the tutor still need the laptop or
-server.
+counts add up, reading progress never goes backwards). Texts and articles you add on the phone, and podcasts you
+follow there, work with no computer too, and reach the computer at the next sync. Search, deep discovery, AI and the
+tutor still need the laptop or server.
 
 ### On the phone alone
 
 No computer yet? The app's first screen has **Use on this phone alone**. Choose a language from the catalogue and
-use the app: the timer and manual logs, today's time against your goal, word statuses. Pair a computer later
+use the app: the timer and manual logs, today's time against your goal, word statuses, the Level Lab, and texts you
+add yourself: paste a text, add an article from a link, or follow a podcast by its feed address. The phone splits
+texts into words itself, so you can read them with every word coloured and look words up. Pair a computer later
 (`/connect`) and both sets of data join up; the computer then installs the word splitter and dictionary for any
 language you added on the phone.
 

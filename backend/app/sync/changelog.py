@@ -98,6 +98,12 @@ ENTITIES: tuple[Entity, ...] = (
         "ELSE lower(hex(randomblob(16))) END",
         maxes={"progress": ("position_ref",)},
     ),
+    # the paragraphs of a text or article you added (on the phone too, phase 5), so every device can read it; the
+    # rest of the library's text (subtitles, books) comes from the files and services each device has
+    Entity(
+        "content_chunks", ("content_item_id", "seq"), refs={"content_item_id": "content_item"},
+        only="X.content_item_id IN (SELECT id FROM content_items WHERE origin = 'user_added' AND type IN ('text', 'article'))",
+    ),
     Entity("proficiency_profiles", ("language_code",)),
     Entity("progress_reports", ("gid",), assign="gid"),
     Entity("profile_snapshots", ("language_code", "profile_version"), refs={"report_id": "progress_report"}),
@@ -150,7 +156,6 @@ NOT_SYNCED: dict[str, str] = {
     "lexemes": "a word's identity: recreated from its key (language, lemma, reading)",
     "transcripts": "content body: travels as files",
     "transcript_cues": "content body: travels as files",
-    "content_chunks": "content body: travels as files",
     "content_fts": "search index over content_chunks",
     "manga_pages": "content body: travels as files",
     "manga_text_blocks": "content body: travels as files",

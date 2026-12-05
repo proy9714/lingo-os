@@ -280,3 +280,42 @@ def test_missing_pages_in_order_and_receiving_twice_changes_nothing(devices: lis
         first = changelog.receive(conn, everything)
         again = changelog.receive(conn, everything)
     assert not first["errors"] and again["duplicates"] == len(everything) and again["applied"] == 0
+
+
+def test_a_text_added_on_one_device_arrives_with_its_paragraphs_and_is_analysed_there(devices, tmp_path) -> None:
+    """Phase 5: the paragraphs of a text you added sync (and only those: other text comes from files each device has);
+    the computer queues its own analysis of a text that arrived."""
+    from app.sync.arrivals import after_receive
+
+    laptop, phone_, _ = devices
+    with phone_.tx() as conn:
+        item = conn.execute(text(
+            "INSERT INTO content_items (language_code, type, title, origin, source) VALUES ('de', 'text', 'Notiz', 'user_added', 'paste')"
+        )).lastrowid
+        book = conn.execute(text(
+            "INSERT INTO content_items (language_code, type, title, origin, source, external_id) "
+            "VALUES ('de', 'epub', 'Buch', 'user_added', 'epub', 'b.epub')"
+        )).lastrowid
+        for seq, para in enumerate(["Erster Absatz.", "Zweiter Absatz."]):
+            conn.execute(text("INSERT INTO content_chunks (content_item_id, seq, locator, text) VALUES (:i, :s, :l, :t)"),
+                         {"i": item, "s": seq, "l": f"s0:p{seq}", "t": para})
+            conn.execute(text("INSERT INTO content_chunks (content_item_id, seq, locator, text) VALUES (:i, :s, :l, :t)"),
+                         {"i": book, "s": seq, "l": f"s0:p{seq}", "t": para})
+        sent = [e for e in changelog.entries(conn)]
+    assert sum(1 for e in sent if e["entity"] == "content_chunks") == 2  # the book's text stays with its file
+    with laptop.tx() as conn:
+        assert changelog.receive(conn, sent)["errors"] == []
+    with laptop.tx() as conn:
+        there = conn.execute(text("SELECT id FROM content_items WHERE title = 'Notiz'")).scalar()
+        assert conn.execute(text("SELECT group_concat(text, '|') FROM content_chunks WHERE content_item_id = :i"),
+                            {"i": there}).scalar() == "Erster Absatz.|Zweiter Absatz."
+    from types import SimpleNamespace
+
+    texts = [e for e in sent if e["entity"] != "languages"]  # (a language arriving would fetch its tools)
+    assert after_receive(SimpleNamespace(), laptop.engine, texts)["analysing"] == 1
+    assert after_receive(SimpleNamespace(), laptop.engine, texts)["analysing"] == 0  # queued once
+    with laptop.tx() as conn:
+        payload = conn.execute(text("SELECT payload_json FROM jobs WHERE kind = 'analyze_content'")).scalar()
+    assert json.loads(payload) == {"item_id": there}
+    sync_all(devices)
+    assert_same(devices, tmp_path)

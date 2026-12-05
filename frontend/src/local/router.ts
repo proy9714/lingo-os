@@ -16,6 +16,7 @@ export interface Context {
   now?: () => Date;
   defaultGoalMinutes?: number;
   alone?: boolean; // the phone is used without a computer
+  offline?: boolean; // the computer can't be reached just now
 }
 
 export type Query = URLSearchParams;

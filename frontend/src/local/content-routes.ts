@@ -1,0 +1,343 @@
+// The phone adds content itself (docs/SYNC.md, phase 5): a pasted text, an article from a link, the episodes of the
+// podcasts you follow; and it shows any text it holds as clickable, coloured pages. Ports of the computer's handlers
+// (backend/app/api/content.py, nlp.py, podcasts.py; services/reading.py, content.py, podcasts.py), with the phone's own
+// word splitter (words.ts).
+//
+// When the computer is in reach it does these itself (its language tools find each word's lemma and, in Japanese, its
+// reading); the phone does them when it isn't, or when it's used alone, and for the texts it analysed itself.
+import type { LocalDb } from "./db.ts";
+import { cleanTitle, type Doc, DocumentError, extractArticle, fetchText, parsePodcast, parseText, type Podcast } from "./documents.ts";
+import { scoreItems } from "./engine.ts";
+import { ensureLexeme } from "./changelog.ts";
+import { getItem } from "./api.ts";
+import { bestRank } from "./packs.ts";
+import { int, LocalApiError, NotHere, nowOf, pyJson, pyRound, requireLanguage, route, type Context } from "./router.ts";
+import { analyze, annotate, annotateSegments } from "./words.ts";
+
+export const PHONE_ANALYZER = "phone-1";
+const PAGE_CHARS = 2400;
+const IMAGE_MARK = "@img:";
+
+// ------------------------------------------------------------------------------------------------ analysing a text
+
+/** Count the item's words (the phone's own analysis, kept on the phone) and score it for your level. */
+export function analyseItem(db: LocalDb, itemId: number): void {
+  const item = getItem(db, itemId);
+  const lang = String(item.language);
+  const segments = db.rows("SELECT text FROM content_chunks WHERE content_item_id = ? ORDER BY seq", [itemId]).map((r) => String(r[0]));
+  if (!segments.some((s) => s.trim())) return;
+  const { tokens } = analyze(lang, segments.join("\n"));
+  const counts = new Map<string, { lemma: string; count: number; rank: number | null }>();
+  for (const token of tokens) {
+    if (!token.learnable) continue;
+    const known = counts.get(token.lemma);
+    if (known) known.count += 1;
+    else counts.set(token.lemma, { lemma: token.lemma, count: 1, rank: bestRank(db, lang, token.lemma, token.forms) });
+  }
+  const words = tokens.filter((t) => t.is_word).length;
+  const ranks = [...counts.values()].flatMap((c) => Array<number>(c.count).fill(c.rank ?? 100_000)).sort((a, b) => a - b);
+  const pct = (q: number) => (ranks.length ? ranks[Math.min(ranks.length - 1, Math.floor(q * ranks.length))] : null);
+  db.tx(() => {
+    db.run("DELETE FROM content_lemmas WHERE content_item_id = ?", [itemId]);
+    for (const c of counts.values()) {
+      const lexemeId = ensureLexeme(db, lang, c.lemma, "", "", c.rank);
+      db.run("INSERT INTO content_lemmas (content_item_id, lexeme_id, count) VALUES (?, ?, ?)", [itemId, lexemeId, c.count]);
+    }
+    db.run(
+      "INSERT INTO content_analysis (content_item_id, text_source, analyzer_version, token_count, unique_lemmas, sample_ratio, " +
+        "avg_sentence_len, rank_p50, rank_p90, rank_p95) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?) ON CONFLICT(content_item_id) DO UPDATE SET " +
+        "text_source = excluded.text_source, analyzer_version = excluded.analyzer_version, token_count = excluded.token_count, " +
+        "unique_lemmas = excluded.unique_lemmas, sample_ratio = 1, avg_sentence_len = excluded.avg_sentence_len, " +
+        "rank_p50 = excluded.rank_p50, rank_p90 = excluded.rank_p90, rank_p95 = excluded.rank_p95, " +
+        "analyzed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+      [itemId, item.type, PHONE_ANALYZER, ranks.length, counts.size, pyRound(words / Math.max(1, segments.length), 1), pct(0.5), pct(0.9), pct(0.95)],
+    );
+    // the word count travels to the computer; the analysis itself stays here (the computer makes its own)
+    db.run("UPDATE content_items SET word_count = ? WHERE id = ?", [words, itemId]);
+    scoreItems(db, lang, [itemId]);
+  });
+}
+
+/** Store a document as a library item and its paragraphs (services/reading.py import_document). */
+export function importDocument(db: LocalDb, lang: string, doc: Doc, type: string, source: string, sourceUrl: string | null = null): number {
+  if (sourceUrl) {
+    const existing = db.value<number>("SELECT id FROM content_items WHERE source = ? AND external_id = ?", [source, sourceUrl]);
+    if (existing !== null) return existing;
+  }
+  const id = db.tx(() => {
+    const itemId = db.run(
+      "INSERT INTO content_items (language_code, type, title, creator, origin, source, source_url, external_id, page_count) " +
+        "VALUES (?, ?, ?, ?, 'user_added', ?, ?, ?, 1)",
+      [lang, type, doc.title.slice(0, 300), doc.author, source, sourceUrl, sourceUrl],
+    ).lastId;
+    doc.paragraphs.forEach((paragraph, i) => {
+      db.run("INSERT INTO content_chunks (content_item_id, seq, locator, text) VALUES (?, ?, ?, ?)", [itemId, i, `s0:p${i}`, paragraph]);
+    });
+    const meta = Object.fromEntries(([["image", doc.image], ["site", doc.site]] as const).filter(([, v]) => v));
+    if (Object.keys(meta).length) {
+      db.run("UPDATE content_items SET metadata_json = json_patch(metadata_json, ?) WHERE id = ?", [pyJson(meta, false), itemId]);
+    }
+    return itemId;
+  });
+  analyseItem(db, id);
+  return id;
+}
+
+/** The phone answers when the computer is out of reach, or for what it analysed itself (the computer may not have it yet). */
+function mine(db: LocalDb, itemId: number, ctx: Context): void {
+  if (ctx.alone || ctx.offline) return;
+  const phone = db.value("SELECT 1 FROM content_analysis WHERE content_item_id = ? AND analyzer_version = ?", [itemId, PHONE_ANALYZER]);
+  if (phone === null) throw new NotHere();
+}
+
+// ------------------------------------------------------------------------------------------------ adding texts
+
+route("POST", /^\/api\/content\/text$/, (db, _m, _q, body) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const title = String(body?.title ?? "").trim();
+  const text = String(body?.text ?? "");
+  if (!title || title.length > 200) throw new LocalApiError(422, "a title of 1 to 200 characters");
+  if (!text || text.length > 200_000) throw new LocalApiError(422, "a text of up to 200,000 characters");
+  let doc: Doc;
+  try {
+    doc = parseText(title, text);
+  } catch (error) {
+    throw new LocalApiError(422, (error as Error).message);
+  }
+  const id = importDocument(db, lang, doc, "text", "paste");
+  return { ...getItem(db, id), analysing_in_background: false };
+}, "offline");
+
+route("POST", /^\/api\/content\/article$/, async (db, _m, _q, body) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const url = String(body?.url ?? "");
+  if (!/^https?:\/\//.test(url) || url.length > 1000) throw new LocalApiError(422, "an address starting with https://");
+  let doc: Doc;
+  try {
+    doc = extractArticle(await fetchText(url), url);
+  } catch (error) {
+    throw new LocalApiError(422, error instanceof DocumentError ? error.message : "could not read that page");
+  }
+  const id = importDocument(db, lang, doc, "article", "web", url);
+  return { ...getItem(db, id), analysing_in_background: false };
+}, "offline");
+
+route("POST", /^\/api\/nlp\/tokenize$/, (db, _m, _q, body) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const text = String(body?.text ?? "");
+  if (!text || text.length > 20_000) throw new LocalApiError(422, "a text of 1 to 20,000 characters");
+  return annotate(db, lang, text);
+}, "offline");
+
+// ------------------------------------------------------------------------------------------------ reading
+
+/** Page boundaries: a new page at each section start or every ~2,400 characters (services/reading.py). */
+function pages(db: LocalDb, itemId: number) {
+  const out: { n: number; start: number; end: number; chars: number; title: string | null }[] = [];
+  let current: (typeof out)[number] | null = null;
+  let section: string | null = null;
+  for (const [seq, locator, text] of db.rows("SELECT seq, locator, text FROM content_chunks WHERE content_item_id = ? ORDER BY seq", [itemId])) {
+    const loc = String(locator);
+    const thisSection = loc.split(":", 1)[0];
+    const title = loc.includes("|") ? loc.slice(loc.indexOf("|") + 1) : null;
+    const newSection = thisSection !== section;
+    if (current === null || newSection || current.chars + String(text).length > PAGE_CHARS) {
+      current = { n: out.length + 1, start: Number(seq), end: Number(seq), chars: 0, title: newSection ? title : null };
+      out.push(current);
+    }
+    current.end = Number(seq);
+    current.chars += String(text).length;
+    section = thisSection;
+  }
+  return out;
+}
+
+function hasText(db: LocalDb, itemId: number) {
+  if (db.value("SELECT 1 FROM content_chunks WHERE content_item_id = ? LIMIT 1", [itemId]) === null) throw new NotHere();
+}
+
+route("GET", /^\/api\/content\/(\d+)\/pages$/, (db, m, _q, _b, ctx) => {
+  const id = Number(m[1]);
+  hasText(db, id);
+  mine(db, id, ctx);
+  const all = pages(db, id);
+  return { total: all.length, pages: all.map((p) => ({ n: p.n, title: p.title })) };
+});
+
+route("GET", /^\/api\/content\/(\d+)\/page\/(\d+)$/, (db, m, q, _b, ctx) => {
+  const id = Number(m[1]);
+  hasText(db, id);
+  mine(db, id, ctx);
+  const item = getItem(db, id);
+  const all = pages(db, id);
+  const number = Math.max(1, Math.min(Number(m[2]), all.length));
+  const bounds = all[number - 1];
+  const paragraphs: Record<string, unknown>[] = db
+    .rows("SELECT seq, locator, text FROM content_chunks WHERE content_item_id = ? AND seq BETWEEN ? AND ? ORDER BY seq", [id, bounds.start, bounds.end])
+    .map(([seq, locator, text]) => ({ seq, locator, text }));
+  const { tokens, summary } = annotateSegments(db, String(item.language), paragraphs.map((p) => String(p.text)));
+  paragraphs.forEach((paragraph, i) => {
+    paragraph.tokens = tokens[i];
+    const locator = String(paragraph.locator);
+    if (locator.includes(IMAGE_MARK)) paragraph.image = locator.split(IMAGE_MARK)[1].replace("%7C", "|");
+  });
+  if (q.get("peek") !== "true") {
+    db.run("UPDATE content_items SET position_ref = ?, last_opened_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?", [`page:${number}`, id]);
+  }
+  return { item, page: number, pages: all.length, title: bounds.title, paragraphs, summary };
+});
+
+// ------------------------------------------------------------------------------------------------ podcasts
+
+const REFRESH_HOURS = 12;
+const [MIN_MINUTES, MAX_MINUTES] = [2, 300];
+
+function showOf(db: LocalDb, collectionId: number) {
+  const row = db.rows(
+    "SELECT c.id, c.title, c.creator, c.source_url, c.metadata_json, c.subscribed, " +
+      "(SELECT COUNT(*) FROM content_items e WHERE e.collection_id = c.id), " +
+      "(SELECT COUNT(*) FROM content_items e WHERE e.collection_id = c.id AND (e.status = 'finished' OR EXISTS " +
+      " (SELECT 1 FROM activity_sessions s WHERE s.content_item_id = e.id))), " +
+      "(SELECT MAX(published_at) FROM content_items e WHERE e.collection_id = c.id) FROM collections c WHERE c.id = ? AND c.kind = 'podcast'",
+    [collectionId],
+  )[0];
+  if (!row) throw new LocalApiError(404, "no such show");
+  const meta = JSON.parse(String(row[4] || "{}"));
+  return {
+    id: row[0], title: row[1], author: row[2], feed_url: row[3], image: meta.image ?? null, description: meta.description ?? null,
+    link: meta.link ?? null, subscribed: Boolean(row[5]), episodes: row[6], listened: row[7], latest: row[8],
+  };
+}
+
+function published(value: string | null): string | null {
+  if (!value) return null;
+  const t = Date.parse(value);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+}
+
+/** The key to store an episode under, or null when this show has it already (services/podcasts.py _episode_key). */
+function episodeKey(db: LocalDb, collectionId: number, guid: string): string | null {
+  const owner = db.rows("SELECT collection_id FROM content_items WHERE source = 'podcast' AND external_id = ?", [guid])[0];
+  if (!owner) return guid;
+  if (Number(owner[0]) === collectionId) return null;
+  const gid = db.value<string>("SELECT gid FROM collections WHERE id = ?", [collectionId]);
+  const scoped = `${gid ?? collectionId}:${guid}`;
+  return db.value("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = ?", [scoped]) === null ? scoped : null;
+}
+
+function storeEpisodes(db: LocalDb, lang: string, collectionId: number, show: Podcast, origin: string): number {
+  let added = 0;
+  db.tx(() => {
+    for (const ep of show.episodes) {
+      if (ep.duration_sec && !(MIN_MINUTES * 60 <= ep.duration_sec && ep.duration_sec <= MAX_MINUTES * 60)) continue;
+      const key = episodeKey(db, collectionId, ep.guid);
+      if (key === null) continue;
+      const meta = {
+        enclosure_url: ep.audio_url, enclosure_type: ep.audio_type, enclosure_bytes: ep.audio_bytes, image: ep.image,
+        description: ep.description, link: ep.link, transcript_urls: [],
+      };
+      const result = db.run(
+        "INSERT OR IGNORE INTO content_items (language_code, type, title, creator, collection_id, collection_index, origin, source, " +
+          "source_url, external_id, duration_sec, published_at, status, metadata_json, analysis_status) " +
+          "VALUES (?, 'podcast_episode', ?, ?, ?, ?, ?, 'podcast', ?, ?, ?, ?, ?, ?, 'pending')",
+        [lang, ep.title, show.title, collectionId, ep.number, origin, ep.link ?? ep.audio_url, key, ep.duration_sec,
+          published(ep.published), origin === "user_added" ? "library" : "candidate", pyJson(meta)],
+      );
+      if (result.changes) added += 1;
+    }
+  });
+  return added;
+}
+
+const markFetched = (db: LocalDb, collectionId: number, now: Date) =>
+  db.run("UPDATE collections SET metadata_json = json_set(metadata_json, '$.fetched_at', ?) WHERE id = ?", [now.toISOString(), collectionId]);
+
+async function readShow(url: string): Promise<Podcast> {
+  try {
+    return parsePodcast(await fetchText(url));
+  } catch (error) {
+    throw new LocalApiError(422, error instanceof DocumentError ? error.message : "could not read that feed");
+  }
+}
+
+route("GET", /^\/api\/podcasts$/, (db, _m, q) => {
+  const lang = requireLanguage(db, q.get("lang"));
+  const ids = db.rows("SELECT id FROM collections WHERE language_code = ? AND kind = 'podcast' AND subscribed = 1 ORDER BY title", [lang]);
+  return { shows: ids.map((r) => showOf(db, Number(r[0]))) };
+});
+
+route("GET", /^\/api\/podcasts\/(\d+)\/episodes$/, (db, m, q) => {
+  const id = Number(m[1]);
+  const offset = int(q.get("offset"), 0, 0, 1_000_000);
+  const limit = int(q.get("limit"), 30, 1, 100);
+  const show = showOf(db, id);
+  const rows = db.rows(
+    "SELECT id FROM content_items WHERE collection_id = ? AND type = 'podcast_episode' ORDER BY COALESCE(published_at, added_at) DESC LIMIT ? OFFSET ?",
+    [id, limit, offset],
+  );
+  const total = Number(db.value("SELECT COUNT(*) FROM content_items WHERE collection_id = ?", [id]) ?? 0);
+  const items = rows.map((r) => getItem(db, Number(r[0])));
+  return { show, total, items, next_offset: offset + items.length < total ? offset + items.length : null };
+});
+
+route("POST", /^\/api\/podcasts\/subscribe$/, async (db, _m, _q, body, ctx) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const url = String(body?.feed_url ?? "").trim();
+  if (!/^https?:\/\/[^/]+/.test(url)) throw new LocalApiError(422, "that isn't a feed address (it should start with https://)");
+  const show = await readShow(url);
+  const meta = pyJson({ image: show.image, description: show.description, link: show.link, feed_language: show.language });
+  const existing = db.value<number>("SELECT id FROM collections WHERE language_code = ? AND kind = 'podcast' AND source_url = ?", [lang, url]);
+  const id = db.tx(() => {
+    if (existing !== null) {
+      db.run("UPDATE collections SET subscribed = 1, metadata_json = ? WHERE id = ?", [meta, existing]);
+      return existing;
+    }
+    return db.run(
+      "INSERT INTO collections (language_code, kind, title, creator, source_url, subscribed, metadata_json) VALUES (?, 'podcast', ?, ?, ?, 1, ?)",
+      [lang, show.title, show.author, url, meta],
+    ).lastId;
+  });
+  const added = storeEpisodes(db, lang, id, show, "user_added");
+  markFetched(db, id, nowOf(ctx));
+  return { ...showOf(db, id), collection_id: id, added };
+}, "offline");
+
+route("POST", /^\/api\/podcasts\/refresh$/, async (db, _m, _q, body, ctx) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const now = nowOf(ctx);
+  const rows = db.rows(
+    "SELECT id, source_url, json_extract(metadata_json, '$.fetched_at') FROM collections WHERE language_code = ? AND kind = 'podcast' AND subscribed = 1",
+    [lang],
+  );
+  let added = 0;
+  const errors: string[] = [];
+  for (const [id, url, fetched] of rows) {
+    if (!body?.force && fetched && now.getTime() - Date.parse(String(fetched)) < REFRESH_HOURS * 3600_000) continue;
+    let show: Podcast;
+    try {
+      show = await readShow(String(url));
+    } catch (error) {
+      errors.push((error as Error).message);
+      continue;
+    }
+    added += storeEpisodes(db, lang, Number(id), show, "scraper");
+    markFetched(db, Number(id), now);
+  }
+  return { added, errors };
+}, "offline");
+
+route("DELETE", /^\/api\/podcasts\/(\d+)$/, (db, m) => {
+  const id = Number(m[1]);
+  return db.tx(() => {
+    const found = db.run("UPDATE collections SET subscribed = 0 WHERE id = ? AND kind = 'podcast'", [id]).changes;
+    db.run(
+      "DELETE FROM content_items WHERE collection_id = ? AND type = 'podcast_episode' AND last_opened_at IS NULL " +
+        "AND json_extract(metadata_json, '$.saved_at') IS NULL AND NOT EXISTS (SELECT 1 FROM activity_sessions s WHERE s.content_item_id = content_items.id)",
+      [id],
+    );
+    if (!found) throw new LocalApiError(404, "no such show");
+    return { unsubscribed: true };
+  });
+});
+
+export { cleanTitle };

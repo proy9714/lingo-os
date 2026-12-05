@@ -1,0 +1,219 @@
+// Texts the phone adds itself (docs/SYNC.md, phase 5): pasted text, an article from a link, a podcast's feed. Ports
+// of backend/app/ingest/documents.py and feeds.py, kept small: an article's text is taken from its paragraphs (the
+// computer uses a full article extractor), and feeds are read with a few patterns rather than an XML library, so the
+// same code runs in the app and in the tests under Node.
+
+export class DocumentError extends Error {}
+
+export interface Doc {
+  title: string;
+  author: string | null;
+  paragraphs: string[];
+  image: string | null;
+  site: string | null;
+}
+
+const MAX_PARAGRAPH = 1200;
+
+/** A long paragraph cut at sentence ends into pieces of up to 1,200 characters. */
+export function splitLong(text: string): string[] {
+  if (text.length <= MAX_PARAGRAPH) return [text];
+  const parts: string[] = [];
+  let current = "";
+  for (const sentence of text.split(/(?<=[.!?。！？])\s*/)) {
+    if (current && current.length + sentence.length > MAX_PARAGRAPH) {
+      parts.push(current.trim());
+      current = "";
+    }
+    current += sentence + (/[。！？]$/.test(sentence) ? "" : " ");
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+export function parseText(title: string, text: string): Doc {
+  const paragraphs = text.split(/\n\s*\n|\n/).filter((b) => b.trim()).flatMap((b) => splitLong(b.trim()));
+  if (!paragraphs.length) throw new DocumentError("the text is empty");
+  return { title, author: null, paragraphs, image: null, site: null };
+}
+
+// ------------------------------------------------------------------------------------------------ HTML
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", laquo: "«", raquo: "»", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
+
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
+    if (name[0] === "#") {
+      const code = name[1].toLowerCase() === "x" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
+    }
+    return ENTITIES[name.toLowerCase()] ?? whole;
+  });
+}
+
+const RUBY_READINGS = /<r[tp](?=[\s>])[^>]*>[\s\S]*?<\/r[tp]>/gi;
+const TAGS = /<[^>]+>/g;
+
+/** Feed titles may carry escaped HTML, such as furigana: JR<ruby>渋谷駅<rt>しぶやえき</rt></ruby> -> JR渋谷駅. */
+export function cleanTitle(raw: string): string {
+  const value = decodeEntities(raw).replace(RUBY_READINGS, "").replace(TAGS, "");
+  return decodeEntities(value).split(/\s+/).filter(Boolean).join(" ");
+}
+
+const BLOCKED_TITLES = ["client challenge", "just a moment", "attention required", "access denied", "are you a robot",
+  "verify you are human", "security check", "please enable javascript", "403 forbidden", "captcha"];
+const DROP = /<(script|style|noscript|svg|nav|header|footer|aside|form|figure|template|iframe|button)\b[\s\S]*?<\/\1\s*>/gi;
+const BLOCK = /<\/?(p|div|h[1-6]|li|blockquote|br|tr|section|article|dd|dt|main|ul|ol|table)\b[^>]*>/gi;
+
+function meta(html: string, ...names: string[]): string | null {
+  for (const name of names) {
+    const tag = new RegExp(`<meta\\b[^>]*(?:property|name)=["']${name}["'][^>]*>`, "i").exec(html)?.[0];
+    const content = tag ? /content=["']([^"']*)["']/i.exec(tag)?.[1] : undefined;
+    if (content?.trim()) return decodeEntities(content.trim());
+  }
+  return null;
+}
+
+/** The article in a web page: its paragraphs (from <article>, else <main>, else the page), title, picture, site. */
+export function extractArticle(html: string, url: string): Doc {
+  const page = html.replace(/<!--[\s\S]*?-->/g, "").replace(RUBY_READINGS, "");
+  const title = meta(page, "og:title", "twitter:title") ?? cleanTitle(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page)?.[1] ?? "") ?? url;
+  if (BLOCKED_TITLES.some((b) => title.toLowerCase().includes(b))) throw new DocumentError("the site showed a bot check instead of the article");
+  const articles = [...page.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)].map((m) => m[1]).sort((a, b) => b.length - a.length);
+  const body = articles[0] ?? /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(page)?.[1] ?? /<body\b[^>]*>([\s\S]*)<\/body>/i.exec(page)?.[1] ?? page;
+  const text = body.replace(DROP, "\n").replace(BLOCK, "\n\n").replace(TAGS, "");
+  const paragraphs = decodeEntities(text)
+    .split(/\n\s*\n/)
+    .map((p) => p.split(/\s+/).filter(Boolean).join(" "))
+    .filter((p) => p.length >= 40 || /[.!?。！？]$/.test(p))
+    .flatMap(splitLong);
+  if (paragraphs.join("").length < 200) throw new DocumentError("no article text found on that page");
+  const image = meta(page, "og:image", "twitter:image");
+  return {
+    title: title || url,
+    author: meta(page, "author", "article:author"),
+    paragraphs,
+    image: image?.startsWith("https://") ? image : null,
+    site: meta(page, "og:site_name"),
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ podcast feeds
+
+export interface Episode {
+  guid: string;
+  title: string;
+  published: string | null;
+  audio_url: string;
+  audio_type: string;
+  audio_bytes: number | null;
+  duration_sec: number | null;
+  image: string | null;
+  number: number | null;
+  description: string;
+  link: string | null;
+}
+
+export interface Podcast {
+  title: string;
+  author: string | null;
+  image: string | null;
+  language: string | null;
+  description: string;
+  link: string | null;
+  episodes: Episode[];
+}
+
+/** itunes:duration: "3725", "62:05" or "1:02:05". */
+export function parseDuration(value: string | null): number | null {
+  if (!value) return null;
+  let seconds = 0;
+  for (const part of value.trim().split(":")) {
+    const n = Number(part);
+    if (part.trim() === "" || !Number.isFinite(n)) return null;
+    seconds = seconds * 60 + n;
+  }
+  return Math.trunc(seconds) || null;
+}
+
+const cdata = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+/** The first child element with this local name (any prefix): [attributes, inner text]. */
+function child(block: string, name: string): [string, string] | null {
+  const m = new RegExp(`<(?:[\\w.-]+:)?${name}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</(?:[\\w.-]+:)?${name}\\s*>)`, "i").exec(block);
+  return m ? [m[1] ?? "", m[2] ?? ""] : null;
+}
+/** An element's text as an XML reader gives it: entities decoded, CDATA as it is. */
+const plain = (block: string, name: string) => {
+  const found = child(block, name);
+  if (!found) return "";
+  const inner = found[1].trim();
+  return (/^<!\[CDATA\[/.test(inner) ? cdata(inner) : decodeEntities(inner)).trim();
+};
+const textOf = (block: string, name: string) => plain(block, name).split(/\s+/).filter(Boolean).join(" ");
+const attr = (attrs: string, name: string) => decodeEntities(new RegExp(`\\b${name}=["']([^"']*)["']`, "i").exec(attrs)?.[1] ?? "");
+
+function imageOf(block: string): string | null {
+  const found = child(block, "image");
+  if (!found) return null;
+  const href = attr(found[0], "href");
+  if (href) return href;
+  const url = child(found[1], "url");
+  return url && url[1].trim() ? decodeEntities(cdata(url[1]).trim()) : null;
+}
+
+/** A podcast's RSS feed: the show and its episodes (only those with an audio file). */
+export function parsePodcast(xml: string): Podcast {
+  const channel = /<channel\b[^>]*>([\s\S]*)<\/channel>/i.exec(xml)?.[1];
+  if (!channel) throw new DocumentError("this isn't a podcast feed (no <channel>)");
+  const items = [...channel.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((m) => m[1]);
+  const head = channel.replace(/<item\b[^>]*>[\s\S]*?<\/item>/gi, "");
+  const showImage = imageOf(head);
+  const episodes: Episode[] = [];
+  for (const item of items) {
+    const enclosure = child(item, "enclosure");
+    const url = enclosure ? attr(enclosure[0], "url") : "";
+    if (!url.startsWith("http")) continue;
+    const guid = plain(item, "guid") || url;
+    const size = Number(enclosure ? attr(enclosure[0], "length") : "") || null;
+    const number = plain(item, "episode");
+    const description = cleanTitle(plain(item, "summary") || plain(item, "description"));
+    episodes.push({
+      guid: guid.slice(0, 500),
+      title: cleanTitle(plain(item, "title")) || "Episode",
+      published: plain(item, "pubDate") || null,
+      audio_url: url,
+      audio_type: (attr(enclosure![0], "type") || "audio/mpeg").toLowerCase(),
+      audio_bytes: size,
+      duration_sec: parseDuration(plain(item, "duration")),
+      image: imageOf(item) ?? showImage,
+      number: /^\d+(\.\d+)?$/.test(number) ? Number(number) : null,
+      description: description.slice(0, 2000),
+      link: plain(item, "link") || null,
+    });
+  }
+  return {
+    title: cleanTitle(plain(head, "title")) || "Podcast",
+    author: textOf(head, "author") || null,
+    image: showImage,
+    language: plain(head, "language") || null,
+    description: cleanTitle(plain(head, "summary") || plain(head, "description")).slice(0, 2000),
+    link: plain(head, "link") || null,
+    episodes,
+  };
+}
+
+/** A web page or feed, fetched by the app (natively in the Android app, so any site can be read). */
+export async function fetchText(url: string, timeoutMs = 20_000): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal, headers: { Accept: "text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8" } });
+    if (!response.ok) throw new DocumentError(`the site answered ${response.status}`);
+    return await response.text();
+  } catch (error) {
+    if (error instanceof DocumentError) throw error;
+    throw new DocumentError("could not download that page");
+  } finally {
+    clearTimeout(timer);
+  }
+}

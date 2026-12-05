@@ -159,7 +159,7 @@ export async function localAnswer(
   const db = await ready();
   if (!db) return undefined;
   try {
-    return { data: await answer(db, method, path, query, body, { dictionary, alone }) };
+    return { data: await answer(db, method, path, query, body, { dictionary, alone, offline: where.offline }) };
   } catch (error) {
     if (error instanceof NotHere) return undefined;
     throw error;

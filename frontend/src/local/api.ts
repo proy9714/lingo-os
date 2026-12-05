@@ -14,6 +14,7 @@ import {
 import { DEFAULT_K, getProfile, pKnown } from "./engine.ts";
 import { bestRank } from "./packs.ts";
 import "./engine-routes.ts";
+import "./content-routes.ts";
 
 export { answer, handles, hours, localDay, LocalApiError, NotHere, putSetting, pyJson, pyRound, toIso, type Context, type Where };
 

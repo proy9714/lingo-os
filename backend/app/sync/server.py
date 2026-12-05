@@ -165,12 +165,9 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
             result = changelog.receive(conn, items)
             result["errors"] = result["errors"][:20]
             out = {**result, "versions": changelog.versions(conn)}
-        if any(e.get("entity") == "languages" for e in items):  # a language added on the phone: get its tools here
-            from app.services.backup import _download_missing
-            from app.services.languages import forget_added_languages
+        from app.sync.arrivals import after_receive  # a language or a text added on the phone: the work it needs here
 
-            forget_added_languages()
-            _download_missing(cfg, engine)
+        after_receive(cfg, engine, items)
         return out
 
     def _packs(message: dict[str, Any]) -> dict[str, Any]:
