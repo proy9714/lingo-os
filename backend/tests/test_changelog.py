@@ -117,7 +117,7 @@ def test_rows_get_global_ids_and_references_use_them(client, tmp_path: Path) -> 
             )
         ).lastrowid
         gid = conn.execute(text("SELECT gid FROM content_items WHERE id = :i"), {"i": item_id}).scalar()
-        assert gid and len(gid) == 32
+        assert gid == "x" + "web|x1".encode().hex()  # the same article added on two devices is one row
         vocab.record_lookup(conn, "de", "Haus", "", "NOUN", 200, 0.9, content_item_id=item_id)
         conn.execute(
             text("INSERT INTO item_impressions (content_item_id, shown) VALUES (:i, 2)"), {"i": item_id}

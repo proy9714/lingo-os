@@ -158,7 +158,7 @@ def test_listener_starts_and_stops(client, cfg) -> None:
     listener.start(create_sync_app(client.app, client.app.state.engine, cfg), port, host="127.0.0.1")
     try:
         assert listener.running
-        assert httpx.post(f"http://127.0.0.1:{port}/sync/hello").json() == {"app": "lingo-os", "sync": 1}
+        assert httpx.post(f"http://127.0.0.1:{port}/sync/hello").json() == {"app": "lingo-os", "sync": 1, "log": 1}
     finally:
         listener.stop()
     assert not listener.running
@@ -189,3 +189,39 @@ def test_away_from_home_addresses_reach_paired_phones(client, paired, monkeypatc
 
     qr = json.loads(client.post("/api/sync/pair", json={"name": "Tablet"}).json()["qr"])
     assert any("ts.net" in h for h in qr["hub"])  # and a phone paired now gets them in its code
+
+
+def test_a_phone_with_its_own_copy_swaps_change_log_entries(client, paired, tmp_path) -> None:
+    """Phase 2: the phone keeps its own database and swaps log entries both ways through the encrypted listener."""
+    from app.db import migrate
+    from app.db.engine import make_engine
+    from app.services import vocab
+    from app.sync import changelog
+
+    path = tmp_path / "phone.db"
+    migrate.apply_migrations(path, "main")
+    phone_db = make_engine(path)
+    try:
+        with phone_db.begin() as conn:
+            changelog.start(conn, "PHONEDB")
+        while True:  # first sync: the phone gets everything, a page at a time
+            with phone_db.connect() as conn:
+                have = changelog.versions(conn)
+            status, page = paired.call("/sync/log/pull", {"have": have, "limit": 50})
+            assert status == 200
+            with phone_db.begin() as conn:
+                assert not changelog.receive(conn, page["entries"])["errors"]
+            if not page["more"]:
+                break
+        with phone_db.begin() as conn:  # away from home
+            vocab.set_status(conn, "de", "Fenster", "", "learning", pos="NOUN", save=True)
+            batch, _ = changelog.missing(conn, page["versions"])
+        status, pushed = paired.call("/sync/log/push", {"entries": batch})
+        assert status == 200 and pushed["applied"] == len(batch) and not pushed["errors"]
+        assert pushed["versions"]["PHONEDB"] == batch[-1]["hlc"]
+        words = client.get("/api/vocab/words", params={"lang": "de", "q": "Fenster"}).json()
+        assert [w["status"] for w in words["items"] if w["lemma"] == "Fenster"] == ["learning"]
+        with client.app.state.engine.connect() as laptop, phone_db.connect() as phone:
+            assert changelog.differences(changelog.snapshot(laptop), changelog.snapshot(phone)) == []
+    finally:
+        phone_db.dispose()

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Connection, text
+from sqlalchemy.exc import IntegrityError
 
 LOG_TABLE = "change_log"
 CLOCK_TABLE = "sync_clock"
@@ -71,6 +72,9 @@ class Entity:
     local: tuple[str, ...] = ()                            # columns that stay on this device
     assign: str | None = None                              # gets a random id when a row arrives without one
     only: str | None = None                                # SQL condition on the row (alias X) for rows that sync
+    assign_sql: str = "lower(hex(randomblob(16)))"         # how that id is made (bare column names allowed)
+    sums: tuple[str, ...] = ()                             # counters: changes on two devices add up
+    maxes: dict[str, tuple[str, ...]] = field(default_factory=dict)  # never go backwards; companions follow the winner
 
 
 # Settings that describe this machine or its own background work, not you.
@@ -89,6 +93,10 @@ ENTITIES: tuple[Entity, ...] = (
     Entity(
         "content_items", ("gid",), assign="gid", local=("progress_hlc",),
         refs={"collection_id": "collection", "source_id": "content_source"},
+        # the same video or article found on two devices is the same row: its id comes from where it's from
+        assign_sql="CASE WHEN external_id IS NOT NULL THEN 'x' || lower(hex(source || '|' || external_id)) "
+        "ELSE lower(hex(randomblob(16))) END",
+        maxes={"progress": ("position_ref",)},
     ),
     Entity("proficiency_profiles", ("language_code",)),
     Entity("progress_reports", ("gid",), assign="gid"),
@@ -101,9 +109,12 @@ ENTITIES: tuple[Entity, ...] = (
     Entity("assessment_items", ("assessment_id", "seq"), refs={"assessment_id": "assessment", "lexeme_id": "lexeme"}),
     Entity(
         "activity_sessions", ("client_uuid",), assign="client_uuid", local=("import_batch_id",),
-        refs={"content_item_id": "content_item"},
+        refs={"content_item_id": "content_item"}, sums=("lookups", "words_saved"),
     ),
-    Entity("user_words", ("lexeme_id",), refs={"lexeme_id": "lexeme"}, local=("updated_hlc",)),
+    Entity(
+        "user_words", ("lexeme_id",), refs={"lexeme_id": "lexeme"}, local=("updated_hlc",),
+        sums=("exposures", "lookups", "tutor_heard", "tutor_used_ok"),
+    ),
     Entity(
         "word_contexts", ("client_uuid",), assign="client_uuid",
         refs={"lexeme_id": "lexeme", "content_item_id": "content_item"},
@@ -113,7 +124,7 @@ ENTITIES: tuple[Entity, ...] = (
         refs={"lexeme_id": "lexeme", "content_item_id": "content_item", "activity_session_id": "activity_session"},
     ),
     Entity("annotations", ("client_uuid",), assign="client_uuid", refs={"content_item_id": "content_item"}),
-    Entity("item_impressions", ("content_item_id",), refs={"content_item_id": "content_item"}),
+    Entity("item_impressions", ("content_item_id",), refs={"content_item_id": "content_item"}, sums=("shown",)),
     Entity(
         "tutor_sessions", ("client_uuid",), assign="client_uuid",
         refs={"content_item_id": "content_item", "instructions_id": "tutor_instruction", "activity_session_id": "activity_session"},
@@ -125,7 +136,10 @@ ENTITIES: tuple[Entity, ...] = (
         "grammar_evidence", ("gid",), assign="gid",
         refs={"grammar_point_id": "grammar_point", "tutor_message_id": "tutor_message", "content_item_id": "content_item"},
     ),
-    Entity("shadow_clips", ("gid",), assign="gid", local=("cue_id",), refs={"content_item_id": "content_item"}),
+    Entity(
+        "shadow_clips", ("gid",), assign="gid", local=("cue_id",), refs={"content_item_id": "content_item"},
+        sums=("practice_count",),
+    ),
     Entity("shadow_attempts", ("client_uuid",), assign="client_uuid", refs={"clip_id": "shadow_clip"}),
 )
 BY_TABLE = {e.table: e for e in ENTITIES}
@@ -173,6 +187,8 @@ def _check_spec() -> None:
         assert len(refs) == len(set(refs)), f"{e.table}: two references to the same kind of row"
         assert all(r in TARGETS for r in refs), e.table
         assert all(k for k in e.key), e.table
+        merged = [*e.sums, *e.maxes, *(c for cs in e.maxes.values() for c in cs)]
+        assert len(merged) == len(set(merged)) and not set(merged) & {*e.key, *e.refs, *e.local}, e.table
 
 
 _check_spec()
@@ -260,7 +276,7 @@ def triggers_sql(entity: Entity, all_columns: list[str], text_columns: frozenset
     # Insert: give the row its global id if it came without one, then record the whole row as it now is.
     body = []
     if entity.assign:
-        body.append(f"UPDATE {t} SET {entity.assign} = lower(hex(randomblob(16))) WHERE rowid = NEW.rowid AND {entity.assign} IS NULL;")
+        body.append(f"UPDATE {t} SET {entity.assign} = {entity.assign_sql} WHERE rowid = NEW.rowid AND {entity.assign} IS NULL;")
     body.append(TICK)
     body.append(_entry(entity, "insert", key_sql(entity, "r"), image_sql(entity, cols, "r"), f" JOIN {t} r ON r.rowid = NEW.rowid") + ";")
     when = " AND ".join([CAPTURING, *_only(entity, "NEW")])
@@ -269,8 +285,16 @@ def triggers_sql(entity: Entity, all_columns: list[str], text_columns: frozenset
     # Update, key unchanged: record only the columns that changed.
     same_key = " AND ".join(f"NEW.{c} IS OLD.{c}" for c in entity.key)
     changed = " OR ".join(f"NEW.{c} IS NOT OLD.{c}" for c in cols)
-    removals = ", ".join(f"CASE WHEN NEW.{c} IS OLD.{c} THEN '$.{field_name(entity, c)}' ELSE '$.__' END" for c in cols)
-    diff = f"json_remove({image_sql(entity, cols, 'NEW', text_columns)}, {removals})"
+    # Counters also carry how much they changed (`+lookups`), so changes made on two devices add up; values that never
+    # go back carry the value the change replaced (`^progress`), so a change made without seeing another can't undo it.
+    extra = [(f"+{c}", f"NEW.{c} - OLD.{c}", c) for c in entity.sums if c in cols]
+    extra += [(f"^{c}", f"OLD.{c}", c) for c in entity.maxes if c in cols]
+    paths = [(field_name(entity, c), c) for c in cols] + [(name, c) for name, _sql, c in extra]
+    removals = ", ".join(f"CASE WHEN NEW.{c} IS OLD.{c} THEN '$.\"{name}\"' ELSE '$.__' END" for name, c in paths)
+    image = image_sql(entity, cols, "NEW", text_columns)
+    if extra:
+        image = image[:-1] + ", " + ", ".join(f"'{name}', {sql}" for name, sql, _c in extra) + ")"
+    diff = f"json_remove({image}, {removals})"
     assigned = [f"OLD.{entity.assign} IS NOT NULL"] if entity.assign else []  # not the insert trigger giving the id
     when = " AND ".join([CAPTURING, *assigned, *_only(entity, "NEW"), same_key, f"({changed})"])
     body = [TICK, _entry(entity, "update", key_sql(entity, "NEW"), diff) + ";"]
@@ -365,7 +389,7 @@ def start(conn: Connection, device_id: str) -> dict[str, Any]:
     baseline_at = conn.execute(text(f"SELECT baseline_at FROM {CLOCK_TABLE} WHERE id = 1")).scalar()
     recorded = 0 if baseline_at else _baseline(conn)
     conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 1 WHERE id = 1"))
-    return {"device": device_id, "baseline_rows": recorded}
+    return {"device": device_id, "baseline_rows": recorded, "compacted": compact(conn)}
 
 
 def _baseline(conn: Connection) -> int:
@@ -373,7 +397,7 @@ def _baseline(conn: Connection) -> int:
     conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 0 WHERE id = 1"))
     for e in ENTITIES:
         if e.assign:
-            conn.execute(text(f"UPDATE {e.table} SET {e.assign} = lower(hex(randomblob(16))) WHERE {e.assign} IS NULL"))
+            conn.execute(text(f"UPDATE {e.table} SET {e.assign} = {e.assign_sql} WHERE {e.assign} IS NULL"))
     conn.execute(text(TICK))
     base, counter = conn.execute(text(f"SELECT millis, counter FROM {CLOCK_TABLE} WHERE id = 1")).one()
     offset = int(counter)
@@ -425,7 +449,7 @@ def summary(conn: Connection) -> dict[str, Any]:
     total, last = conn.execute(text(f"SELECT COUNT(*), MAX(hlc) FROM {LOG_TABLE}")).one()
     return {
         "device": clock[0], "recording": bool(clock[3]), "baseline_at": clock[4], "entries": total, "last": last,
-        "by_entity": by_entity,
+        "by_entity": by_entity, "devices": versions(conn),
     }
 
 
@@ -436,6 +460,14 @@ def summary(conn: Connection) -> dict[str, Any]:
 
 class ReplayError(Exception):
     pass
+
+
+class _Skip(Exception):
+    """The row can't exist here: what it belongs to is gone (deleted on another device)."""
+
+
+def _dumps(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 class _Resolver:
@@ -461,113 +493,317 @@ class _Resolver:
         return found
 
 
+class _Table:
+    """What replaying needs to know about one synced table here (its columns differ between app versions)."""
+
+    def __init__(self, conn: Connection, entity: Entity) -> None:
+        info = conn.execute(text(f"PRAGMA table_info({entity.table})")).all()
+        self.entity = entity
+        self.columns = synced_columns(entity, [r[1] for r in info])
+        self.nullable = {r[1] for r in info if not r[3] and not r[5]}
+        self.by_field = {field_name(entity, c): c for c in self.columns}
+        self.select = f"SELECT rowid, {image_sql(entity, self.columns, 'r')} FROM {entity.table} r"
+        # rows this table's key points at: deleting one of them deletes this row too (a cascade isn't in the log)
+        self.parents: list[tuple[int, str]] = []
+        for i, column in enumerate(entity.key):
+            target = TARGETS[entity.refs[column]] if column in entity.refs else None
+            parent = BY_TABLE.get(target.table) if target else None
+            if parent and target and parent.key == target.columns:
+                self.parents.append((i, parent.table))
+
+
 def _row_where(entity: Entity, key: list[Any], resolver: _Resolver) -> tuple[str, dict[str, Any]] | None:
     if not isinstance(key, list) or len(key) != len(entity.key):
         raise ReplayError(f"bad key for {entity.table}: {key!r}")
     parts, params = [], {}
     for i, (column, value) in enumerate(zip(entity.key, key)):
         if column in entity.refs:
-            value = resolver.local_id(entity.refs[column], value, create=False)
+            value = resolver.local_id(entity.refs[column], value, create=column in entity.refs and entity.refs[column] == "lexeme")
             if value is None:
                 return None
-        parts.append(f"{column} = :k{i}")
+        parts.append(f"r.{column} = :k{i}")
         params[f"k{i}"] = value
     return " AND ".join(parts), params
 
 
-def _local_values(entity: Entity, data: dict[str, Any], columns: list[str], resolver: _Resolver) -> dict[str, Any]:
-    by_field = {field_name(entity, c): c for c in columns}
+def _local_values(table: _Table, state: dict[str, Any], resolver: _Resolver) -> dict[str, Any]:
+    entity = table.entity
     values: dict[str, Any] = {}
-    for name, value in data.items():
-        column = by_field.get(name)
+    for name, value in state.items():
+        column = table.by_field.get(name)
         if column is None:
-            continue  # a column this version doesn't have
+            continue  # a column this version doesn't have, or a merge note (+x, ^x)
         if column in entity.refs and value is not None:
             local = resolver.local_id(entity.refs[column], value)
             if local is None:
-                raise ReplayError(f"{entity.table}.{name} points at a missing {entity.refs[column]}")
-            value = local
+                if column in table.nullable:
+                    value = None  # what it pointed at was deleted: the same as ON DELETE SET NULL there
+                else:
+                    raise _Skip(name)
+            else:
+                value = local
         elif isinstance(value, (dict, list)):
-            value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))  # JSON from another writer: kept as its text
+            value = _dumps(value)  # JSON from another writer: kept as its text
         values[column] = value
     return values
 
 
-def replay(conn: Connection, items: Iterable[dict[str, Any]], *, record: bool = True) -> dict[str, Any]:
-    """Apply entries (as `entries()` gives them) to this database, in the order given.
+def _merge(entity: Entity, state: dict[str, Any] | None, op: str, data: dict[str, Any] | None) -> dict[str, Any] | None:
+    """One step of folding a row's entries, oldest first. The same entries folded in the same order give the same row on
+    every device, which is how two devices that made changes apart end up equal:
 
-    An entry already here (same clock stamp) is skipped, so replaying twice changes nothing. Recording is paused
-    while it runs: with `record`, each entry is kept as it came (its own device and stamp) instead."""
+    * a later change to a field replaces an earlier one (the clock orders them);
+    * when two devices created the same row (a word, the same video) apart, the first one's values stay: the second
+      only made it with what it had then; changes made to it afterwards still apply;
+    * counters add up: an update carries its change (`+lookups`), and two devices creating the same row add theirs;
+    * a value that never goes back (reading progress) keeps the larger one, unless the change was made after seeing
+      the value it replaces (`^progress` equals it): then it is a deliberate change, such as starting again.
+    """
+    if op == "delete":
+        return None
+    data = data or {}
+    if state is None:
+        if op != "insert":
+            return None  # an update to a row that isn't there (deleted meanwhile)
+        return {k: v for k, v in data.items() if k[:1] not in "+^"}
+    merged = dict(state)
+    for name, value in data.items():
+        if name[:1] in "+^":
+            continue
+        if name in entity.sums:
+            delta = data.get(f"+{name}") if op == "update" else value
+            if isinstance(delta, (int, float)) and isinstance(merged.get(name), (int, float)):
+                merged[name] = merged[name] + delta
+                continue
+        if name in entity.maxes:
+            seen = op == "update" and f"^{name}" in data and data[f"^{name}"] == merged.get(name)
+            current = merged.get(name)
+            if not seen and current is not None and (value is None or value < current):
+                continue  # keep the larger value, and what goes with it
+            merged[name] = value
+            for companion in entity.maxes[name]:
+                if companion in data or op == "insert":
+                    merged[companion] = data.get(companion)
+            continue
+        if any(name in companions for companions in entity.maxes.values()):
+            leader = next(lead for lead, companions in entity.maxes.items() if name in companions)
+            if leader in data:
+                continue  # set together with its leader above
+        if op == "insert" and name in merged:
+            continue  # created here already: the first one's value stays
+        merged[name] = value
+    return merged
+
+
+def _history(conn: Connection, table: _Table, key_text: str, key: list[Any]) -> list[tuple[str, str, Any]]:
+    """Every entry for one row, oldest first, with deletions of what its key points at counted as its own deletion."""
+    rows = conn.execute(
+        text(f"SELECT hlc, op, data_json FROM {LOG_TABLE} WHERE entity = :e AND entity_key = :k"),
+        {"e": table.entity.table, "k": key_text},
+    ).all()
+    out = [(h, op, json.loads(d) if d else None) for h, op, d in rows]
+    for i, parent in table.parents:
+        parent_key = conn.execute(text("SELECT json(:k)"), {"k": _dumps([key[i]])}).scalar()
+        out += [
+            (h, "delete", None)
+            for (h,) in conn.execute(
+                text(f"SELECT hlc FROM {LOG_TABLE} WHERE entity = :e AND entity_key = :k AND op = 'delete'"),
+                {"e": parent, "k": parent_key},
+            )
+        ]
+    return sorted(out, key=lambda r: r[0])
+
+
+def _newest(conn: Connection, table: _Table, key_text: str, key: list[Any], hlc: str) -> bool:
+    """Nothing recorded here for this row (or for what it belongs to) is later than `hlc`."""
+    if conn.execute(
+        text(f"SELECT 1 FROM {LOG_TABLE} WHERE entity = :e AND entity_key = :k AND hlc > :h LIMIT 1"),
+        {"e": table.entity.table, "k": key_text, "h": hlc},
+    ).first():
+        return False
+    for i, parent in table.parents:
+        parent_key = conn.execute(text("SELECT json(:k)"), {"k": _dumps([key[i]])}).scalar()
+        if conn.execute(
+            text(f"SELECT 1 FROM {LOG_TABLE} WHERE entity = :e AND entity_key = :k AND op = 'delete' AND hlc > :h LIMIT 1"),
+            {"e": parent, "k": parent_key, "h": hlc},
+        ).first():
+            return False
+    return True
+
+
+def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str, resolver: _Resolver) -> str:
+    """Make the row what folding its entries gives, after `item` joined them. Returns applied or skipped."""
+    entity = table.entity
+    located = _row_where(entity, item["key"], resolver)
+    row = conn.execute(text(f"{table.select} WHERE {located[0]}"), located[1]).first() if located else None
+    if _newest(conn, table, key_text, item["key"], item["hlc"]):
+        # the usual case: it comes after everything here, so it applies on top of the row as it is
+        state = _merge(entity, json.loads(row[1]) if row else None, item["op"], item["data"])
+    else:
+        state = None
+        for _hlc, op, data in _history(conn, table, key_text, item["key"]):
+            state = _merge(entity, state, op, data)
+    if state is None:
+        if row is None:
+            return "skipped"
+        conn.execute(text(f"DELETE FROM {entity.table} WHERE rowid = :r"), {"r": row[0]})
+        return "applied"
+    if located is None:
+        return "skipped"  # what its key points at is gone
+    try:
+        values = _local_values(table, state, resolver)
+    except _Skip:
+        if row is not None:
+            conn.execute(text(f"DELETE FROM {entity.table} WHERE rowid = :r"), {"r": row[0]})
+        return "skipped"
+    if row is None:
+        for i, column in enumerate(entity.key):  # the key's own columns, resolved like the row lookup did
+            values.setdefault(column, located[1][f"k{i}"])
+        names = list(values)
+        try:
+            conn.execute(
+                text(f"INSERT INTO {entity.table} ({', '.join(names)}) VALUES ({', '.join(':' + n for n in names)})"), values
+            )
+        except IntegrityError as exc:
+            raise ReplayError(f"{entity.table}: {str(exc.orig)[:200]}") from exc
+        return "applied"
+    current = _local_values(table, json.loads(row[1]), resolver)
+    changed = {c: v for c, v in values.items() if current.get(c) != v or type(current.get(c)) is not type(v)}
+    if changed:
+        sets = ", ".join(f"{c} = :{c}" for c in changed)
+        try:
+            conn.execute(text(f"UPDATE {entity.table} SET {sets} WHERE rowid = :__rowid"), {**changed, "__rowid": row[0]})
+        except IntegrityError as exc:
+            raise ReplayError(f"{entity.table}: {str(exc.orig)[:200]}") from exc
+    return "applied"
+
+
+def _advance_clock(conn: Connection, newest: str) -> None:
+    """Hybrid clock receive: changes made here from now on are stamped after everything just received."""
+    millis, counter, _device = newest.split("-", 2)
+    conn.execute(
+        text(
+            f"UPDATE {CLOCK_TABLE} SET "
+            "counter = CASE WHEN :m > millis THEN :c WHEN :m = millis THEN MAX(counter, :c) ELSE counter END, "
+            "millis = MAX(millis, :m) WHERE id = 1"
+        ),
+        {"m": int(millis), "c": int(counter)},
+    )
+
+
+def receive(conn: Connection, items: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Take entries from another device (as `entries()` gives them), in the order given, and merge them in.
+
+    Each is kept in this log as it came (its own device and stamp), and its row becomes what folding all that row's
+    entries gives (`_merge`), so it doesn't matter in which order devices swap them. An entry already here is skipped,
+    so receiving twice changes nothing. Recording is paused meanwhile: merging records nothing of its own."""
     resolver = _Resolver(conn)
-    cache: dict[str, list[str]] = {}
+    tables: dict[str, _Table] = {}
     result: dict[str, Any] = {"applied": 0, "duplicates": 0, "skipped": 0, "errors": []}
     was = conn.execute(text(f"SELECT capture FROM {CLOCK_TABLE} WHERE id = 1")).scalar()
     conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 0 WHERE id = 1"))
+    newest = ""
     try:
         for item in items:
-            hlc = item["hlc"]
+            hlc = str(item["hlc"])
             if conn.execute(text(f"SELECT 1 FROM {LOG_TABLE} WHERE hlc = :h"), {"h": hlc}).first():
                 result["duplicates"] += 1
                 continue
+            key_text = conn.execute(text("SELECT json(:k)"), {"k": _dumps(item["key"])}).scalar()
+            # kept even when it can't be applied here (a newer app's table): the log stays complete for other devices
+            conn.execute(
+                text(
+                    f"INSERT INTO {LOG_TABLE} (hlc, device_id, entity, entity_key, op, data_json) "
+                    "VALUES (:h, :d, :e, :k, :op, :data)"
+                ),
+                {
+                    "h": hlc, "d": item["device"], "e": item["entity"], "op": item["op"], "k": key_text,
+                    "data": None if item.get("data") is None else _dumps(item["data"]),
+                },
+            )
+            newest = max(newest, hlc)
             entity = BY_TABLE.get(item["entity"])
-            if entity is None:
-                result["errors"].append({"hlc": hlc, "error": f"unknown entity {item['entity']!r}"})
+            if entity is None or item["op"] not in ("insert", "update", "delete"):
+                result["errors"].append({"hlc": hlc, "error": f"unknown entity or op {item['entity']!r} {item['op']!r}"})
                 continue
-            columns = cache.setdefault(entity.table, synced_columns(entity, _columns(conn, entity.table)))
+            table = tables.get(entity.table) or tables.setdefault(entity.table, _Table(conn, entity))
             try:
-                outcome = _apply(conn, entity, columns, item, resolver)
-            except (ReplayError, KeyError, TypeError) as exc:
+                result[_settle(conn, table, item, key_text, resolver)] += 1
+            except (ReplayError, KeyError, TypeError, ValueError) as exc:
                 result["errors"].append({"hlc": hlc, "error": str(exc)[:300]})
-                continue
-            result[outcome] += 1
-            if record:
-                conn.execute(
-                    text(
-                        f"INSERT INTO {LOG_TABLE} (hlc, device_id, entity, entity_key, op, data_json) "
-                        "VALUES (:h, :d, :e, :k, :op, :data)"
-                    ),
-                    {
-                        "h": hlc, "d": item["device"], "e": entity.table, "op": item["op"],
-                        "k": json.dumps(item["key"], ensure_ascii=False, separators=(",", ":")),
-                        "data": None if item["data"] is None else json.dumps(item["data"], ensure_ascii=False, separators=(",", ":")),
-                    },
-                )
     finally:
         conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = :c WHERE id = 1"), {"c": was})
+    if newest:
+        _advance_clock(conn, newest)
     return result
 
 
-def _apply(conn: Connection, entity: Entity, columns: list[str], item: dict[str, Any], resolver: _Resolver) -> str:
-    op, data = item["op"], item["data"] or {}
-    located = _row_where(entity, item["key"], resolver)
-    if op == "delete":
-        if located is None:
-            return "skipped"
-        where, params = located
-        conn.execute(text(f"DELETE FROM {entity.table} WHERE {where}"), params)
-        return "applied"
-    if op not in ("insert", "update"):
-        raise ReplayError(f"unknown op {op!r}")
-    if located is None and op == "update":
-        return "skipped"
-    if located is None:  # the key points at a row (a word) this database doesn't have yet: insert creates it
-        row_id = None
-    else:
-        where, params = located
-        row_id = conn.execute(text(f"SELECT rowid FROM {entity.table} WHERE {where}"), params).scalar()
-    values = _local_values(entity, data, columns, resolver)
-    if row_id is None and op == "update":
-        return "skipped"
-    if row_id is None:
-        names = list(values)
-        conn.execute(
-            text(f"INSERT INTO {entity.table} ({', '.join(names)}) VALUES ({', '.join(':' + n for n in names)})"),
-            values,
+replay = receive  # replaying a whole log onto an empty database is receiving it
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Swapping entries between devices
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def versions(conn: Connection) -> dict[str, str]:
+    """For every device this log has entries from, the latest one's stamp. A device's entries always arrive in the
+    order it made them, so this says exactly what this log has."""
+    return dict(conn.execute(text(f"SELECT device_id, MAX(hlc) FROM {LOG_TABLE} GROUP BY device_id")).all())
+
+
+def missing(conn: Connection, have: dict[str, str], *, limit: int = 2000) -> tuple[list[dict[str, Any]], bool]:
+    """The entries a device that has `have` (its `versions()`) lacks, in this log's order; and whether there are more.
+    Sending them in order keeps every device's entries from one device in the order they were made."""
+    rows = conn.execute(
+        text(
+            f"SELECT l.seq, l.hlc, l.device_id, l.entity, l.entity_key, l.op, l.data_json FROM {LOG_TABLE} l "
+            "LEFT JOIN json_each(:have) h ON h.key = l.device_id "
+            "WHERE h.value IS NULL OR l.hlc > h.value ORDER BY l.seq LIMIT :n"
+        ),
+        {"have": _dumps(have or {}), "n": int(limit) + 1},
+    ).all()
+    out = [
+        {
+            "hlc": hlc, "device": device, "entity": entity, "key": json.loads(key), "op": op,
+            "data": json.loads(data) if data is not None else None,
+        }
+        for _seq, hlc, device, entity, key, op, data in rows[:limit]
+    ]
+    return out, len(rows) > limit
+
+
+def sync_pair(a: Connection, b: Connection, *, limit: int = 2000) -> dict[str, int]:
+    """Bring two databases' logs (and so their data) together, in both directions."""
+    sent = {"a_to_b": 0, "b_to_a": 0}
+    for source, target, name in ((a, b, "a_to_b"), (b, a, "b_to_a")):
+        while True:
+            batch, more = missing(source, versions(target), limit=limit)
+            if batch:
+                receive(target, batch)
+                sent[name] += len(batch)
+            if not more:
+                break
+    return sent
+
+
+def compact(conn: Connection) -> int:
+    """Forget what led up to a deletion: for a row whose last entry deletes it, keep only that entry.
+
+    Always safe: any device that still lacks the forgotten entries gets the deletion, which is later than all of
+    them, and a deletion of a row it never had changes nothing. Suggestions the discovery added and dropped are most
+    of these."""
+    return conn.execute(
+        text(
+            f"DELETE FROM {LOG_TABLE} WHERE seq IN ("
+            f" SELECT l.seq FROM {LOG_TABLE} l JOIN ("
+            f"  SELECT entity, entity_key, MAX(hlc) AS last FROM {LOG_TABLE} GROUP BY entity, entity_key"
+            f" ) k ON k.entity = l.entity AND k.entity_key = l.entity_key"
+            f" JOIN {LOG_TABLE} d ON d.hlc = k.last AND d.op = 'delete'"
+            " WHERE l.hlc < k.last)"
         )
-    elif values:
-        sets = ", ".join(f"{c} = :{c}" for c in values)
-        conn.execute(text(f"UPDATE {entity.table} SET {sets} WHERE rowid = :__rowid"), {**values, "__rowid": row_id})
-    return "applied"
+    ).rowcount
+
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -610,7 +846,7 @@ def verify(conn: Connection, scratch: Path) -> dict[str, Any]:
     target = make_engine(target_path)
     try:
         with target.begin() as other:
-            result = replay(other, entries(conn), record=False)
+            result = receive(other, entries(conn))
             mismatches = differences(snapshot(conn), snapshot(other))
     finally:
         target.dispose()

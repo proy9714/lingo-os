@@ -8,6 +8,8 @@ answers only encrypted requests from paired phones:
   POST /sync/rpc     an API call for the app on the phone, forwarded to the main app in-process
   POST /sync/push    the phone's offline outbox
   POST /sync/pull    word statuses changed since the phone's last sync
+  POST /sync/log/pull  change-log entries the phone lacks (docs/SYNC.md): it sends what it has, per device
+  POST /sync/log/push  the phone's own change-log entries, merged in here
 
 Every body except /hello is {"device": id, "n": nonce, "c": ciphertext}; requests older than five minutes are refused.
 It is off until you turn it on in Settings.
@@ -35,6 +37,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import AppConfig
 from app.db import settings_store
 from app.sync import apply as sync_apply
+from app.sync import changelog
 from app.sync import hub
 from app.sync.crypto import EnvelopeError, hash_token, open_envelope, seal
 from app.sync.hub import SyncAuthError, authenticate, confirm_pairing, device_key, pending_key
@@ -140,9 +143,41 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
         with engine.connect() as conn:
             return sync_apply.changes_since(conn, message.get("since"))
 
+    def _log_pull(message: dict[str, Any]) -> dict[str, Any]:
+        have = message.get("have") if isinstance(message.get("have"), dict) else {}
+        limit = max(1, min(int(message.get("limit") or 2000), 5000))
+        with engine.connect() as conn:
+            batch, more = changelog.missing(conn, {str(k): str(v) for k, v in have.items()}, limit=limit)
+            return {"entries": batch, "more": more, "versions": changelog.versions(conn)}
+
+    def _log_push(message: dict[str, Any]) -> dict[str, Any]:
+        items = [e for e in (message.get("entries") or [])[:5000] if isinstance(e, dict)]
+        with engine.begin() as conn:
+            result = changelog.receive(conn, items)
+            result["errors"] = result["errors"][:20]
+            return {**result, "versions": changelog.versions(conn)}
+
+    @app.post(f"{base}/log/pull")
+    async def log_pull(request: Request):
+        try:
+            device, key, message = await unwrap_async(request)
+            result = await run_in_threadpool(_log_pull, message)
+        except (EnvelopeError, SyncAuthError, ValueError) as exc:
+            return fail(403, str(exc))
+        return seal(key, device, result)
+
+    @app.post(f"{base}/log/push")
+    async def log_push(request: Request):
+        try:
+            device, key, message = await unwrap_async(request)
+            result = await run_in_threadpool(_log_push, message)
+        except (EnvelopeError, SyncAuthError, ValueError) as exc:
+            return fail(403, str(exc))
+        return seal(key, device, result)
+
     @app.post(f"{base}/hello")
     async def hello() -> dict[str, Any]:
-        return {"app": "lingo-os", "sync": 1}
+        return {"app": "lingo-os", "sync": 1, "log": 1}
 
     @app.post(f"{base}/pair")
     async def pair(request: Request):

@@ -4,14 +4,14 @@
 Whenever they can reach each other (home Wi-Fi with no internet, a shared folder, later a server), they swap what
 changed and end up the same.
 
-The plan has seven phases. **Phase 1 is done:** every computer records each change to your data in a change log, and
-replaying that log rebuilds exactly the same data. The other phases build on it.
+The plan has seven phases. Every device records each change to your data in a change log (phase 1); devices swap
+the entries the other lacks and merge them so they end up equal, whatever order they meet in (phase 2).
 
 | Phase | What | Status |
 |---|---|---|
 | 1 | Every change to your data is recorded, with ids that mean the same thing on every device | **done** |
-| 2 | Two-way sync: devices swap the entries the other is missing; merge rules for changes made on both sides | next |
-| 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | |
+| 2 | Two-way sync: devices swap the entries the other is missing; merge rules for changes made on both sides | **done** |
+| 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | next |
 | 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | |
 | 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | |
 | 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | |
@@ -76,15 +76,43 @@ A migration that adds a column to a synced table must also recreate that table's
 `test_migrated_triggers_match_the_specification` fails until it does. Columns that shouldn't sync go in the entity's
 `local` list.
 
-## Known gaps, for Phase 2
+## Swapping and merging (phase 2)
 
-* **Merging.** Replaying is correct for one device's history. When two devices change the same thing while apart,
-  Phase 2 adds rules for merging the two:
-  * the later change wins, field by field;
-  * counters (lookups, exposures) add up instead of one replacing the other;
-  * progress never goes backwards.
-* **Log size.** Every suggested video or article the discovery adds or drops is an entry. On the real data the log
-  adds about 10 MB. Phase 2 compacts entries that no other device still needs.
-* **Phone outbox.** Changes the phone sends through the current outbox are recorded on the computer as the
-  computer's changes. Phase 2 replaces the outbox with the log, so they keep the phone's own stamp.
+**What a device has** is, for every device that made changes, the stamp of the latest of its changes this log holds
+(`changelog.versions()`). A device's changes always travel in the order it made them, so that's exact. To sync, a
+device sends what it has; the other answers with every entry it lacks, oldest first, a page at a time
+(`changelog.missing()`), and the other way round. Entries made on one device reach a third through any device in
+between.
+
+**Merging.** Each received entry is kept in the log as it came, and its row becomes what *folding* all that row's
+entries in clock order gives (`changelog._merge`). The same entries give the same row on every device, so devices
+that met in any order end up equal:
+
+* **The later change wins, field by field.** Entries carry only the fields that changed, so a status changed on the
+  phone and a note written on the laptop both stay.
+* **Two devices created the same row apart** (a word both looked up, the same video both found): the first one's
+  values stay, since the second only made it with what it had then. Changes made to it afterwards still apply.
+  A video or article's id comes from where it's from (`'x' + hex(source|external_id)`), so it is one row.
+* **Counters add up** (a word's lookups and exposures, how often a suggestion was shown, practice counts): an update
+  carries how much it added (`"+lookups": 1`).
+* **Reading progress never goes backwards.** An update carries the value it replaced (`"^progress": 0.3`). If that's
+  not the value there now, the change was made without seeing it, and the larger one stays (with its position).
+  If it is, it's a deliberate change, such as starting a book again.
+* **A deletion** removes the row; changes made apart before it don't bring it back. Deleting what a row belongs to
+  (a video and how often it was shown) deletes the row on every device.
+* **Clock.** Receiving entries moves this device's clock past them, so a change made next is later than everything
+  it has seen, even when its own clock is behind.
+
+The phone swaps entries through the encrypted Wi-Fi listener: `POST /sync/log/pull` (send what you have, get what
+you lack) and `POST /sync/log/push` (send the laptop's lacks; it answers with what it has now). Tests:
+`backend/tests/test_sync_merge.py` (three devices making random changes and syncing in random order end up equal).
+
+**Compaction.** At each launch, a row whose last entry deletes it keeps only that entry (`changelog.compact()`).
+That is always safe: a device that still lacks the forgotten entries gets the deletion, which is later than all of
+them. Suggestions the discovery added and dropped are most of the log otherwise.
+
+## Known gaps
+
+* **Phone outbox.** Changes an older phone app sends through the outbox are recorded on the computer as the
+  computer's changes. Phones with their own copy (phase 3) send log entries instead, under their own name.
 * **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.
