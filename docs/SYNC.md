@@ -11,8 +11,8 @@ the entries the other lacks and merge them so they end up equal, whatever order 
 |---|---|---|
 | 1 | Every change to your data is recorded, with ids that mean the same thing on every device | **done** |
 | 2 | Two-way sync: devices swap the entries the other is missing; merge rules for changes made on both sides | **done** |
-| 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | next |
-| 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | |
+| 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | **done** |
+| 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | next |
 | 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | |
 | 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | |
 | 7 | Optional accounts: a server that only stores the encrypted entries | |
@@ -111,8 +111,42 @@ you lack) and `POST /sync/log/push` (send the laptop's lacks; it answers with wh
 That is always safe: a device that still lacks the forgotten entries gets the deletion, which is later than all of
 them. Suggestions the discovery added and dropped are most of the log otherwise.
 
+## The phone's own copy (phase 3)
+
+The app on the phone keeps your data in its own SQLite database: [sql.js](https://sql.js.org/) (SQLite compiled to
+WebAssembly) in the app's WebView, saved in IndexedDB a moment after each change. It is built from the computer's own
+migration files (`backend/app/db/migrations/main`, carried in the app), so its tables and its change-log triggers are
+the computer's. sql.js has no full-text search; the search index table is created as a plain table there and left
+empty.
+
+* **Merging** is `frontend/src/local/changelog.ts`, a line-by-line port of the receive side of
+  `app/sync/changelog.py`. The rules it needs (which tables sync, keys, references, counters, maxes) and the language
+  catalogue are generated from the Python side: `lingo phone export` writes `frontend/src/generated/`, and a test fails
+  when they're out of date.
+* **Answering.** `frontend/src/local/api.ts` answers the app's everyday requests from the copy, in the same shape as the
+  computer's API: settings, languages, today's time, recent activity, the shelves and an item, reading progress,
+  later/dismiss/like/watched, word statuses, saved words and lookups (dictionary entries from the texts saved
+  offline). Anything else (search, discovery, AI, the tutor, Whisper) still goes to the computer.
+* **When it answers.** A paired phone asks the computer for everything until its first full sync has finished; from
+  then on it answers from its copy and syncs in the background (a few seconds after a change, every two minutes, when
+  the computer comes back in reach, and on **Sync now**). Pairing with a *different* computer starts the copy clean.
+* **Row numbers.** An insert entry carries the row number it got (`"#id"`). A device receiving it uses the same number
+  when it's free there, so a video is usually item 12 on both. When it isn't, the app asks the computer about an item
+  by its global id (`content_gid`), and the computer translates it.
+* **The phone alone.** The first screen of the Android app offers **Use on this phone alone**: the copy then starts
+  empty, the phone offers the language catalogue itself and adds languages (word splitters and dictionaries come with
+  a computer later), and everything works that needs no computer. Pairing a computer later merges the two: nothing on
+  either is lost, and languages added on the phone get their tools installed on the computer.
+
+Tests: `frontend/tests/local.test.ts` (`npm test` in `frontend/`, under Node) and `backend/tests/test_phone_copy.py`,
+which runs a phone copy under Node, gives it the computer's whole log, checks that it holds exactly the computer's
+data and answers the app's requests as the computer's API does, then sends the phone's own changes back.
+
 ## Known gaps
 
-* **Phone outbox.** Changes an older phone app sends through the outbox are recorded on the computer as the
-  computer's changes. Phones with their own copy (phase 3) send log entries instead, under their own name.
+* **Phone outbox.** Changes an older phone app sends through the outbox (and a new one sends while its copy is
+  still filling) are recorded on the computer as the computer's changes. Phones with their copy ready send log
+  entries instead, under their own name.
+* **Text bodies.** The copy holds every item's details, not the text of books and articles: reading one needs the
+  computer, or a copy saved offline. Phase 5 syncs the texts you add yourself.
 * **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.

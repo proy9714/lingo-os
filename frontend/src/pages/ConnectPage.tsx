@@ -49,6 +49,7 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
     setMessage(null);
     try {
       const sent = await flush();
+      await import("../local/phone").then((m) => m.syncNow()); // the phone's own copy
       setMessage(
         sent
           ? `Sent ${sent} change${sent === 1 ? "" : "s"}.`

@@ -18,6 +18,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: { "/api": "http://127.0.0.1:8787" },
+    // the phone's own copy of your data runs the backend's migration files (src/local/phone.ts)
+    fs: { allow: [".", "../backend/app/db/migrations"] },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

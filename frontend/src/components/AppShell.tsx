@@ -8,7 +8,7 @@ import { useActiveLanguage, useLanguages, useSearchWatcher, useSettings, useToda
 import { onSpeechUnavailable, setSpeechEngine, setSpeechLocales } from "../lib/speech";
 import { FirstRun } from "./FirstRun";
 import { PhoneWelcome } from "./PhoneWelcome";
-import { checkReachability, isNativeApp, remoteConfig, useSyncState } from "../sync/remote";
+import { checkReachability, isNativeApp, remoteConfig, usedAlone, useSyncState } from "../sync/remote";
 import { usePhoneSync } from "../sync/useSync";
 import { useLookupStore } from "../state/lookup";
 import { useTrackerStore } from "../state/tracker";
@@ -30,11 +30,11 @@ function tint(hex: string, alpha: number): string {
 }
 
 /**
- * First run: the Android app starts by pairing with a computer (PhoneWelcome); a computer, or a phone paired with a
- * computer that has no language yet, starts by choosing one (FirstRun).
+ * First run: the Android app starts by pairing with a computer, or by choosing to use the phone alone (PhoneWelcome);
+ * then, with no language yet, by choosing one (FirstRun).
  */
 export function AppShell() {
-  if (isNativeApp() && !remoteConfig()) return <PhoneWelcome />;
+  if (isNativeApp() && !remoteConfig() && !usedAlone()) return <PhoneWelcome />;
   return <SetupGate />;
 }
 

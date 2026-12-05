@@ -75,6 +75,21 @@ switching to the release APK (and the other way round).
   logs work; changes wait in an outbox and sync automatically when the laptop or server is back in reach (or press
   **Sync now**). Each change is applied exactly once; if a word was changed on both devices, the later change wins.
 
+### Its own copy
+
+The app keeps its own copy of your data on the phone ([SYNC.md](SYNC.md), "The phone's own copy"). After the first
+full sync with the laptop or server, your shelves, words, settings and time come from the phone itself, so they work
+with no connection at all, and changes made on either side meet up at the next sync (each side's later change wins,
+counts add up, reading progress never goes backwards). Search, discovery, AI and the tutor still need the laptop or
+server.
+
+### On the phone alone
+
+No computer yet? The app's first screen has **Use on this phone alone**. Choose a language from the catalogue and
+use the app: the timer and manual logs, today's time against your goal, word statuses. Pair a computer later
+(`/connect`) and both sets of data join up; the computer then installs the word splitter and dictionary for any
+language you added on the phone.
+
 ## Away from home
 
 With a **cloud server** there's nothing more to do: the phone reaches it anywhere while Tailscale is connected on it.

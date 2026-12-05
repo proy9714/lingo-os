@@ -267,6 +267,12 @@ def _entry(entity: Entity, op: str, key: str, data: str, source: str = "") -> st
     )
 
 
+def _with_id(image: str, all_columns: list[str], alias: str) -> str:
+    """An inserted row also carries its row number here (`#id`): a device receiving it uses the same number when it's
+    free, so links between devices (the phone asking the laptop for item 57) mostly name the same row."""
+    return image[:-1] + f", '#id', {alias}.id)" if "id" in all_columns else image
+
+
 def triggers_sql(entity: Entity, all_columns: list[str], text_columns: frozenset[str] = frozenset()) -> list[str]:
     """CREATE TRIGGER statements recording inserts, updates and deletes of one synced table."""
     t = entity.table
@@ -278,7 +284,7 @@ def triggers_sql(entity: Entity, all_columns: list[str], text_columns: frozenset
     if entity.assign:
         body.append(f"UPDATE {t} SET {entity.assign} = {entity.assign_sql} WHERE rowid = NEW.rowid AND {entity.assign} IS NULL;")
     body.append(TICK)
-    body.append(_entry(entity, "insert", key_sql(entity, "r"), image_sql(entity, cols, "r"), f" JOIN {t} r ON r.rowid = NEW.rowid") + ";")
+    body.append(_entry(entity, "insert", key_sql(entity, "r"), _with_id(image_sql(entity, cols, "r"), all_columns, "r"), f" JOIN {t} r ON r.rowid = NEW.rowid") + ";")
     when = " AND ".join([CAPTURING, *_only(entity, "NEW")])
     out.append(f"CREATE TRIGGER {TRIGGER_PREFIX}{t}_insert AFTER INSERT ON {t} WHEN {when}\nBEGIN\n  " + "\n  ".join(body) + "\nEND;")
 
@@ -410,7 +416,7 @@ def _baseline(conn: Connection) -> int:
             text(
                 f"INSERT INTO {LOG_TABLE} (hlc, device_id, entity, entity_key, op, data_json) "
                 f"SELECT printf('%016d-%04d-%s', {int(base)} + {n} / 10000, {n} % 10000, c.device), c.device, "
-                f"'{e.table}', {key_sql(e, 'r')}, 'insert', {image_sql(e, cols, 'r')} "
+                f"'{e.table}', {key_sql(e, 'r')}, 'insert', {_with_id(image_sql(e, cols, 'r'), _columns(conn, e.table), 'r')} "
                 f"FROM {e.table} r JOIN {CLOCK_TABLE} c ON c.id = 1 WHERE {where} ORDER BY r.rowid"
             )
         ).rowcount
@@ -501,6 +507,7 @@ class _Table:
         self.entity = entity
         self.columns = synced_columns(entity, [r[1] for r in info])
         self.nullable = {r[1] for r in info if not r[3] and not r[5]}
+        self.has_id = any(r[1] == "id" for r in info)
         self.by_field = {field_name(entity, c): c for c in self.columns}
         self.select = f"SELECT rowid, {image_sql(entity, self.columns, 'r')} FROM {entity.table} r"
         # rows this table's key points at: deleting one of them deletes this row too (a cascade isn't in the log)
@@ -565,7 +572,7 @@ def _merge(entity: Entity, state: dict[str, Any] | None, op: str, data: dict[str
     if state is None:
         if op != "insert":
             return None  # an update to a row that isn't there (deleted meanwhile)
-        return {k: v for k, v in data.items() if k[:1] not in "+^"}
+        return {k: v for k, v in data.items() if k[:1] not in "+^"}  # '#id' stays: the first creation's number
     merged = dict(state)
     for name, value in data.items():
         if name[:1] in "+^":
@@ -659,6 +666,11 @@ def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str
     if row is None:
         for i, column in enumerate(entity.key):  # the key's own columns, resolved like the row lookup did
             values.setdefault(column, located[1][f"k{i}"])
+        hint = state.get("#id")
+        if table.has_id and isinstance(hint, int) and not conn.execute(
+            text(f"SELECT 1 FROM {entity.table} WHERE id = :i"), {"i": hint}
+        ).first():
+            values["id"] = hint  # the same row number as where it was made, when it's free here
         names = list(values)
         try:
             conn.execute(

@@ -1,0 +1,222 @@
+// The phone's own copy of your data, in the browser (the Android app's WebView, or phone mode in a browser):
+// loaded from IndexedDB, saved back a moment after each change, and kept in sync with the computer through the
+// encrypted channel whenever it's in reach (docs/SYNC.md, phase 3).
+//
+// The first time, the app keeps asking the computer until the first full sync has finished; from then on the phone
+// answers the app's requests itself (local/api.ts) and only asks the computer for what needs it.
+import initSqlJs from "sql.js";
+import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
+
+import { hubCall, onReachability, remoteConfig, useSyncState } from "../sync/remote";
+import { allPacks } from "../sync/packs";
+import { answer, handles, LocalApiError } from "./api.ts";
+import { device, missing, receive, start, versions } from "./changelog.ts";
+import { LocalDb, migrate, type Migration } from "./db.ts";
+
+// The computer's own migration files, carried in the app.
+const files = import.meta.glob("../../../backend/app/db/migrations/main/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const MIGRATIONS: Migration[] = Object.entries(files).map(([path, sql]) => ({ version: path.split("/").pop()!.replace(/\.sql$/, ""), sql }));
+
+const IDB = "lingo-local";
+const STORE = "files";
+const FILE = "lingo.db";
+const SYNCED = "lingo.local.synced"; // the hub this copy has completed a full sync with
+const STANDALONE = "lingo.local.standalone"; // used on the phone alone, before (or without) pairing
+const OFF = "lingo.local.off"; // switched off: back to asking the computer for everything
+
+export { LocalApiError };
+
+function idb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(IDB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function load(): Promise<Uint8Array | undefined> {
+  const db = await idb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(STORE).objectStore(STORE).get(FILE);
+    request.onsuccess = () => resolve(request.result ? new Uint8Array(request.result as ArrayBuffer) : undefined);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function store(bytes: Uint8Array): Promise<void> {
+  const db = await idb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), FILE);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+const flag = (key: string) => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const setFlag = (key: string, value: string | null) => {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    // storage unavailable
+  }
+};
+
+/** Whether this device keeps its own copy: a paired phone, or a phone used on its own. */
+export function wanted(): boolean {
+  return flag(OFF) !== "1" && (Boolean(remoteConfig()) || flag(STANDALONE) === "1");
+}
+
+export const standalone = () => flag(STANDALONE) === "1" && !remoteConfig();
+
+/** Use the app on this phone alone, before or without a computer. */
+export function startStandalone(): void {
+  setFlag(STANDALONE, "1");
+}
+
+const newDevice = () => {
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const random = crypto.getRandomValues(new Uint8Array(20));
+  return "P" + Array.from(random, (b) => alphabet[b % 32]).join("");
+};
+
+let opening: Promise<LocalDb> | null = null;
+let saveTimer: number | null = null;
+let syncTimer: number | null = null;
+
+function scheduleSave(db: LocalDb) {
+  if (saveTimer !== null) window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    saveTimer = null;
+    void store(db.export()).catch(() => undefined);
+  }, 1500);
+}
+
+function scheduleSync() {
+  if (syncTimer !== null) window.clearTimeout(syncTimer);
+  syncTimer = window.setTimeout(() => {
+    syncTimer = null;
+    void syncNow().catch(() => undefined);
+  }, 4000);
+}
+
+/** The copy, opened (and migrated) once. */
+export function open(): Promise<LocalDb> {
+  opening ??= (async () => {
+    const SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    const db = new LocalDb(new SQL.Database(await load().catch(() => undefined)));
+    migrate(db, MIGRATIONS);
+    start(db, device(db) || newDevice());
+    await store(db.export());
+    db.onWrite = () => {
+      scheduleSave(db);
+      if (remoteConfig()) scheduleSync();
+    };
+    return db;
+  })();
+  return opening;
+}
+
+/** The copy, if it's ready to answer: a full sync with the paired computer has finished (or it's used alone). */
+export async function ready(): Promise<LocalDb | null> {
+  if (!wanted()) return null;
+  const cfg = remoteConfig();
+  if (cfg && flag(SYNCED) !== cfg.device) {
+    void syncNow().catch(() => undefined); // keep asking the computer until it's done
+    return null;
+  }
+  return open();
+}
+
+async function dictionary(lang: string, lemma: string, reading: string) {
+  const key = `${lemma}|${reading}`;
+  for (const pack of await allPacks()) {
+    if (pack.item.language === lang && pack.dictionary[key]) {
+      return pack.dictionary[key].map((e) => ({ ...e, note: null, dictionary: "offline pack", via: false }));
+    }
+  }
+  return [];
+}
+
+/** Answer a request from the copy, or say it can't (undefined). */
+export async function localAnswer(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Promise<{ data: unknown } | undefined> {
+  if (!handles(method, path, standalone())) return undefined;
+  const db = await ready();
+  if (!db) return undefined;
+  return { data: await answer(db, method, path, query, body, { dictionary }) };
+}
+
+/** A content item's global id (asking the computer about it uses that, as their row numbers may differ). */
+export async function gidOf(itemId: number): Promise<string | null> {
+  if (!wanted()) return null;
+  const db = await open();
+  const gid = db.value<string>("SELECT gid FROM content_items WHERE id = ?", [itemId]);
+  return gid ?? null;
+}
+
+let syncing: Promise<void> | null = null;
+
+/** Swap change-log entries with the paired computer: get what this copy lacks, then send what it lacks. */
+export function syncNow(): Promise<void> {
+  const cfg = remoteConfig();
+  if (!cfg || !wanted()) return Promise.resolve();
+  syncing ??= (async () => {
+    const db = await open();
+    let theirs: Record<string, string> = {};
+    for (;;) {
+      const page = await hubCall<{ entries: Parameters<typeof receive>[1]; more: boolean; versions: Record<string, string> }>(
+        "/sync/log/pull", { have: versions(db), limit: 1000 }, 90_000,
+      );
+      if (page.entries.length) receive(db, page.entries);
+      theirs = page.versions;
+      if (!page.more) break;
+    }
+    for (;;) {
+      const batch = missing(db, theirs, 500);
+      if (!batch.entries.length) break;
+      const pushed = await hubCall<{ versions: Record<string, string> }>("/sync/log/push", { entries: batch.entries }, 90_000);
+      theirs = pushed.versions;
+      if (!batch.more) break;
+    }
+    setFlag(SYNCED, cfg.device);
+    await store(db.export());
+    useSyncState.getState().set({ lastSync: new Date().toISOString() });
+  })().finally(() => {
+    syncing = null;
+  });
+  return syncing;
+}
+
+/** Forget the copy (disconnecting from a computer starts clean, like its saved answers). */
+export async function forget(): Promise<void> {
+  setFlag(SYNCED, null);
+  setFlag(STANDALONE, null);
+  opening = null;
+  const db = await idb();
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(FILE);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+if (typeof window !== "undefined") {
+  onReachability((online) => {
+    if (online) void syncNow().catch(() => undefined);
+  });
+  window.setInterval(() => {
+    if (remoteConfig() && useSyncState.getState().online !== false) void syncNow().catch(() => undefined);
+  }, 120_000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && opening) void opening.then((db) => store(db.export())).catch(() => undefined);
+  });
+}

@@ -491,6 +491,20 @@ def grammar_export(
     typer.echo(f"wrote {len(langs)} grammar references to {folder}")
 
 
+phone_app = typer.Typer(help="What the app on the phone carries with it (docs/SYNC.md).", no_args_is_help=True)
+app.add_typer(phone_app, name="phone")
+
+
+@phone_app.command("export")
+def phone_export_cmd() -> None:
+    """Write the sync rules and the language catalogue as TypeScript for the phone's own copy of your data."""
+    from app import phone_export
+    from app.config import ROOT
+
+    for path in phone_export.write(ROOT):
+        typer.echo(f"wrote {path}")
+
+
 data_app = typer.Typer(help="Back up all your data to one file, or restore it.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
 
@@ -936,6 +950,8 @@ def changes_status(as_json: bool = typer.Option(False, "--json", help="Machine-r
     for entity, ops in info["by_entity"].items():
         table.add_row(entity, *(f"{ops.get(op, 0):,}" for op in ("insert", "update", "delete")))
     console.print(table)
+    for device, last in info["devices"].items():
+        console.print(f"  from {'this device' if device == info['device'] else device}: up to {last}")
 
 
 @changes_app.command("verify")

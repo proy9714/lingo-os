@@ -95,6 +95,15 @@ export function forgetLaptopAnswers(): void {
   }
 }
 
+/** The phone is used on its own, with no computer paired (it keeps its own copy: local/phone.ts). */
+export function usedAlone(): boolean {
+  try {
+    return !remoteConfig() && window.localStorage.getItem("lingo.local.standalone") === "1" && window.localStorage.getItem("lingo.local.off") !== "1";
+  } catch {
+    return false;
+  }
+}
+
 export const disconnect = () => {
   saveConfig(null);
   forgetLaptopAnswers();
@@ -283,8 +292,8 @@ export interface RpcResult {
   type?: string;
 }
 
-export const rpc = (method: string, path: string, query: Record<string, string> | null, body: unknown, timeoutMs = 30_000) =>
-  hubCall<RpcResult>("/sync/rpc", { method, path, query, body }, timeoutMs);
+export const rpc = (method: string, path: string, query: Record<string, string> | null, body: unknown, timeoutMs = 30_000, contentGid: string | null = null) =>
+  hubCall<RpcResult>("/sync/rpc", { method, path, query, body, ...(contentGid ? { content_gid: contentGid } : {}) }, timeoutMs);
 
 /** Finish pairing with the text of the QR code shown in the laptop's Settings. */
 /** Ask the laptop for its current addresses (home Wi-Fi, Tailscale, your own) and remember any new ones. */
@@ -316,6 +325,8 @@ export async function pairWith(code: string, name: string): Promise<RemoteConfig
   await hubCall("/sync/pair", { name }, 15_000, cfg);
   const before = remoteConfig();
   if (!before || before.device !== cfg.device) forgetLaptopAnswers();
+  // another computer: the phone's own copy starts clean too (a copy used alone before any pairing is kept and joins)
+  if (before && before.device !== cfg.device) await import("../local/phone").then((m) => m.forget()).catch(() => undefined);
   saveConfig({ ...cfg, active: before?.active ?? cfg.hubs[0] });
   return cfg;
 }

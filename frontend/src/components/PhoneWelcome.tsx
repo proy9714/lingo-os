@@ -1,5 +1,6 @@
 import { Pairing } from "./Pairing";
 import { Logo } from "./Logo";
+import { Button } from "./ui";
 
 const STEPS = [
   <>
@@ -43,6 +44,23 @@ export function PhoneWelcome() {
         </ol>
         {/* once paired, start the app afresh: every page now comes from that computer */}
         <Pairing intro={false} onPaired={() => window.location.replace("/")} />
+        <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-ink-2">
+          <p>
+            <strong className="text-ink">No computer at hand?</strong> Use the app on this phone alone: track your time, save
+            words, read what you add. Pair a computer later and everything joins up.
+          </p>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              void import("../local/phone").then((m) => {
+                m.startStandalone();
+                window.location.replace("/");
+              })
+            }
+          >
+            Use on this phone alone
+          </Button>
+        </div>
       </main>
     </div>
   );

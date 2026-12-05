@@ -7,7 +7,11 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../frontend/", import.meta.url));
-export const INPUTS = ["src", "public", "index.html", "vite.config.ts", "tsconfig.json", "package.json", "package-lock.json"];
+// the phone's own copy of your data carries the backend's migration files (frontend/src/local/phone.ts)
+export const INPUTS = [
+  "src", "public", "index.html", "vite.config.ts", "tsconfig.json", "package.json", "package-lock.json",
+  "../backend/app/db/migrations/main",
+];
 
 export function sourceHash() {
   const hash = createHash("sha256");

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import re
 import threading
 import time
 from typing import Any
@@ -31,7 +32,7 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from starlette.concurrency import run_in_threadpool
 
 from app.config import AppConfig
@@ -143,6 +144,14 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
         with engine.connect() as conn:
             return sync_apply.changes_since(conn, message.get("since"))
 
+    def _by_gid(path: str, gid: str) -> str | None:
+        match = re.match(r"^/api/(content|manga|packs)/(-?\d+)(.*)$", path)
+        if not match:
+            return path
+        with engine.connect() as conn:
+            local = conn.execute(text("SELECT id FROM content_items WHERE gid = :g"), {"g": gid}).scalar()
+        return None if local is None else f"/api/{match.group(1)}/{local}{match.group(3)}"
+
     def _log_pull(message: dict[str, Any]) -> dict[str, Any]:
         have = message.get("have") if isinstance(message.get("have"), dict) else {}
         limit = max(1, min(int(message.get("limit") or 2000), 5000))
@@ -155,7 +164,14 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
         with engine.begin() as conn:
             result = changelog.receive(conn, items)
             result["errors"] = result["errors"][:20]
-            return {**result, "versions": changelog.versions(conn)}
+            out = {**result, "versions": changelog.versions(conn)}
+        if any(e.get("entity") == "languages" for e in items):  # a language added on the phone: get its tools here
+            from app.services.backup import _download_missing
+            from app.services.languages import forget_added_languages
+
+            forget_added_languages()
+            _download_missing(cfg, engine)
+        return out
 
     @app.post(f"{base}/log/pull")
     async def log_pull(request: Request):
@@ -198,6 +214,11 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
         path = str(message.get("path", ""))
         if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"} or not path.startswith("/api/") or path.startswith(BLOCKED_PREFIXES):
             return seal(key, device, {"status": 403, "json": {"detail": "not available from the phone"}})
+        gid = message.get("content_gid")
+        if isinstance(gid, str) and gid:  # a phone with its own copy names the item by its global id (docs/SYNC.md)
+            path = await run_in_threadpool(_by_gid, path, gid)
+            if path is None:
+                return seal(key, device, {"status": 404, "json": {"detail": "not on the computer yet: sync and try again"}})
         response = await client.request(
             method, path, params=message.get("query") or None, json=message.get("body"),
             headers=forward_headers(device),

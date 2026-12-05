@@ -119,8 +119,23 @@ function timeoutFor(path: string, method: string): number {
   return method === "GET" ? REQUEST_MS : SLOW_REQUEST_MS;
 }
 
+// The phone's own copy of your data (local/phone.ts, docs/SYNC.md): loaded only on a phone, so the computer's
+// browser never downloads it.
+const localCopy = () => import("../local/phone");
+function storedFlag(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+/** This device keeps its own copy: a paired phone, or a phone used on its own (same rule as local/phone.ts). */
+function usesLocalCopy(): boolean {
+  return storedFlag("lingo.local.off") !== "1" && (Boolean(remoteConfig()) || storedFlag("lingo.local.standalone") === "1");
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (remoteConfig()) return remoteRequest<T>(path, init);
+  if (remoteConfig() || usesLocalCopy()) return remoteRequest<T>(path, init);
   const method = (init?.method ?? "GET").toUpperCase();
   const controller = new AbortController();
   const outer = init?.signal;
@@ -187,8 +202,24 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : null;
   const query = Object.fromEntries(url.searchParams);
+  let contentGid: string | null = null;
+  if (usesLocalCopy()) {
+    // answered from the phone's own copy when it can (and its changes sync to the computer later)
+    const local = await localCopy();
+    try {
+      const found = await local.localAnswer(method, url.pathname, url.searchParams, body);
+      if (found) return found.data as T;
+    } catch (error) {
+      if (error instanceof local.LocalApiError) throw new ApiError(error.status, error.message);
+      throw error;
+    }
+    if (!remoteConfig()) throw new ApiError(0, "This needs your Lingo OS computer or server: pair one under Connect.");
+    // the computer may number this item differently: name it by its global id
+    const m = url.pathname.match(/^\/api\/(?:content|manga|packs)\/(-?\d+)/);
+    if (m) contentGid = await local.gidOf(Number(m[1]));
+  }
   try {
-    const result = await rpc(method, url.pathname, Object.keys(query).length ? query : null, body, url.pathname.startsWith("/api/packs") ? 180_000 : 30_000);
+    const result = await rpc(method, url.pathname, Object.keys(query).length ? query : null, body, url.pathname.startsWith("/api/packs") ? 180_000 : 30_000, contentGid);
     if (result.status >= 400) {
       const detail = (result.json as { detail?: unknown } | undefined)?.detail;
       throw new ApiError(result.status, typeof detail === "string" ? detail : `Request failed (${result.status})`);

@@ -1,0 +1,49 @@
+// A phone, driven by a test on the computer (backend/tests/test_phone_copy.py): run with
+//   node frontend/tests/tools/phone-device.ts plan.json
+// The plan names where the phone's database is kept between runs and lists steps: receive entries, call the local
+// API, take a snapshot, list what another device lacks. Results are written to plan.results as JSON.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+import { answer, LocalApiError } from "../../src/local/api.ts";
+import { missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
+import { phone } from "../helpers.ts";
+
+interface Step {
+  receive?: string;
+  call?: [string, string, Record<string, unknown> | null];
+  snapshot?: boolean;
+  missing?: Record<string, string>;
+  versions?: boolean;
+  name?: string;
+}
+
+interface Plan {
+  db: string;
+  device: string;
+  results: string;
+  steps: Step[];
+}
+
+const plan = JSON.parse(readFileSync(process.argv[2], "utf-8")) as Plan;
+const db = phone(plan.device, existsSync(plan.db) ? new Uint8Array(readFileSync(plan.db)) : undefined);
+const results: Record<string, unknown> = {};
+
+for (const [i, step] of plan.steps.entries()) {
+  const name = step.name ?? String(i);
+  if (step.receive) results[name] = receive(db, JSON.parse(readFileSync(step.receive, "utf-8")) as Entry[]);
+  else if (step.call) {
+    const [method, path, body] = step.call;
+    const url = new URL(path, "http://phone");
+    try {
+      results[name] = { status: 200, json: await answer(db, method, url.pathname, url.searchParams, body) };
+    } catch (error) {
+      if (!(error instanceof LocalApiError)) throw error;
+      results[name] = { status: error.status, json: { detail: error.message } };
+    }
+  } else if (step.snapshot) results[name] = snapshot(db);
+  else if (step.missing) results[name] = missing(db, step.missing, 100_000).entries;
+  else if (step.versions) results[name] = versions(db);
+}
+
+writeFileSync(plan.db, db.export());
+writeFileSync(plan.results, JSON.stringify(results));
