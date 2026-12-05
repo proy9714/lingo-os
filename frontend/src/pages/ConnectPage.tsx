@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useActiveLanguage } from "../api/hooks";
 import { Pairing } from "../components/Pairing";
+import { SyncFilesPanel } from "../components/SyncFilesPanel";
 import { Button, Chip, Panel, PanelTitle } from "../components/ui";
 import { downloadItem, refreshDownloads, useDownloads } from "../sync/downloads";
 import { flush, pending } from "../sync/outbox";
 import { allPacks, deletePack } from "../sync/packs";
-import { disconnect, remoteConfig, useSyncState } from "../sync/remote";
+import { disconnect, remoteConfig, usedAlone, useSyncState } from "../sync/remote";
 
 /** On the phone: connect to the laptop once, then see sync status and manage what's saved for offline reading. */
 export function ConnectPage() {
@@ -17,7 +18,14 @@ export function ConnectPage() {
   return config ? (
     <Connected onDisconnect={() => (disconnect(), setConfig(null))} />
   ) : (
-    <Pairing onPaired={() => setConfig(remoteConfig())} />
+    <div className="flex flex-col gap-4">
+      <Pairing onPaired={() => setConfig(remoteConfig())} />
+      {usedAlone() && (
+        <div className="mx-auto w-full max-w-2xl">
+          <SyncFilesPanel phone />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -123,6 +131,9 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
           </Button>
         </div>
         {message && <p className="mt-2 text-sm text-ink-2">{message}</p>}
+        <div className="mt-3">
+          <SyncFilesPanel phone />
+        </div>
       </Panel>
 
       <Panel>

@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { answer, LocalApiError } from "../../src/local/api.ts";
+import { exportBundle, importBundle } from "../../src/local/bundle.ts";
 import { missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
 import { storePack, type PackName } from "../../src/local/packs.ts";
 import { phone } from "../helpers.ts";
@@ -16,6 +17,8 @@ interface Step {
   missing?: Record<string, string>;
   versions?: boolean;
   pack?: [PackName, string, string, string]; // name, language, version, file with the body
+  importFile?: [string, string | null]; // a sync file and its passphrase
+  exportFile?: [string, string | null, string | null]; // where, passphrase, to which device
   name?: string;
 }
 
@@ -45,7 +48,13 @@ for (const [i, step] of plan.steps.entries()) {
   } else if (step.snapshot) results[name] = snapshot(db);
   else if (step.missing) results[name] = missing(db, step.missing, 100_000).entries;
   else if (step.versions) results[name] = versions(db);
-  else if (step.pack) {
+  else if (step.importFile) results[name] = await importBundle(db, new Uint8Array(readFileSync(step.importFile[0])), step.importFile[1]);
+  else if (step.exportFile) {
+    const [file, passphrase, to] = step.exportFile;
+    const { data, entries } = await exportBundle(db, { passphrase, to });
+    writeFileSync(file, data);
+    results[name] = { entries };
+  } else if (step.pack) {
     const [packName, lang, version, file] = step.pack;
     storePack(db, packName, lang, version, JSON.parse(readFileSync(file, "utf-8")));
   }

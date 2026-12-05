@@ -651,6 +651,62 @@ export const hostingApi = {
     }),
 };
 
+// Sync files and a shared folder, on the computer (docs/SYNC.md, phase 6)
+export interface SyncFolder {
+  path: string | null;
+  protected: boolean;
+  files_read: number;
+  last: { at: string; ok: boolean; applied?: number; sent?: number; waiting?: number; error?: string } | null;
+}
+
+export interface SyncFileResult {
+  applied: number;
+  duplicates: number;
+  errors: unknown[];
+  from: string;
+  made_at: string;
+  entries: number;
+}
+
+const passphraseHeader = (passphrase: string) => {
+  const bytes = new TextEncoder().encode(passphrase);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+async function failure(response: Response): Promise<Error> {
+  try {
+    const body = (await response.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") return new Error(body.detail);
+  } catch {
+    // not JSON
+  }
+  return new Error(response.statusText || `error ${response.status}`);
+}
+
+export const syncFilesApi = {
+  folder: () => request<SyncFolder>("/api/sync/folder"),
+  setFolder: (path: string | null, passphrase: string | null) =>
+    request<SyncFolder>("/api/sync/folder", { method: "PUT", body: json({ path, passphrase }) }),
+  runFolder: () =>
+    request<{ applied: number; sent: number; read_files: number; waiting: string[] }>("/api/sync/folder/run", { method: "POST" }),
+  /** A sync file with all your changes (the computer's whole log), as bytes and the name to save it under. */
+  exportFile: async (passphrase: string | null) => {
+    const response = await fetch("/api/sync/file/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: json({ passphrase }) });
+    if (!response.ok) throw await failure(response);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "lingo.lingo";
+    return { name, data: new Uint8Array(await response.arrayBuffer()), entries: Number(response.headers.get("X-Lingo-Entries") ?? 0) };
+  },
+  importFile: async (file: Blob, passphrase: string | null): Promise<SyncFileResult> => {
+    const headers: Record<string, string> = { "Content-Type": "application/octet-stream" };
+    if (passphrase) headers["X-Lingo-Passphrase"] = passphraseHeader(passphrase);
+    const response = await fetch("/api/sync/file/import", { method: "POST", headers, body: file });
+    if (!response.ok) throw await failure(response);
+    return (await response.json()) as SyncFileResult;
+  },
+};
+
 // Phase 9: phone sync (laptop side)
 export const syncApi = {
   status: () => request<SyncStatus>("/api/sync/status"),

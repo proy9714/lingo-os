@@ -978,6 +978,101 @@ def changes_verify(as_json: bool = typer.Option(False, "--json", help="Machine-r
         raise typer.Exit(1)
 
 
+PASSPHRASE_HELP = "Protect the file(s) with this passphrase (or set LINGO_SYNC_PASSPHRASE)."
+
+
+@changes_app.command("export")
+def changes_export(
+    file: Path = typer.Argument(..., help="Where to write the sync file (.lingo)."),
+    to: str = typer.Option(None, "--to", help="Only what this device lacks, as of the last file it sent here."),
+    passphrase: str = typer.Option(None, "--passphrase", envvar="LINGO_SYNC_PASSPHRASE", help=PASSPHRASE_HELP),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Write your changes to a sync file, to take to another device any way you like (docs/SYNC.md, phase 6)."""
+    from app.main import bootstrap
+    from app.sync import files
+
+    cfg = load_config()
+    with bootstrap(cfg).connect() as conn:
+        try:
+            info = files.export_file(conn, file, to=to, passphrase=passphrase)
+        except files.SyncFileError as exc:
+            _fail(str(exc), as_json)
+            return
+    if as_json:
+        _emit_json(info)
+        return
+    console.print(f"Wrote {info['entries']:,} changes to {info['file']}" + (" (protected with your passphrase)" if passphrase else ""))
+
+
+@changes_app.command("import")
+def changes_import(
+    file: Path = typer.Argument(..., help="A sync file another device wrote."),
+    passphrase: str = typer.Option(None, "--passphrase", envvar="LINGO_SYNC_PASSPHRASE", help=PASSPHRASE_HELP),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Merge a sync file's changes into your data. Changes already here are skipped, so importing twice is harmless."""
+    from app.main import bootstrap
+    from app.sync import files
+
+    cfg = load_config()
+    engine = bootstrap(cfg)
+    try:
+        info = files.import_file(cfg, engine, file, passphrase=passphrase)
+    except files.SyncFileError as exc:
+        _fail(str(exc), as_json)
+        return
+    if as_json:
+        _emit_json(info)
+        return
+    console.print(f"From {info['from']} ({info['made_at']}): {info['applied']:,} new changes, {info['duplicates']:,} already here.")
+    for error in info["errors"]:
+        console.print(f"  [yellow]{json.dumps(error, ensure_ascii=False)[:300]}[/]")
+
+
+@changes_app.command("folder")
+def changes_folder(
+    path: Path = typer.Argument(None, help="The shared folder (Syncthing, Dropbox, OneDrive...). Default: the one saved."),
+    passphrase: str = typer.Option(None, "--passphrase", envvar="LINGO_SYNC_PASSPHRASE", help=PASSPHRASE_HELP),
+    save: bool = typer.Option(False, "--save", help="Remember this folder (and passphrase): the app then syncs with it every few minutes."),
+    forget: bool = typer.Option(False, "--forget", help="Stop syncing with the saved folder."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Sync with a shared folder once: read the other devices' new changes, write yours."""
+    from app.main import bootstrap
+    from app.sync import files, folder
+
+    cfg = load_config()
+    engine = bootstrap(cfg)
+    if forget:
+        with engine.begin() as conn:
+            files.set_folder(conn, None, None)
+        _emit_json({"forgotten": True}) if as_json else console.print("This computer no longer syncs with a folder.")
+        return
+    try:
+        if path is not None:
+            with engine.begin() as conn:
+                saved, saved_passphrase = folder.configured(conn)
+                if save:
+                    files.set_folder(conn, path, passphrase)
+            info = files.sync_folder(cfg, engine, path, passphrase if passphrase is not None else (saved_passphrase if saved == path else None))
+        else:
+            info = files.sync_configured(cfg, engine)
+            if info is None:
+                _fail("no folder saved: give one, e.g. lingo changes folder D:/Sync --save", as_json)
+                return
+    except (files.SyncFileError, FileNotFoundError) as exc:
+        _fail(str(exc), as_json)
+        return
+    if as_json:
+        _emit_json(info)
+        return
+    console.print(f"Read {info['read_files']} file(s): {info['applied']:,} new changes. Wrote {info['sent']:,} of yours"
+                  + (f" to {info['written']}." if info["written"] else " (nothing new)."))
+    if info["waiting"]:
+        console.print(f"  {len(info['waiting'])} file(s) still arriving: they're read next time.")
+
+
 release_app = typer.Typer(help="Publish a release to GitHub (with the Android APK).", no_args_is_help=True)
 app.add_typer(release_app, name="release")
 

@@ -14,8 +14,8 @@ the entries the other lacks and merge them so they end up equal, whatever order 
 | 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | **done** |
 | 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | **done** |
 | 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | **done** |
-| 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | next |
-| 7 | Optional accounts: a server that only stores the encrypted entries | |
+| 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | **done** |
+| 7 | Optional accounts: a server that only stores the encrypted entries | next |
 
 Heavy work (Whisper, manga OCR, video downloads, deep discovery, AI) stays on the computer. Its results reach the
 phone as entries and files like everything else.
@@ -200,6 +200,46 @@ computer queues its own analysis (`app/sync/arrivals.py`, run after entries arri
 Tests: `frontend/tests/content.test.ts`, and in `backend/tests/test_sync_merge.py`, a text added on one device that
 arrives with its paragraphs and is analysed there.
 
+## Sync files and a shared folder (phase 6)
+
+When the devices can't reach each other, the entries travel another way. Merging is the same whichever way they
+come, and an entry that's already there is skipped, so any mix of ways works and nothing is applied twice.
+
+**A sync file** (`.lingo`) holds change-log entries: gzip-compressed JSON, or, with a passphrase, that sealed with
+AES-256-GCM under a key PBKDF2-SHA256 (210,000 rounds) makes from the passphrase. The format is in
+[`backend/app/sync/bundle.py`](../backend/app/sync/bundle.py); the phone writes and reads the same files
+(`frontend/src/local/bundle.ts`). Each file also says what its writer's log holds, so the device that reads it can
+write a reply with only what the writer lacks.
+
+```
+lingo changes export D:/to-phone.lingo [--passphrase ...]   # everything (or --to <device>: what it lacks)
+lingo changes import D:/from-phone.lingo [--passphrase ...]
+```
+
+In the app: Settings → Phone → **Sync without a connection** on the computer, and the phone's sync screen
+(`/connect`, also for a phone used alone). On Android, **Save a sync file** opens the share sheet (Quick Share,
+email, a chat, Drive), through the app's small `SyncFile` plugin; **Open a sync file** picks one.
+
+**A shared folder** is any folder every device sees a copy of: Syncthing, Dropbox, OneDrive, Google Drive, a network
+drive. Inside it, `lingo-sync/<device>/` holds the sync files that device wrote, and a device only ever writes into
+its own folder, so a folder service never has two versions of one file to reconcile. A sync
+([`folder.py`](../backend/app/sync/folder.py)) reads the files it hasn't read yet, all of them in clock order (a row
+always comes before what points at it), then writes one file with what the folder lacks. A file that's still being
+copied in is read next time. With a passphrase, every file is encrypted, so the cloud never sees your data.
+
+```
+lingo changes folder D:/Dropbox --save [--passphrase ...]   # sync now and remember it
+lingo changes folder                                        # sync with the saved folder
+lingo changes folder --forget
+```
+
+The running app syncs with the saved folder at start and every 5 minutes. What a device read from the folder, the
+folder's path and its passphrase stay on that device (`sync.*` settings, never synced).
+
+Tests: `backend/tests/test_sync_files.py` (three devices that never meet end up the same through a folder; a file
+still arriving; the phone and the computer read each other's protected files, the phone under Node) and
+`frontend/tests/bundle.test.ts`.
+
 ## Known gaps
 
 * **Phone outbox.** Changes an older phone app sends through the outbox (and a new one sends while its copy is
@@ -211,4 +251,7 @@ arrives with its paragraphs and is analysed there.
   book or a video's transcript needs the computer, or a copy saved offline.
 * **Words on the phone** are their written forms (no lemmatiser, no Japanese readings) until the computer analyses
   the text; the phone keeps its own analysis of a text it added.
+* **Sync folder size.** A folder only grows: every device's files stay there. Delete `lingo-sync` and sync each
+  device again to start it afresh (each device then writes its whole log once). The phone takes part in folder sync
+  through sync files only (Android gives the app no shared folder to watch).
 * **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.

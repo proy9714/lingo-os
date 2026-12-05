@@ -7,7 +7,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection
 
@@ -119,6 +120,98 @@ def pair(body: PairRequest, request: Request, conn: Connection = Depends(get_con
     if not settings_store.get(conn, "sync.enabled", False):
         raise HTTPException(status_code=409, detail="Turn on phone sync first.")
     return hub.start_pairing(conn, cfg, body.name)
+
+
+# ------------------------------------------------------------------ sync files and a shared folder (docs/SYNC.md, phase 6)
+
+
+class FolderRequest(BaseModel):
+    path: str | None = Field(default=None, max_length=1000)
+    passphrase: str | None = Field(default=None, max_length=200)
+
+
+class ExportRequest(BaseModel):
+    to: str | None = Field(default=None, max_length=80)
+    passphrase: str | None = Field(default=None, max_length=200)
+
+
+MAX_SYNC_FILE = 512 * 1024 * 1024
+
+
+def _passphrase_header(value: str | None) -> str | None:
+    """The passphrase travels base64url-encoded (headers can't carry every character)."""
+    if not value:
+        return None
+    from app.sync.crypto import b64d
+
+    try:
+        return b64d(value).decode("utf-8")
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="bad passphrase header") from exc
+
+
+@router.get("/sync/folder")
+def folder_status(conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    from app.sync import files
+
+    return files.folder_status(conn)
+
+
+@router.put("/sync/folder")
+def set_folder(body: FolderRequest, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Sync with this shared folder every few minutes (none: stop). The passphrase stays on this computer."""
+    from app.sync import files
+
+    try:
+        files.set_folder(conn, Path(body.path) if body.path else None, body.passphrase)
+    except files.SyncFileError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return files.folder_status(conn)
+
+
+@router.post("/sync/folder/run")
+def run_folder(request: Request, cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+    from app.sync import files
+
+    try:
+        result = files.sync_configured(cfg, request.app.state.engine)
+    except files.SyncFileError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=409, detail="Choose a sync folder first.")
+    return result
+
+
+@router.post("/sync/file/export")
+def export_sync_file(body: ExportRequest, conn: Connection = Depends(get_conn)) -> Response:
+    """A sync file with your changes (all of them, or what one device lacks), to move to another device."""
+    from datetime import date
+
+    from app.sync import files
+
+    try:
+        data, count = files.export_bytes(conn, to=body.to, passphrase=body.passphrase)
+    except files.SyncFileError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    name = f"lingo-{date.today().isoformat()}.lingo"
+    return Response(data, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "X-Lingo-Entries": str(count)})
+
+
+@router.post("/sync/file/import")
+async def import_sync_file(
+    request: Request, cfg: AppConfig = Depends(get_cfg), passphrase: str | None = Header(default=None, alias="X-Lingo-Passphrase"),
+) -> dict[str, Any]:
+    """Merge a sync file another device wrote (the file is the request body)."""
+    from app.sync import files
+
+    data = await request.body()
+    if not data or len(data) > MAX_SYNC_FILE:
+        raise HTTPException(status_code=422, detail="send the sync file as the request body (up to 512 MB)")
+    try:
+        return await run_in_threadpool(files.import_bytes, cfg, request.app.state.engine, data, passphrase=_passphrase_header(passphrase))
+    except files.SyncFileError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.delete("/devices/{device_id}")

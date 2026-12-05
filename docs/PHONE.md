@@ -93,6 +93,15 @@ texts into words itself, so you can read them with every word coloured and look 
 (`/connect`) and both sets of data join up; the computer then installs the word splitter and dictionary for any
 language you added on the phone.
 
+### Without a connection
+
+When the phone and the computer can't reach each other, they can still swap changes as a **sync file**. On the
+phone, open the sync screen (`/connect`) → **Sync without a connection** → **Save a sync file**, and send it to the
+computer with Quick Share, email or a chat; on the computer, Settings → Phone → **Sync without a connection** →
+**Open a sync file**. Then the other way round. A passphrase (the same on both) encrypts the file. Opening a file
+twice changes nothing. On the computer, a shared folder (Syncthing, Dropbox, OneDrive) can do this for you every few
+minutes ([SYNC.md](SYNC.md), phase 6).
+
 ## Away from home
 
 With a **cloud server** there's nothing more to do: the phone reaches it anywhere while Tailscale is connected on it.

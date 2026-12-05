@@ -8,6 +8,7 @@ import type { SyncStatus } from "../api/types";
 import { formatDay, localDayOf } from "../lib/format";
 import { isNativeApp } from "../sync/remote";
 import { hostingQuery } from "./HostingPanel";
+import { SyncFilesPanel } from "./SyncFilesPanel";
 import { Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
 
 /**
@@ -157,6 +158,7 @@ export function PhonePanel() {
             ))}
           </ul>
           {data.enabled && !server && <AwayFromHome data={data} onSaved={(next) => qc.setQueryData(["sync-status"], next)} />}
+          {!isNativeApp() && <SyncFilesPanel />}
           <p className="text-xs text-ink-3">
             Install the phone app from GitHub releases (Obtainium keeps it updated).{" "}
             <Link to="/help" hash="phone" className="font-semibold text-accent hover:underline">

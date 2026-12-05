@@ -249,3 +249,21 @@ if (typeof window !== "undefined") {
     if (document.visibilityState === "hidden" && opening) void opening.then((db) => store(db.export())).catch(() => undefined);
   });
 }
+
+/** A sync file with all of this copy's changes, to take to the computer any way you like (docs/SYNC.md, phase 6). */
+export async function makeSyncFile(passphrase: string | null): Promise<{ data: Uint8Array<ArrayBuffer>; entries: number; name: string }> {
+  const db = await open();
+  const { exportBundle } = await import("./bundle.ts");
+  const out = await exportBundle(db, { passphrase });
+  return { ...out, name: `lingo-phone-${new Date().toISOString().slice(0, 10)}.lingo` };
+}
+
+/** Merge a sync file the computer (or another phone) wrote; changes already here are skipped. */
+export async function readSyncFile(data: Uint8Array, passphrase: string | null) {
+  const db = await open();
+  const { importBundle } = await import("./bundle.ts");
+  const result = await importBundle(db, data, passphrase);
+  await store(db.export());
+  return result;
+}
+
