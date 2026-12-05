@@ -707,6 +707,23 @@ export const syncFilesApi = {
   },
 };
 
+// An optional sync account through a relay (docs/SYNC.md, phase 7)
+export interface RelayStatus {
+  signed_in: boolean;
+  url: string | null;
+  name: string | null;
+  last: { at: string; ok: boolean; applied?: number; sent?: number; error?: string } | null;
+  created?: boolean;
+}
+
+export const relayApi = {
+  status: () => request<RelayStatus>("/api/sync/relay"),
+  signIn: (url: string, name: string, passphrase: string, invite: string | null) =>
+    request<RelayStatus>("/api/sync/relay", { method: "PUT", body: json({ url, name, passphrase, invite }) }),
+  signOut: (deleteAccount: boolean) => request<RelayStatus>(`/api/sync/relay?delete=${deleteAccount}`, { method: "DELETE" }),
+  run: () => request<{ applied: number; sent: number }>("/api/sync/relay/run", { method: "POST" }),
+};
+
 // Phase 9: phone sync (laptop side)
 export const syncApi = {
   status: () => request<SyncStatus>("/api/sync/status"),

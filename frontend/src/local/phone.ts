@@ -13,6 +13,7 @@ import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
 import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
+import * as relay from "./relay.ts";
 
 // The computer's own migration files, carried in the app.
 const files = import.meta.glob("../../../backend/app/db/migrations/main/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -121,7 +122,12 @@ export function open(): Promise<LocalDb> {
     db.onWrite = () => {
       scheduleSave(db);
       if (remoteConfig()) scheduleSync();
+      if (!inRelaySync && relay.relayStatus(db).signed_in) scheduleRelaySync(30_000);
     };
+    if (relay.relayStatus(db).signed_in) scheduleRelaySync(2_000);
+    window.setInterval(() => {
+      if (relay.relayStatus(db).signed_in) void relaySyncNow().catch(() => undefined);
+    }, RELAY_EVERY);
     return db;
   })();
   return opening;
@@ -267,3 +273,52 @@ export async function readSyncFile(data: Uint8Array, passphrase: string | null) 
   return result;
 }
 
+// ------------------------------------------------------------------------------------------------ a sync account (phase 7)
+
+const RELAY_EVERY = 5 * 60_000;
+let relayTimer: number | null = null;
+let relaySyncing: Promise<unknown> | null = null;
+let inRelaySync = false;
+
+function scheduleRelaySync(delay: number) {
+  if (relayTimer !== null) window.clearTimeout(relayTimer);
+  relayTimer = window.setTimeout(() => {
+    relayTimer = null;
+    void relaySyncNow().catch(() => undefined);
+  }, delay);
+}
+
+/** Sync with the sync account now (docs/SYNC.md, phase 7). */
+export function relaySyncNow(): Promise<unknown> {
+  relaySyncing ??= (async () => {
+    const db = await open();
+    inRelaySync = true;
+    try {
+      return await relay.syncConfigured(db);
+    } finally {
+      inRelaySync = false;
+      await store(db.export());
+    }
+  })().finally(() => {
+    relaySyncing = null;
+  });
+  return relaySyncing;
+}
+
+export async function relayInfo() {
+  return relay.relayStatus(await open());
+}
+
+export async function relaySignIn(url: string, name: string, passphrase: string, invite: string | null) {
+  const db = await open();
+  const result = await relay.signIn(db, url, name, passphrase, invite);
+  await relaySyncNow().catch(() => undefined); // signed in either way: how the first sync went shows as the last one
+  return { ...relay.relayStatus(db), created: result.created };
+}
+
+export async function relaySignOut(deleteAccount: boolean) {
+  const db = await open();
+  const result = await relay.signOut(db, deleteAccount);
+  await store(db.export());
+  return result;
+}

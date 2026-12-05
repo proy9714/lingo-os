@@ -86,7 +86,7 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
             recommend.refresh_behind(engine)  # out-of-date suggestion orders are worked out again without making you wait
             # in a thread, so the server answers at once: the first page's answers are got ready meanwhile
             threading.Thread(target=_warm_up, args=(engine, cfg, cloud), name="lingo-warm-up", daemon=True).start()
-            from app.sync.files import watch_folder  # a shared sync folder, if one is saved (docs/SYNC.md, phase 6)
+            from app.sync.files import watch_folder  # a shared folder or a sync account, if set up (docs/SYNC.md)
 
             threading.Thread(target=watch_folder, args=(cfg, engine, pacing.STOPPING), name="lingo-sync-folder", daemon=True).start()
         yield

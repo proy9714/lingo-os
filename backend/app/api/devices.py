@@ -214,6 +214,60 @@ async def import_sync_file(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+# ------------------------------------------------------------------ an optional sync account (docs/SYNC.md, phase 7)
+
+
+class RelayRequest(BaseModel):
+    url: str = Field(max_length=300)
+    name: str = Field(min_length=1, max_length=120)
+    passphrase: str = Field(min_length=8, max_length=200)
+    invite: str | None = Field(default=None, max_length=200)
+
+
+@router.get("/sync/relay")
+def relay_status(conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    from app.sync import relay
+
+    return relay.status(conn)
+
+
+@router.put("/sync/relay")
+def relay_sign_in(body: RelayRequest, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Sign this computer in to a sync account (made on the relay the first time). Only its keys are kept here."""
+    from app.sync import relay
+
+    try:
+        return relay.sign_in(conn, body.url, body.name, body.passphrase, invite=body.invite)
+    except relay.RelayError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.delete("/sync/relay")
+def relay_sign_out(delete: bool = False, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    from app.sync import relay
+
+    if delete and (found := relay.configured(conn)) is not None:
+        try:
+            found.delete()
+        except relay.RelayError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    relay.sign_out(conn)
+    return relay.status(conn)
+
+
+@router.post("/sync/relay/run")
+def relay_run(request: Request, cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+    from app.sync import relay
+
+    try:
+        result = relay.sync_configured(cfg, request.app.state.engine)
+    except relay.RelayError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=409, detail="Sign in to a sync account first.")
+    return result
+
+
 @router.delete("/devices/{device_id}")
 def remove(device_id: str, conn: Connection = Depends(get_conn)) -> dict[str, bool]:
     hub.revoke(conn, device_id)

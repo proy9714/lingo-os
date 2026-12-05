@@ -133,13 +133,17 @@ FOLDER_EVERY_SECONDS = 300
 
 
 def watch_folder(cfg: Any, engine: Engine, stop: Any, every: int = FOLDER_EVERY_SECONDS) -> None:
-    """In the running app: sync with the saved folder now and every few minutes, until `stop` (an Event) is set."""
+    """In the running app: sync with the saved folder and the sync account (phase 7) now and every few minutes, until
+    `stop` (an Event) is set."""
     import logging
 
-    log = logging.getLogger("lingo.sync.folder")
+    from app.sync import relay
+
+    log = logging.getLogger("lingo.sync")
     while not stop.is_set():
-        try:
-            sync_configured(cfg, engine)
-        except Exception as exc:  # noqa: BLE001 (a folder that's gone or a wrong passphrase: noted, tried again later)
-            log.warning("folder sync: %s", exc)
+        for what, run in (("folder", sync_configured), ("relay", relay.sync_configured)):  # whichever is set up
+            try:
+                run(cfg, engine)
+            except Exception as exc:  # noqa: BLE001 (a folder that's gone, a relay out of reach: noted, tried again later)
+                log.warning("%s sync: %s", what, exc)
         stop.wait(every)

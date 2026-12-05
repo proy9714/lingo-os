@@ -6,6 +6,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { answer, LocalApiError } from "../../src/local/api.ts";
 import { exportBundle, importBundle } from "../../src/local/bundle.ts";
+import { deriveKeys, signIn, syncConfigured } from "../../src/local/relay.ts";
+import { b64e } from "../../src/sync/crypto.ts";
 import { missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
 import { storePack, type PackName } from "../../src/local/packs.ts";
 import { phone } from "../helpers.ts";
@@ -19,6 +21,9 @@ interface Step {
   pack?: [PackName, string, string, string]; // name, language, version, file with the body
   importFile?: [string, string | null]; // a sync file and its passphrase
   exportFile?: [string, string | null, string | null]; // where, passphrase, to which device
+  relayKeys?: [string, string]; // name, passphrase
+  relaySignIn?: [string, string, string]; // address, name, passphrase
+  relaySync?: boolean;
   name?: string;
 }
 
@@ -48,6 +53,11 @@ for (const [i, step] of plan.steps.entries()) {
   } else if (step.snapshot) results[name] = snapshot(db);
   else if (step.missing) results[name] = missing(db, step.missing, 100_000).entries;
   else if (step.versions) results[name] = versions(db);
+  else if (step.relayKeys) {
+    const keys = await deriveKeys(...step.relayKeys);
+    results[name] = { account: keys.account, auth: b64e(keys.auth), enc: b64e(keys.enc) };
+  } else if (step.relaySignIn) results[name] = await signIn(db, ...step.relaySignIn);
+  else if (step.relaySync) results[name] = await syncConfigured(db);
   else if (step.importFile) results[name] = await importBundle(db, new Uint8Array(readFileSync(step.importFile[0])), step.importFile[1]);
   else if (step.exportFile) {
     const [file, passphrase, to] = step.exportFile;

@@ -5,7 +5,9 @@ Whenever they can reach each other (home Wi-Fi with no internet, a shared folder
 changed and end up the same.
 
 The plan has seven phases. Every device records each change to your data in a change log (phase 1); devices swap
-the entries the other lacks and merge them so they end up equal, whatever order they meet in (phase 2).
+the entries the other lacks and merge them so they end up equal, whatever order they meet in (phase 2). All seven are
+done: the phone also keeps its own copy and works it out itself (3–5), and the entries can travel over the Wi-Fi, in
+a file, through a shared folder, or through an optional sync account (6–7).
 
 | Phase | What | Status |
 |---|---|---|
@@ -15,7 +17,7 @@ the entries the other lacks and merge them so they end up equal, whatever order 
 | 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | **done** |
 | 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | **done** |
 | 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | **done** |
-| 7 | Optional accounts: a server that only stores the encrypted entries | next |
+| 7 | Optional accounts: a server that only stores the encrypted entries | **done** |
 
 Heavy work (Whisper, manga OCR, video downloads, deep discovery, AI) stays on the computer. Its results reach the
 phone as entries and files like everything else.
@@ -240,6 +242,39 @@ Tests: `backend/tests/test_sync_files.py` (three devices that never meet end up 
 still arriving; the phone and the computer read each other's protected files, the phone under Node) and
 `frontend/tests/bundle.test.ts`.
 
+## Sync accounts through a relay (phase 7)
+
+Optional: everything above works without it. A **sync account** is a name and a passphrase. Every device signed in
+to it syncs through a **relay**, a small server that keeps the account's changes in order, from anywhere and even
+if the devices are never on at the same time. The relay can't read anything it keeps:
+
+* Each device works out the same keys from the name and passphrase
+  ([`accounts.py`](../backend/app/sync/accounts.py); on the phone `frontend/src/local/relay.ts`):
+  PBKDF2-SHA256 (210,000 rounds, the name as salt) gives a master key, and HKDF-SHA256 makes from it an **auth** key
+  and an **encryption** key. The account's name on the relay is a SHA-256 hash of the name.
+* The relay stores the hash of the name, a hash of the auth key, and blobs: change-log entries as in a sync file,
+  sealed with AES-256-GCM under the encryption key, which never leaves the device. Nor does the passphrase: a device
+  keeps only the keys, in its own settings (`sync.relay*`, never synced).
+* If the passphrase is forgotten, nobody can open what the relay keeps. Your data on each device stays.
+
+A sync ([`relay.py`](../backend/app/sync/relay.py)) does what a folder sync does, with the relay as the folder: read
+the blobs stored since the last one read (all of them in clock order), then store one with what the relay lacks.
+The running app syncs at start and every 5 minutes; the phone also a little after each change.
+
+```
+lingo relay serve --port 8790 [--invite CODE] [--data relay-data]   # run a relay (put it behind HTTPS)
+lingo relay sign-in https://relay.example.org ana@example.org        # asks for the passphrase
+lingo relay sync | status | sign-out [--delete]
+```
+
+In the app: **Other ways to sync** → **Sync account**, in Settings → Phone on the computer and on the phone's sync
+screen. The relay ([`relay_server.py`](../backend/app/sync/relay_server.py)) has five endpoints under `/relay/v1`;
+with `--invite`, making an account needs the code. It keeps up to 2 GB per account, in blobs of up to 64 MB.
+
+Tests: `backend/tests/test_sync_relay.py` (a real relay in a thread: two computers, and the phone under Node with
+the same keys; the relay's database holds none of the data, the name or the passphrase) and
+`frontend/tests/relay.test.ts`.
+
 ## Known gaps
 
 * **Phone outbox.** Changes an older phone app sends through the outbox (and a new one sends while its copy is
@@ -251,7 +286,8 @@ still arriving; the phone and the computer read each other's protected files, th
   book or a video's transcript needs the computer, or a copy saved offline.
 * **Words on the phone** are their written forms (no lemmatiser, no Japanese readings) until the computer analyses
   the text; the phone keeps its own analysis of a text it added.
-* **Sync folder size.** A folder only grows: every device's files stay there. Delete `lingo-sync` and sync each
-  device again to start it afresh (each device then writes its whole log once). The phone takes part in folder sync
+* **Sync folder and relay size.** A folder or a relay account only grows: every device's files stay there. Delete `lingo-sync` and sync each
+  device again to start it afresh (each device then writes its whole log once); for a relay account, sign out with
+  **Delete the account** and sign every device in again. The phone takes part in folder sync
   through sync files only (Android gives the app no shared folder to watch).
 * **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.

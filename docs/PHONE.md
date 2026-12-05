@@ -102,6 +102,13 @@ computer with Quick Share, email or a chat; on the computer, Settings → Phone 
 twice changes nothing. On the computer, a shared folder (Syncthing, Dropbox, OneDrive) can do this for you every few
 minutes ([SYNC.md](SYNC.md), phase 6).
 
+### A sync account (optional)
+
+To sync from anywhere without Tailscale, sign the phone and the computer in to the same **sync account** on a
+relay (one you or a friend runs with `lingo relay serve`): **Other ways to sync** → **Sync account**, with the
+relay's address, a name and a passphrase. Your changes are encrypted on the phone with your passphrase; the relay
+can't read them. The phone syncs a little after each change and every 5 minutes ([SYNC.md](SYNC.md), phase 7).
+
 ## Away from home
 
 With a **cloud server** there's nothing more to do: the phone reaches it anywhere while Tailscale is connected on it.

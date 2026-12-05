@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
-import { syncFilesApi, type SyncFileResult } from "../api/client";
+import { relayApi, syncFilesApi, type RelayStatus, type SyncFileResult } from "../api/client";
 import { shareFile } from "../sync/share";
 import { Button } from "./ui";
 
 /**
- * Other ways to sync (docs/SYNC.md, phase 6), when the devices can't reach each other: a sync file moved any way you
- * like, or (on the computer) a shared folder such as Syncthing, Dropbox or OneDrive that every device sees.
+ * Other ways to sync (docs/SYNC.md, phases 6 and 7), when the devices can't reach each other: a sync file moved any
+ * way you like, (on the computer) a shared folder such as Syncthing, Dropbox or OneDrive that every device sees, and an
+ * optional sync account on a relay that keeps your changes encrypted.
  * `phone`: the phone's own copy writes and reads the files; otherwise the computer does.
  */
 export function SyncFilesPanel({ phone = false }: { phone?: boolean }) {
@@ -17,6 +18,7 @@ export function SyncFilesPanel({ phone = false }: { phone?: boolean }) {
       <div className="mt-2 flex flex-col gap-4 text-ink-2">
         <SyncFile phone={phone} />
         {!phone && <SyncFolder />}
+        <SyncAccount phone={phone} />
       </div>
     </details>
   );
@@ -160,6 +162,105 @@ function SyncFolder() {
             : data.last.error}
         </p>
       )}
+    </div>
+  );
+}
+
+const input = "rounded-lg border border-white/14 bg-surface p-2 text-sm text-ink";
+
+/** An optional sync account: your changes, encrypted on this device, kept on a relay you choose (phase 7). */
+function SyncAccount({ phone }: { phone: boolean }) {
+  const qc = useQueryClient();
+  const local = () => import("../local/phone");
+  const status = useQuery({
+    queryKey: ["sync-relay", phone],
+    queryFn: (): Promise<RelayStatus> => (phone ? local().then((m) => m.relayInfo()) : relayApi.status()),
+    refetchInterval: 60_000,
+  });
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [passphrase, setPassphrase] = useState("");
+  const [invite, setInvite] = useState("");
+  const done = (data: RelayStatus) => {
+    qc.setQueryData(["sync-relay", phone], data);
+    setPassphrase("");
+  };
+  const signIn = useMutation({
+    mutationFn: async () =>
+      phone ? (await local()).relaySignIn(url.trim(), name, passphrase, invite || null) : relayApi.signIn(url.trim(), name, passphrase, invite || null),
+    onSuccess: (data) => {
+      done(data);
+      void qc.invalidateQueries();
+    },
+  });
+  const run = useMutation({
+    mutationFn: async () => (phone ? (await local()).relaySyncNow() : relayApi.run()),
+    onSettled: () => void qc.invalidateQueries(),
+  });
+  const signOut = useMutation({
+    mutationFn: async (deleteAccount: boolean) => (phone ? (await local()).relaySignOut(deleteAccount) : relayApi.signOut(deleteAccount)),
+    onSuccess: done,
+  });
+  const data = status.data;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs leading-relaxed">
+        <strong>Sync account (optional).</strong> Sign every device in to the same account on a relay (one you or a friend runs
+        with <code>lingo relay serve</code>), and they sync through it from anywhere, even if they're never on at the same time.
+        Your changes are encrypted on the device with your passphrase: the relay can't read them, and never sees the passphrase.
+        If you forget it, nobody can get your changes back from the relay (your data on each device stays).
+      </p>
+      {data?.signed_in ? (
+        <>
+          <p className="text-xs">
+            Signed in as <strong>{data.name}</strong> on <code className="break-all">{data.url}</code>
+            {data.last &&
+              ` · last sync ${new Date(data.last.at).toLocaleString()}: ${data.last.ok ? `${data.last.applied ?? 0} new, ${data.last.sent ?? 0} sent` : data.last.error}`}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button disabled={run.isPending} onClick={() => run.mutate()}>
+              {run.isPending ? "Syncing…" : "Sync now"}
+            </Button>
+            <Button variant="ghost" disabled={signOut.isPending} onClick={() => signOut.mutate(false)}>
+              Sign out here
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={signOut.isPending}
+              onClick={() => {
+                if (window.confirm("Delete everything the relay keeps for this account? Your data on each device stays.")) signOut.mutate(true);
+              }}
+            >
+              Delete the account
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-xs sm:col-span-2">
+            Relay address
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://relay.example.org" className={input} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Account name
+            <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" className={input} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Passphrase (8+ characters)
+            <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="new-password" className={input} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Invite code (if the relay asks)
+            <input value={invite} onChange={(e) => setInvite(e.target.value)} className={input} />
+          </label>
+          <div className="flex items-end">
+            <Button disabled={signIn.isPending || !url.trim() || !name.trim() || passphrase.length < 8} onClick={() => signIn.mutate()}>
+              {signIn.isPending ? "Signing in…" : "Sign in"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {[signIn, run, signOut].map((m, i) => m.isError && <p key={i} className="text-xs text-red-200">{m.error.message}</p>)}
     </div>
   );
 }

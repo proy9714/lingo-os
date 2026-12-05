@@ -1073,6 +1073,110 @@ def changes_folder(
         console.print(f"  {len(info['waiting'])} file(s) still arriving: they're read next time.")
 
 
+relay_app = typer.Typer(help="Optional sync accounts: a relay that stores only encrypted changes (docs/SYNC.md, phase 7).", no_args_is_help=True)
+app.add_typer(relay_app, name="relay")
+
+
+@relay_app.command("serve")
+def relay_serve(
+    host: str = typer.Option("0.0.0.0", help="Address to listen on."),
+    port: int = typer.Option(8790, help="Port to listen on."),
+    data: Path = typer.Option(Path("relay-data"), help="Folder for the relay's database."),
+    invite: str = typer.Option(None, "--invite", envvar="LINGO_RELAY_INVITE", help="Code needed to make an account."),
+) -> None:
+    """Run a relay: it keeps each account's changes as blobs it can't read. Put it behind HTTPS."""
+    import uvicorn
+
+    from app.sync.relay_server import create_relay_app
+
+    uvicorn.run(create_relay_app(data.resolve(), invite), host=host, port=port)
+
+
+@relay_app.command("sign-in")
+def relay_sign_in(
+    url: str = typer.Argument(..., help="The relay's address, e.g. https://relay.example.org"),
+    name: str = typer.Argument(..., help="Your account name (the same on every device)."),
+    passphrase: str = typer.Option(..., "--passphrase", envvar="LINGO_SYNC_PASSPHRASE", prompt=True, hide_input=True,
+                                   help="Your passphrase (the same on every device; the relay never sees it)."),
+    invite: str = typer.Option(None, "--invite", help="The relay's invite code, if it has one."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Make the account on the relay, or sign this computer in to it. The app then syncs with it every few minutes."""
+    from app.main import bootstrap
+    from app.sync import relay
+
+    cfg = load_config()
+    try:
+        with bootstrap(cfg).begin() as conn:
+            info = relay.sign_in(conn, url, name, passphrase, invite=invite)
+    except relay.RelayError as exc:
+        _fail(str(exc), as_json)
+        return
+    if as_json:
+        _emit_json(info)
+        return
+    console.print(("Made the account" if info["created"] else "Signed in") + f" {info['name']} on {info['url']}. Run `lingo relay sync`, or let the app do it.")
+
+
+@relay_app.command("sync")
+def relay_sync(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
+    """Sync with your account on the relay now."""
+    from app.main import bootstrap
+    from app.sync import relay
+
+    cfg = load_config()
+    try:
+        info = relay.sync_configured(cfg, bootstrap(cfg))
+    except relay.RelayError as exc:
+        _fail(str(exc), as_json)
+        return
+    if info is None:
+        _fail("not signed in: lingo relay sign-in <address> <name>", as_json)
+        return
+    if as_json:
+        _emit_json(info)
+        return
+    console.print(f"Read {info['read_blobs']} blob(s): {info['applied']:,} new changes. Sent {info['sent']:,} of yours.")
+
+
+@relay_app.command("status")
+def relay_status(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
+    """Which account this computer is signed in to, and how the last sync went. Read-only."""
+    from app.main import bootstrap
+    from app.sync import relay
+
+    with bootstrap(load_config()).connect() as conn:
+        info = relay.status(conn)
+    if as_json:
+        _emit_json(info)
+        return
+    console.print(f"Signed in as {info['name']} on {info['url']}" if info["signed_in"] else "Not signed in to a sync account.")
+    if info["last"]:
+        console.print(f"  last sync {info['last']['at']}: " + ("ok" if info["last"]["ok"] else info["last"].get("error", "")))
+
+
+@relay_app.command("sign-out")
+def relay_sign_out(
+    delete: bool = typer.Option(False, "--delete", help="Also delete everything the relay keeps for the account."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """Stop syncing with the account here (your data stays). With --delete, the relay forgets the account too."""
+    from app.main import bootstrap
+    from app.sync import relay
+
+    with bootstrap(load_config()).begin() as conn:
+        if delete:
+            found = relay.configured(conn)
+            if found is not None:
+                try:
+                    found.delete()
+                except relay.RelayError as exc:
+                    _fail(str(exc), as_json)
+                    return
+        relay.sign_out(conn)
+    _emit_json({"signed_out": True, "deleted": delete}) if as_json else console.print("Signed out" + (" and deleted the account on the relay." if delete else "."))
+
+
 release_app = typer.Typer(help="Publish a release to GitHub (with the Android APK).", no_args_is_help=True)
 app.add_typer(release_app, name="release")
 
