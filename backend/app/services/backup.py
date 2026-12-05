@@ -7,7 +7,7 @@ imported CSVs, and this computer's identity (data/device.json), so paired phones
 Left out, because the app gets them again on its own: dictionaries and language models (downloaded again for every
 added language after a restore), caches. API keys (.env) stay out too: they're secrets, paste them again in Settings.
 
-Automatic backups (docs/SYNC.md, phase 7): every `every_hours` (a day unless you change it in Settings → Your data)
+Automatic backups (docs/SYNC.md, phase 7): every `every_hours` (a day unless you change it in Settings → Backups)
 the running app writes one to the folder you chose (data/backups unless you choose another) and keeps the newest
 `keep` of this computer's, deleting older ones of its own only. The schedule and the folder are this computer's own
 settings (`backup.*`, never synced): every device has its own.

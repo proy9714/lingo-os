@@ -40,6 +40,8 @@ test again with the current model as a dry run; add `--apply` only after the use
 user's data and check that replaying it rebuilds the same data (docs/SYNC.md). Both are read-only.
 `lingo changes import` and `lingo changes folder` merge another device's changes into the user's data: run them only
 after the user says yes (`export` only writes a file). Never ask for, store or print the user's sync passphrase.
+`lingo data backups --json` shows when and where this computer backs itself up and the backups there (read-only);
+`lingo data schedule` changes that and `lingo data import` restores a backup: only after the user says yes.
 Never start a Level Lab test on the user's behalf. Tests are answered by the user in the app.
 
 ## Running the app

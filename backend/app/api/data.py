@@ -1,4 +1,4 @@
-"""Back up all your data to one file, by hand or on a schedule, and restore it (Settings → Your data, or the
+"""Back up all your data to one file, by hand or on a schedule, and restore it (Settings → Backups, or the
 first-run screen)."""
 
 from __future__ import annotations

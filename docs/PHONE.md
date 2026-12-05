@@ -87,6 +87,13 @@ computer with Quick Share, email or a chat; on the computer, Settings → Phone 
 twice changes nothing. On the computer, a shared folder (Syncthing, Dropbox, OneDrive) can do this for you every few
 minutes ([SYNC.md](SYNC.md), phase 6).
 
+### Backups
+
+The phone backs itself up every day (Settings → **Backups**: how often, how many to keep, which folder), by default
+into **Documents/Lingo OS**, which stays if you uninstall the app. **Restore** puts the phone back exactly as it was
+then; on a new or reset phone, the first screen has **Restore from a backup file…**. What you did on the computer
+since comes back at the next sync ([SYNC.md](SYNC.md), "Backups").
+
 ## Away from home
 
 Install [Tailscale](https://tailscale.com/) (free) on the computer and on the phone and sign in to the same account

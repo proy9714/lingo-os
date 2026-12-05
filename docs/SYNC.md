@@ -207,15 +207,15 @@ arrives with its paragraphs and is analysed there.
 When the devices can't reach each other, the entries travel another way. Merging is the same whichever way they
 come, and an entry that's already there is skipped, so any mix of ways works and nothing is applied twice.
 
-**A sync file** (`.lingo`) holds change-log entries: gzip-compressed JSON, or, with a passphrase, that sealed with
+**A sync file** (`.lingosync`; backups are `.lingo`) holds change-log entries: gzip-compressed JSON, or, with a passphrase, that sealed with
 AES-256-GCM under a key PBKDF2-SHA256 (210,000 rounds) makes from the passphrase. The format is in
 [`backend/app/sync/bundle.py`](../backend/app/sync/bundle.py); the phone writes and reads the same files
 (`frontend/src/local/bundle.ts`). Each file also says what its writer's log holds, so the device that reads it can
 write a reply with only what the writer lacks.
 
 ```
-lingo changes export D:/to-phone.lingo [--passphrase ...]   # everything (or --to <device>: what it lacks)
-lingo changes import D:/from-phone.lingo [--passphrase ...]
+lingo changes export D:/to-phone.lingosync [--passphrase ...]   # everything (or --to <device>: what it lacks)
+lingo changes import D:/from-phone.lingosync [--passphrase ...]
 ```
 
 In the app: Settings → Phone → **Sync without a connection** on the computer, and the phone's sync screen
@@ -241,6 +241,47 @@ folder's path and its passphrase stay on that device (`sync.*` settings, never s
 Tests: `backend/tests/test_sync_files.py` (three devices that never meet end up the same through a folder; a file
 still arriving; the phone and the computer read each other's protected files, the phone under Node) and
 `frontend/tests/bundle.test.ts`.
+
+## Backups (phase 7)
+
+Every device backs itself up on its own, with no server: by default **every day**, into a folder you choose, keeping
+the newest **10** of its own. Change any of it in Settings → **Backups**, on each device (the settings are that
+device's own, `backup.*`, never synced). A backup is a `.lingo` file, a zip with `manifest.json` (what's in it, which
+device made it: `kind` is `computer` or `phone`), the database `lingo.db`, and:
+
+* on the computer ([`backup.py`](../backend/app/services/backup.py)): your library (books, manga, your media),
+  recordings, reports, imported CSVs and `device.json` (so paired phones keep working). Dictionaries and language
+  models download again after a restore; API keys (`.env`) are never in a backup. The default folder is
+  `data/backups`; any full path works (a USB drive, a NAS, a folder Syncthing or OneDrive copies elsewhere). The
+  running app checks every 10 minutes whether one is due.
+* on the phone ([`frontend/src/local/backup.ts`](../frontend/src/local/backup.ts)): `files/phone.json`, what the app
+  keeps beside the database (pairing, the outbox, reader preferences). The default folder is the phone's
+  **Documents/Lingo OS**, which stays when the app is uninstalled (on Android 9 and older, the app's own folder);
+  **Choose a folder…** takes any other (an SD card, Syncthing's or Drive's folder), through the app's `Folder` plugin.
+  The phone backs up while the app is open, whenever one is due. Texts and episodes saved for offline aren't in it:
+  save them again.
+
+Files are named `lingo-os-<date>-<time>-<kind>-<device>.lingo`, so they sort by date and several devices can share one
+folder: each one only ever deletes its own older backups.
+
+**Restoring** (Settings → Backups → **Restore**, or **Restore from a backup file…**; on a new phone, from the first
+screen) first saves what's there now as a `before-restore` backup, then puts the backup back: the device is exactly as
+it was when the backup was made (every table, every file). A computer's backup restores only on a computer and a
+phone's only on a phone. The device then records its changes under a **new name** in the change log. That matters
+for syncing: another device that kept changes made after the backup sees a name whose changes it has but the restored
+device lacks, and sends them back at the next sync, so every device still ends up the same and nothing done elsewhere
+is lost. To take every device back to one moment, restore a backup on each.
+
+```
+lingo data backups [--json]                                   # the schedule and the backups (read-only)
+lingo data schedule --every 24 --keep 10 --folder E:/Backups [--now]
+lingo data export | import <file>                             # one backup by hand / restore one
+```
+
+Tests: `backend/tests/test_backup_schedule.py` (the schedule, tidying up per device, a failed backup, an exact
+restore, devices converging after a restore), `backend/tests/test_phone_backup.py` (the phone under Node: its file
+read by Python, each kind refused on the other, an exact restore, then syncing to the same data) and
+`frontend/tests/backup.test.ts`.
 
 ## Known gaps
 

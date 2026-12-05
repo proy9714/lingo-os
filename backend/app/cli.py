@@ -1013,7 +1013,7 @@ PASSPHRASE_HELP = "Protect the file(s) with this passphrase (or set LINGO_SYNC_P
 
 @changes_app.command("export")
 def changes_export(
-    file: Path = typer.Argument(..., help="Where to write the sync file (.lingo)."),
+    file: Path = typer.Argument(..., help="Where to write the sync file (.lingosync)."),
     to: str = typer.Option(None, "--to", help="Only what this device lacks, as of the last file it sent here."),
     passphrase: str = typer.Option(None, "--passphrase", envvar="LINGO_SYNC_PASSPHRASE", help=PASSPHRASE_HELP),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),

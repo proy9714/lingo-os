@@ -1,3 +1,4 @@
+import { PhoneRestoreFile } from "./BackupsPanel";
 import { Pairing } from "./Pairing";
 import { Logo } from "./Logo";
 import { Button } from "./ui";
@@ -60,6 +61,13 @@ export function PhoneWelcome() {
           >
             Use on this phone alone
           </Button>
+        </div>
+        <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-ink-2">
+          <p>
+            <strong className="text-ink">Setting up this phone again?</strong> Restore a backup this app made (in Documents/Lingo
+            OS, or wherever you kept it): the phone comes back exactly as it was then.
+          </p>
+          <PhoneRestoreFile />
         </div>
       </main>
     </div>

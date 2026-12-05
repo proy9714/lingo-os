@@ -13,7 +13,7 @@ import { Button, Chip, Panel, PanelTitle, Skeleton, cx } from "../components/ui"
 import { formatDay, formatMinutes } from "../lib/format";
 import { useUi } from "../state/ui";
 import { AiPanel } from "../components/AiPanel";
-import { DataPanel } from "../components/DataPanel";
+import { BackupsPanel } from "../components/BackupsPanel";
 import { isNativeApp } from "../sync/remote";
 import { PhonePanel } from "../components/PhonePanel";
 import { SourcesPanel } from "../components/SourcesPanel";
@@ -40,7 +40,7 @@ export function SettingsPage() {
         <SourcesSection />
         <SystemPanel />
         <PhonePanel />
-        {!isNativeApp() && <DataPanel />}
+        <BackupsPanel />
       </div>
     </div>
   );

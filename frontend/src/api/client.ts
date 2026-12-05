@@ -635,6 +635,59 @@ export function mediaUrl(path: string): Promise<string> {
   return pending;
 }
 
+// Automatic backups on the computer (docs/SYNC.md, phase 7)
+export interface BackupLast {
+  at: string;
+  ok: boolean;
+  ok_at?: string;
+  path?: string;
+  name?: string;
+  bytes?: number;
+  removed?: number;
+  error?: string | null;
+}
+
+export interface BackupSchedule {
+  every_hours: number;
+  folder: string | null;
+  keep: number;
+  default_folder: string;
+  folder_used: string;
+  last: BackupLast | null;
+  next_at: string | null;
+}
+
+export interface BackupFile {
+  name: string;
+  path: string;
+  folder: string;
+  bytes: number;
+  mine: boolean;
+  kind: "computer" | "phone" | null;
+  created_at: string | null;
+  app_version?: string | null;
+  languages?: string[];
+  words?: number | null;
+  error: string | null;
+}
+
+export interface Backups {
+  schedule: BackupSchedule;
+  backups: BackupFile[];
+}
+
+export const backupsApi = {
+  get: () => request<Backups>("/api/data/backups"),
+  setSchedule: (change: { every_hours?: number; folder?: string; reset_folder?: boolean; keep?: number }) =>
+    request<Backups>("/api/data/backups/schedule", { method: "PUT", body: json(change) }),
+  run: () => request<BackupLast>("/api/data/backups/run", { method: "POST" }),
+  restore: (path: string) =>
+    request<{ restored: boolean; manifest: { created_at: string }; downloading: string[] }>("/api/data/backups/restore", {
+      method: "POST",
+      body: json({ path }),
+    }),
+};
+
 // Sync files and a shared folder, on the computer (docs/SYNC.md, phase 6)
 export interface SyncFolder {
   path: string | null;
@@ -679,7 +732,7 @@ export const syncFilesApi = {
   exportFile: async (passphrase: string | null) => {
     const response = await fetch("/api/sync/file/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: json({ passphrase }) });
     if (!response.ok) throw await failure(response);
-    const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "lingo.lingo";
+    const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "lingo.lingosync";
     return { name, data: new Uint8Array(await response.arrayBuffer()), entries: Number(response.headers.get("X-Lingo-Entries") ?? 0) };
   },
   importFile: async (file: Blob, passphrase: string | null): Promise<SyncFileResult> => {

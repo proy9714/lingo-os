@@ -13,6 +13,22 @@ export function usePhoneSync() {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
 
+  // the phone backs itself up while the app is open, whenever one is due (docs/SYNC.md, phase 7); the computer does
+  // it in the background itself
+  useEffect(() => {
+    if (!remoteConfig() && !usedAlone()) return;
+    const check = () => void import("../local/phone").then((m) => m.backUp(false)).catch(() => undefined);
+    const onVisible = () => document.visibilityState === "visible" && check();
+    const first = window.setTimeout(check, 20_000); // after the app has settled
+    const timer = window.setInterval(check, 10 * 60_000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
   useEffect(() => {
     if (isNativeApp() && !remoteConfig() && !usedAlone() && path !== "/connect") void navigate({ to: "/connect" });
   }, [navigate, path]);

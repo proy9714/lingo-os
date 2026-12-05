@@ -13,6 +13,9 @@ import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
 import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
+import * as backups from "./backup.ts";
+import { putSetting, setting } from "./router.ts";
+import { openFolder, type FolderFile } from "../sync/folder";
 
 // The computer's own migration files, carried in the app.
 const files = import.meta.glob("../../../backend/app/db/migrations/main/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -45,7 +48,8 @@ async function load(): Promise<Uint8Array | undefined> {
   });
 }
 
-async function store(bytes: Uint8Array): Promise<void> {
+async function store(bytes: Uint8Array, restored = false): Promise<void> {
+  if (restoring && !restored) return; // the copy as it was must not land over a backup being put back
   const db = await idb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
@@ -92,8 +96,10 @@ const newDevice = () => {
 let opening: Promise<LocalDb> | null = null;
 let saveTimer: number | null = null;
 let syncTimer: number | null = null;
+let restoring = false; // a backup is being put back: nothing may save the copy as it was over it
 
 function scheduleSave(db: LocalDb) {
+  if (restoring) return;
   if (saveTimer !== null) window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = null;
@@ -255,7 +261,7 @@ export async function makeSyncFile(passphrase: string | null): Promise<{ data: U
   const db = await open();
   const { exportBundle } = await import("./bundle.ts");
   const out = await exportBundle(db, { passphrase });
-  return { ...out, name: `lingo-phone-${new Date().toISOString().slice(0, 10)}.lingo` };
+  return { ...out, name: `lingo-phone-${new Date().toISOString().slice(0, 10)}.lingosync` };
 }
 
 /** Merge a sync file the computer (or another phone) wrote; changes already here are skipped. */
@@ -265,4 +271,139 @@ export async function readSyncFile(data: Uint8Array, passphrase: string | null) 
   const result = await importBundle(db, data, passphrase);
   await store(db.export());
   return result;
+}
+
+// ------------------------------------------------------------------------------------------------ backups (phase 7)
+
+const appVersion = () => (typeof __APP_VERSION__ === "undefined" ? "" : __APP_VERSION__);
+const storage = () => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+function backupPlan(db: LocalDb): { schedule: backups.Schedule; last: backups.LastBackup | null } {
+  const saved = setting<Partial<backups.Schedule>>(db, backups.SCHEDULE, {});
+  return { schedule: { ...backups.DEFAULT_SCHEDULE, ...saved }, last: setting<backups.LastBackup | null>(db, backups.LAST, null) };
+}
+
+function backupFolder(schedule: backups.Schedule) {
+  return openFolder(schedule.folder, schedule.folder_name);
+}
+
+export interface PhoneBackups {
+  available: boolean; // false: this device keeps no copy of its own to back up
+  schedule: backups.Schedule;
+  last: backups.LastBackup | null;
+  next_at: string | null;
+  where: string;
+  backups: { name: string; bytes: number; modified: number; mine: boolean }[];
+  error: string | null;
+}
+
+/** When this phone backs itself up, where to, and the backups there. */
+export async function backupInfo(): Promise<PhoneBackups> {
+  if (!wanted()) {
+    return { available: false, schedule: backups.DEFAULT_SCHEDULE, last: null, next_at: null, where: "", backups: [], error: null };
+  }
+  const db = await open();
+  const { schedule, last } = backupPlan(db);
+  const folder = backupFolder(schedule);
+  let files: FolderFile[] = [];
+  let error: string | null = null;
+  try {
+    files = (await folder.list()).filter((f) => !f.dir && f.name.endsWith(backups.SUFFIX));
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  const mine = new Set(backups.ownBackups(files.map((f) => f.name), device(db)));
+  return {
+    available: true, schedule, last, next_at: backups.nextAt(schedule, last), where: folder.where, error,
+    backups: files.map((f) => ({ ...f, mine: mine.has(f.name) })).sort((a, b) => (a.name < b.name ? 1 : -1)),
+  };
+}
+
+export async function setBackupSchedule(change: Partial<Pick<backups.Schedule, "every_hours" | "keep">> & { folder?: { folder: string; name: string } | null }): Promise<PhoneBackups> {
+  const db = await open();
+  const { schedule } = backupPlan(db);
+  if (change.every_hours !== undefined) {
+    if (!backups.EVERY_CHOICES.includes(change.every_hours)) throw new Error("choose how often from the list");
+    schedule.every_hours = change.every_hours;
+  }
+  if (change.keep !== undefined) {
+    if (!(change.keep >= 1 && change.keep <= 365)) throw new Error("keep between 1 and 365 backups");
+    schedule.keep = Math.round(change.keep);
+  }
+  if (change.folder !== undefined) {
+    schedule.folder = change.folder?.folder ?? null;
+    schedule.folder_name = change.folder?.name ?? null;
+  }
+  putSetting(db, backups.SCHEDULE, schedule);
+  await store(db.export());
+  return backupInfo();
+}
+
+let backingUp: Promise<backups.LastBackup | null> | null = null;
+
+/** Back up now (or only if one is due), into the chosen folder, and tidy up this phone's older ones there. */
+export function backUp(force = true): Promise<backups.LastBackup | null> {
+  backingUp ??= (async () => {
+    if (restoring) return null;
+    const db = await ready(); // a paired phone's copy before its first full sync isn't worth keeping yet
+    if (!db) return null;
+    const { schedule, last } = backupPlan(db);
+    if (!force && !backups.isDue(schedule, last)) return null;
+    const at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    const next: backups.LastBackup = { ...(last ?? {}), at, ok: false };
+    try {
+      const made = await backups.makeBackup(db, device(db), backups.localState(storage()), { appVersion: appVersion() });
+      const folder = backupFolder(schedule);
+      await folder.write(made.name, made.data);
+      const names = (await folder.list()).filter((f) => !f.dir).map((f) => f.name);
+      const old = backups.ownBackups(names, device(db)).slice(0, -schedule.keep);
+      for (const name of old) await folder.remove(name).catch(() => undefined);
+      Object.assign(next, { ok: true, ok_at: at, name: made.name, bytes: made.data.length, removed: old.length, error: null });
+    } catch (e) {
+      next.error = `Couldn't back up to ${backupFolder(schedule).where}: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    putSetting(db, backups.LAST, next);
+    await store(db.export());
+    return next;
+  })().finally(() => {
+    backingUp = null;
+  });
+  return backingUp;
+}
+
+/** Put a backup back: this phone is then exactly as it was when the backup was made. The app starts again. */
+export async function restoreBackup(data: Uint8Array): Promise<backups.BackupManifest> {
+  const found = await backups.readBackup(data);
+  if (wanted()) {
+    // what's here now, in case this wasn't what you wanted
+    const db = await open();
+    const { schedule } = backupPlan(db);
+    const safety = await backups.makeBackup(db, device(db), backups.localState(storage()), { appVersion: appVersion(), note: "before-restore" });
+    await backupFolder(schedule).write(safety.name, safety.data);
+  }
+  const SQL = await initSqlJs({ locateFile: () => wasmUrl });
+  const fresh = new LocalDb(new SQL.Database(found.db));
+  migrate(fresh, MIGRATIONS);
+  // from now on this phone's changes go under a new name, so devices that kept changes made after this backup send
+  // them back instead of taking them for ones it has (backend/app/services/backup.py says more)
+  start(fresh, newDevice());
+  restoring = true;
+  if (saveTimer !== null) window.clearTimeout(saveTimer);
+  if (syncTimer !== null) window.clearTimeout(syncTimer);
+  await store(fresh.export(), true);
+  const local = storage();
+  if (local) backups.putLocalState(local, found.local);
+  return found.manifest;
+}
+
+/** Restore one of the backups backupInfo() lists. */
+export async function restoreListedBackup(name: string): Promise<backups.BackupManifest> {
+  const db = await open();
+  return restoreBackup(await backupFolder(backupPlan(db).schedule).read(name));
 }

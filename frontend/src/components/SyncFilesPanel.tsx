@@ -80,7 +80,7 @@ function SyncFile({ phone }: { phone: boolean }) {
         <input
           ref={input}
           type="file"
-          accept=".lingo,application/octet-stream,application/json"
+          accept=".lingosync,application/octet-stream,application/json"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

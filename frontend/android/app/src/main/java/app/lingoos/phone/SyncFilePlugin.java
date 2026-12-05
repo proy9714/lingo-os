@@ -23,7 +23,7 @@ public class SyncFilePlugin extends Plugin {
     @PluginMethod
     public void share(PluginCall call) {
         String data = call.getString("data");
-        String name = call.getString("name", "lingo.lingo").replaceAll("[^A-Za-z0-9._-]", "_");
+        String name = call.getString("name", "lingo.lingosync").replaceAll("[^A-Za-z0-9._-]", "_");
         if (data == null) {
             call.reject("no file to share");
             return;

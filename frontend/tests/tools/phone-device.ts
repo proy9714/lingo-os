@@ -6,7 +6,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { answer, LocalApiError } from "../../src/local/api.ts";
 import { exportBundle, importBundle } from "../../src/local/bundle.ts";
-import { missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
+import { device, missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
+import { makeBackup, readBackup } from "../../src/local/backup.ts";
 import { storePack, type PackName } from "../../src/local/packs.ts";
 import { phone } from "../helpers.ts";
 
@@ -19,6 +20,10 @@ interface Step {
   pack?: [PackName, string, string, string]; // name, language, version, file with the body
   importFile?: [string, string | null]; // a sync file and its passphrase
   exportFile?: [string, string | null, string | null]; // where, passphrase, to which device
+  backup?: string; // write a backup of the phone there
+  restore?: [string, string]; // put a backup back, then go on under a new name in the log
+  readBackup?: string; // only check whether the phone would take a backup
+  tables?: boolean; // every row of every table
   name?: string;
 }
 
@@ -30,7 +35,7 @@ interface Plan {
 }
 
 const plan = JSON.parse(readFileSync(process.argv[2], "utf-8")) as Plan;
-const db = phone(plan.device, existsSync(plan.db) ? new Uint8Array(readFileSync(plan.db)) : undefined);
+let db = phone(plan.device, existsSync(plan.db) ? new Uint8Array(readFileSync(plan.db)) : undefined);
 const results: Record<string, unknown> = {};
 
 for (const [i, step] of plan.steps.entries()) {
@@ -48,7 +53,27 @@ for (const [i, step] of plan.steps.entries()) {
   } else if (step.snapshot) results[name] = snapshot(db);
   else if (step.missing) results[name] = missing(db, step.missing, 100_000).entries;
   else if (step.versions) results[name] = versions(db);
-  else if (step.importFile) results[name] = await importBundle(db, new Uint8Array(readFileSync(step.importFile[0])), step.importFile[1]);
+  else if (step.backup) {
+    const made = await makeBackup(db, device(db), { "lingo.remote": "{\"device\":\"HUB\"}" });
+    writeFileSync(step.backup, made.data);
+    results[name] = made.manifest;
+  } else if (step.restore) {
+    const found = await readBackup(new Uint8Array(readFileSync(step.restore[0])));
+    db = phone(step.restore[1], found.db); // phone() migrates and starts recording under the name given
+    results[name] = { manifest: found.manifest, local: found.local, device: device(db) };
+  } else if (step.readBackup) {
+    try {
+      results[name] = { ok: true, manifest: (await readBackup(new Uint8Array(readFileSync(step.readBackup)))).manifest };
+    } catch (error) {
+      results[name] = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  } else if (step.tables) {
+    const out: Record<string, unknown[]> = {};
+    for (const [table] of db.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")) {
+      out[String(table)] = db.rows(`SELECT * FROM "${String(table)}"`).map((r) => JSON.stringify(r)).sort();
+    }
+    results[name] = out;
+  } else if (step.importFile) results[name] = await importBundle(db, new Uint8Array(readFileSync(step.importFile[0])), step.importFile[1]);
   else if (step.exportFile) {
     const [file, passphrase, to] = step.exportFile;
     const { data, entries } = await exportBundle(db, { passphrase, to });

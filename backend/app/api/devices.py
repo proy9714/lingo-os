@@ -181,7 +181,7 @@ def export_sync_file(body: ExportRequest, conn: Connection = Depends(get_conn)) 
         data, count = files.export_bytes(conn, to=body.to, passphrase=body.passphrase)
     except files.SyncFileError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    name = f"lingo-{date.today().isoformat()}.lingo"
+    name = f"lingo-{date.today().isoformat()}.lingosync"
     return Response(data, media_type="application/octet-stream",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "X-Lingo-Entries": str(count)})
 

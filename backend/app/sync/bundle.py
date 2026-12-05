@@ -36,7 +36,7 @@ ENCRYPTED = "lingo-changes-encrypted"
 VERSION = 1
 ITERATIONS = 210_000
 AAD = b"lingo-changes"
-SUFFIX = ".lingo"
+SUFFIX = ".lingosync"  # backups are .lingo (services/backup.py): the two never get mixed up
 
 
 class BundleError(Exception):

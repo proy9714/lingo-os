@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { api } from "../api/client";
-import { Button, Chip, Panel, PanelTitle, cx } from "./ui";
+import { Button, cx } from "./ui";
 
 /**
  * Restore from a backup file: in Settings, and on the first-run screen ("coming from another computer?").
@@ -58,27 +58,5 @@ export function RestoreBackup({ compact = false }: { compact?: boolean }) {
         </div>
       )}
     </div>
-  );
-}
-
-/** Settings: everything in one file, to keep safe or move to another computer. */
-export function DataPanel() {
-  return (
-    <Panel aria-labelledby="t-data">
-      <PanelTitle id="t-data" aside={<Chip>one file</Chip>}>
-        Your data
-      </PanelTitle>
-      <div className="flex flex-col gap-3 text-sm">
-        <p className="leading-relaxed text-ink-2">
-          Save everything in one <code>.lingo</code> file: your words, progress and history, settings, books and manga,
-          recordings and reports. Keep it somewhere safe, or restore it on another computer. Dictionaries and language models
-          aren't in it (they download again), nor are your AI keys.
-        </p>
-        <a href="/api/data/export" download className="self-start">
-          <Button tabIndex={-1}>Download a backup</Button>
-        </a>
-        <RestoreBackup />
-      </div>
-    </Panel>
   );
 }

@@ -1195,9 +1195,10 @@ const TOPICS: Topic[] = [
       <>
         <p>
           Your words, history, levels, notes and recordings stay in the <Code>data</Code> folder on this computer.{" "}
-          <strong className="text-ink">Settings → Your data</strong> saves all of it in one <Code>.lingo</Code> backup file, to keep safe
-          or to restore on another computer (a new install offers <em>Restore from a backup</em> on its first screen). Restoring saves the
-          data it replaces as a backup first. Dictionaries and language models aren't in a backup: they download again. The app goes
+          Every device backs itself up by itself, every day unless you change it in{" "}
+          <strong className="text-ink">Settings → Backups</strong>, to a folder you choose: one <Code>.lingo</Code> file each time, to
+          keep safe or to restore on another computer (a new install offers <em>Restore from a backup</em> on its first screen).
+          Restoring puts the device back exactly as it was then, and saves the data it replaces as a backup first. Dictionaries and language models aren't in a backup: they download again. The app goes
           online only to:
         </p>
         <Bullets>

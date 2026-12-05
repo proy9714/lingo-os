@@ -101,9 +101,9 @@ def test_three_devices_that_never_meet_end_up_the_same_through_a_shared_folder(d
     assert_same(devices, tmp_path)
     assert word(laptop, "Haus")["status"] == "known" and word(phone, "Baum")["status"] == "known"
     # each device wrote only into its own folder, and every file is encrypted
-    names = {p.parent.name for p in (shared / folder.FOLDER).glob("*/*.lingo")}
+    names = {p.parent.name for p in (shared / folder.FOLDER).glob("*/*.lingosync")}
     assert names == {"LAPTOP", "PHONE", "TABLET"}
-    assert all(bundle.is_encrypted(p.read_bytes()) for p in (shared / folder.FOLDER).glob("*/*.lingo"))
+    assert all(bundle.is_encrypted(p.read_bytes()) for p in (shared / folder.FOLDER).glob("*/*.lingosync"))
     with laptop.tx() as conn:  # what each device read stays on it
         assert "sync.folder.state" not in {e["key"][0] for e in changelog.entries(conn) if e["entity"] == "app_settings"}
 
@@ -157,13 +157,13 @@ def test_the_phone_and_the_computer_read_each_others_sync_files(devices, tmp_pat
         pytest.skip(needs_node.kwargs["reason"])
     laptop = devices[0]
     save(laptop, "Baum", "known")
-    to_phone = tmp_path / "to-phone.lingo"
+    to_phone = tmp_path / "to-phone.lingosync"
     with laptop.tx() as conn:
         files.export_file(conn, to_phone, passphrase="Brücke 7")
     folder_ = tmp_path / "phone"
     folder_.mkdir()
     phone = PhoneDevice(folder_)
-    back = tmp_path / "from-phone.lingo"
+    back = tmp_path / "from-phone.lingosync"
     out = phone.run([
         {"importFile": [str(to_phone), "Brücke 7"], "name": "in"},
         {"call": ["POST", "/api/vocab/status", {"lang": "de", "lemma": "Haus", "status": "learning"}], "name": "word"},
@@ -196,7 +196,7 @@ def test_the_app_saves_a_folder_and_exports_and_imports_sync_files(client, tmp_p
 
     exported = client.post("/api/sync/file/export", json={"passphrase": "Schlüssel"})
     assert exported.status_code == 200 and int(exported.headers["X-Lingo-Entries"]) > 0
-    assert exported.headers["Content-Disposition"].endswith('.lingo"')
+    assert exported.headers["Content-Disposition"].endswith('.lingosync"')
     header = base64.urlsafe_b64encode("Schlüssel".encode()).decode().rstrip("=")
     again = client.post("/api/sync/file/import", content=exported.content, headers={"X-Lingo-Passphrase": header})
     assert again.status_code == 200 and again.json()["applied"] == 0  # its own changes: all here already
