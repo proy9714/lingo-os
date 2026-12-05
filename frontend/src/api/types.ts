@@ -303,6 +303,8 @@ export interface TodayStats {
   language: string;
   date: string;
   today_minutes: number;
+  /** Seconds today by kind, for the pie on the immersion time; missing from an older computer. */
+  today_split?: { watching: number; reading: number; podcasts: number; other: number };
   goal_minutes: number;
   last7: DayMinutes[];
   last_session: { date: string; title: string | null; minutes: number; day_minutes: number } | null;

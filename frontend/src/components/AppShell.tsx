@@ -11,6 +11,7 @@ import { useLookupStore } from "../state/lookup";
 import { useTrackerStore } from "../state/tracker";
 import { useUi } from "../state/ui";
 import { Icon } from "./Icon";
+import { ImmersionHover } from "./ImmersionPie";
 import { LookupPanel } from "./LookupPanel";
 import { MiniPlayer } from "./MiniPlayer";
 import { Logo } from "./Logo";
@@ -350,21 +351,23 @@ function TimerPill() {
   const mm = String(Math.floor(tracker.seconds / 60)).padStart(2, "0");
   const ss = String(tracker.seconds % 60).padStart(2, "0");
   return (
-    <div
-      role="status"
-      aria-live="off"
-      className="flex h-11 items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3.5 text-[13px] text-ink-2"
-    >
-      <span aria-hidden="true" className={cx("size-2 rounded-full", dot)} />
-      {tracker.label && (tracker.active || tracker.seconds > 0) && (
-        <span className="hidden sm:inline">
-          {tracker.label} <strong className="text-ink tabular-nums">{mm}:{ss}</strong> ·
+    <ImmersionHover today={today} align="right">
+      <div
+        role="status"
+        aria-live="off"
+        className="flex h-11 cursor-default items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3.5 text-[13px] text-ink-2"
+      >
+        <span aria-hidden="true" className={cx("size-2 rounded-full", dot)} />
+        {tracker.label && (tracker.active || tracker.seconds > 0) && (
+          <span className="hidden sm:inline">
+            {tracker.label} <strong className="text-ink tabular-nums">{mm}:{ss}</strong> ·
+          </span>
+        )}
+        <span>
+          Today <strong className="text-ink">{done}</strong> / {goal} min
         </span>
-      )}
-      <span>
-        Today <strong className="text-ink">{done}</strong> / {goal} min
-      </span>
-    </div>
+      </div>
+    </ImmersionHover>
   );
 }
 

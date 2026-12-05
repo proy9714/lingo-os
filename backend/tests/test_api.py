@@ -40,6 +40,16 @@ def test_manual_log_shows_up_in_today(client) -> None:
     assert today["last_session"]["minutes"] == 25
 
 
+def test_today_splits_into_watching_reading_podcasts_and_other(client) -> None:
+    for activity, minutes in (("video", 20), ("manga", 5), ("reading", 10), ("audio", 3), ("podcast", 7), ("conversation", 4), ("class", 1)):
+        client.post("/api/activity/manual", json={"language": "de", "activity": activity, "minutes": minutes})
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    client.post("/api/activity/manual", json={"language": "de", "activity": "video", "minutes": 30, "day": yesterday})  # not today
+    today = client.get("/api/stats/today", params={"lang": "de"}).json()
+    assert today["today_split"] == {"watching": 1200, "reading": 900, "podcasts": 600, "other": 300}
+    assert sum(today["today_split"].values()) // 60 == today["today_minutes"]
+
+
 def test_manual_log_on_an_earlier_day(client) -> None:
     yesterday = (date.today() - timedelta(days=1)).isoformat()
     client.post("/api/activity/manual", json={"language": "es", "activity": "reading", "minutes": 40, "day": yesterday})

@@ -124,18 +124,22 @@ function goalMinutes(db: LocalDb, ctx: Context, lang: string): number {
   return Math.trunc(Number(goals[lang] ?? ctx.defaultGoalMinutes ?? 60));
 }
 
+const SPLIT: Record<string, string> = { video: "watching", reading: "reading", article: "reading", manga: "reading", podcast: "podcasts", audio: "podcasts" };
+
 function todayStats(db: LocalDb, ctx: Context, lang: string) {
   const today = localDay(nowOf(ctx));
   const firstDay = addDays(today, -6);
   const since = toIso(new Date(localMidnight(firstDay).getTime() - 86_400_000));
   const perDay = new Map<string, number>();
   for (let i = 0; i < 7; i++) perDay.set(addDays(firstDay, i), 0);
-  for (const [started, seconds] of db.rows(
-    "SELECT started_at, active_seconds FROM activity_sessions WHERE language_code = ? AND is_baseline = 0 AND started_at >= ?",
+  const split: Record<string, number> = { watching: 0, reading: 0, podcasts: 0, other: 0 };
+  for (const [started, seconds, activity] of db.rows(
+    "SELECT started_at, active_seconds, activity FROM activity_sessions WHERE language_code = ? AND is_baseline = 0 AND started_at >= ?",
     [lang, since],
   )) {
     const day = localDay(String(started));
     if (perDay.has(day)) perDay.set(day, perDay.get(day)! + Number(seconds));
+    if (day === today) split[SPLIT[String(activity)] ?? "other"] += Number(seconds);
   }
   const last = db.rows(
     "SELECT started_at, active_seconds, title FROM activity_sessions WHERE language_code = ? AND is_baseline = 0 ORDER BY started_at DESC LIMIT 1",
@@ -158,6 +162,7 @@ function todayStats(db: LocalDb, ctx: Context, lang: string) {
     language: lang,
     date: today,
     today_minutes: minutes(perDay.get(today) ?? 0),
+    today_split: split, // seconds by kind (backend services/stats.py SPLIT)
     goal_minutes: goalMinutes(db, ctx, lang),
     last7: [...perDay.entries()].map(([date, seconds]) => ({ date, minutes: minutes(seconds) })),
     last_session: last

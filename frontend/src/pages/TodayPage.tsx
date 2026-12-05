@@ -23,6 +23,7 @@ import { LevelChips } from "../components/StartingPoint";
 import { TasteCard } from "../components/TasteCard";
 import { WordMovesCard } from "../components/WordMovesCard";
 import { useStableOrder } from "../lib/stableOrder";
+import { ImmersionHover } from "../components/ImmersionPie";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../components/ui";
 import {
   ACTIVITY_LABELS,
@@ -110,13 +111,15 @@ function TodayStrip({ today, current, lang }: { today: TodayStats | undefined; c
   const pill = "flex min-h-11 items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.05] px-3.5 text-sm";
   return (
     <div className="flex flex-wrap gap-2">
-      <div className={pill} title="Today's immersion against your daily goal">
-        {today ? <MiniRing value={today.today_minutes} goal={today.goal_minutes} /> : <Skeleton className="size-6 rounded-full" />}
-        <span>
-          <strong>{today?.today_minutes ?? "–"}</strong>
-          <span className="text-ink-3"> / {today?.goal_minutes ?? "–"} min today</span>
-        </span>
-      </div>
+      <ImmersionHover today={today}>
+        <div className={cx(pill, "cursor-default")}>
+          {today ? <MiniRing value={today.today_minutes} goal={today.goal_minutes} /> : <Skeleton className="size-6 rounded-full" />}
+          <span>
+            <strong>{today?.today_minutes ?? "–"}</strong>
+            <span className="text-ink-3"> / {today?.goal_minutes ?? "–"} min today</span>
+          </span>
+        </div>
+      </ImmersionHover>
       <div className={pill} title="All immersion in this language, including time before tracking">
         <strong>{current ? formatHours(current.total_hours) : "–"}</strong>
         <span className="text-ink-3">total</span>

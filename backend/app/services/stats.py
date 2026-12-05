@@ -18,21 +18,29 @@ def goal_minutes(conn: Connection, cfg: AppConfig, language: str) -> int:
     return int(goals.get(language, cfg.default_goal_minutes))
 
 
+# Today's time by kind, for the little pie on the immersion time (frontend ImmersionPie): what each activity counts as.
+SPLIT = {"video": "watching", "reading": "reading", "article": "reading", "manga": "reading", "podcast": "podcasts", "audio": "podcasts"}
+SPLIT_KINDS = ("watching", "reading", "podcasts", "other")
+
+
 def today_stats(conn: Connection, cfg: AppConfig, language: str, today: date | None = None) -> dict[str, Any]:
     today = today or local_today()
     first_day = today - timedelta(days=6)
     rows = conn.execute(
         text(
-            "SELECT started_at, active_seconds FROM activity_sessions "
+            "SELECT started_at, active_seconds, activity FROM activity_sessions "
             "WHERE language_code = :lang AND is_baseline = 0 AND started_at >= :since"
         ),
         {"lang": language, "since": to_iso(local_midnight_utc(first_day) - timedelta(days=1))},
     ).all()
     per_day: dict[date, int] = {first_day + timedelta(days=i): 0 for i in range(7)}
-    for started_at, seconds in rows:
+    split = dict.fromkeys(SPLIT_KINDS, 0)
+    for started_at, seconds, activity in rows:
         day = local_day(started_at)
         if day in per_day:
             per_day[day] += seconds
+        if day == today:
+            split[SPLIT.get(activity, "other")] += int(seconds)
 
     last = conn.execute(
         text(
@@ -62,6 +70,7 @@ def today_stats(conn: Connection, cfg: AppConfig, language: str, today: date | N
         "language": language,
         "date": today.isoformat(),
         "today_minutes": minutes(per_day[today]),
+        "today_split": split,  # seconds by kind
         "goal_minutes": goal_minutes(conn, cfg, language),
         "last7": [{"date": day.isoformat(), "minutes": minutes(secs)} for day, secs in per_day.items()],
         "last_session": (
