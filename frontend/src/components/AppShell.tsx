@@ -6,7 +6,9 @@ import { onSpeechUnavailable, setSpeechEngine, setSpeechLocales } from "../lib/s
 import { FirstRun } from "./FirstRun";
 import { PhoneWelcome } from "./PhoneWelcome";
 import { checkReachability, isNativeApp, remoteConfig, usedAlone, useSyncState } from "../sync/remote";
+import { useSyncProgress } from "../sync/progress";
 import { usePhoneSync } from "../sync/useSync";
+import { SyncRingBadge } from "./SyncRing";
 import { useLookupStore } from "../state/lookup";
 import { useTrackerStore } from "../state/tracker";
 import { useUi } from "../state/ui";
@@ -105,7 +107,7 @@ function CantReach({ onRetry }: { onRetry: () => void }) {
         <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : "Lingo OS isn't answering"}</h1>
         <p className="text-sm text-ink-2">
           {phone
-            ? "Your computer is out of reach or turned off. Texts, manga and episodes you saved for offline still work."
+            ? "Your computer is out of reach, and this phone hasn't received your data yet. Connect both to the same Wi-Fi (or Tailscale) once: after that sync the phone works on its own, with or without the computer."
             : "Start it with npm run start (or npm run dev) in the Lingo OS folder. This page picks up by itself once it answers."}
         </p>
         <div className="flex gap-2">
@@ -371,10 +373,12 @@ function TimerPill() {
   );
 }
 
-/** On the phone only: offline, or changes waiting to sync. */
+/** On the phone only: offline, or changes waiting to sync (a sync going on shows as a ring: SyncRingBadge). */
 function SyncBadge() {
   const { online, pending } = useSyncState();
-  if (!remoteConfig() || (online !== false && pending === 0)) return null;
+  const progress = useSyncProgress((s) => s.state);
+  if (!remoteConfig() || progress !== "idle") return <SyncRingBadge />; // on the computer: a phone syncing with it
+  if (online !== false && pending === 0) return null;
   return (
     <Link
       to="/connect"

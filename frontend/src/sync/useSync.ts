@@ -4,11 +4,10 @@ import { useEffect, useState } from "react";
 
 import { mediaUrl } from "../api/client";
 import { flush, pending } from "./outbox";
-import { isNativeApp, refreshHubs, remoteConfig, usedAlone, useSyncState } from "./remote";
+import { checkReachability, isNativeApp, refreshHubs, remoteConfig, usedAlone, useSyncState } from "./remote";
 
 /**
- * On the phone: send queued changes when the app opens, comes back to the foreground, gets a connection, and every
- * two minutes. In the Android app with no laptop paired yet (and not used alone), go to the connect screen.
+ * On the phone: backups, the shared folder, and syncing with the computer once it's in reach. In the Android app with no laptop paired yet (and not used alone), go to the connect screen.
  */
 export function usePhoneSync() {
   const navigate = useNavigate();
@@ -53,24 +52,18 @@ export function usePhoneSync() {
     if (isNativeApp() && !remoteConfig() && !usedAlone() && path !== "/connect") void navigate({ to: "/connect" });
   }, [navigate, path]);
 
+  // the phone's own copy syncs once when the computer comes into reach (local/phone.ts listens for that) and when you
+  // tap Sync now; here: look for the computer when the app opens, and send what an older app queued (outbox)
   useEffect(() => {
     if (!remoteConfig()) return;
     useSyncState.getState().set({ pending: pending().length });
     void refreshHubs();
-    const run = () => {
-      void flush().catch(() => undefined);
-      void import("../local/phone").then((m) => m.syncNow()).catch(() => undefined); // the phone's own copy
-    };
-    const onVisible = () => document.visibilityState === "visible" && run();
-    run();
-    window.addEventListener("online", run);
-    document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(run, 120_000);
-    return () => {
-      window.removeEventListener("online", run);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.clearInterval(timer);
-    };
+    void checkReachability().then((online) => {
+      if (online) void import("../local/phone").then((m) => m.syncNow()).catch(() => undefined);
+    });
+    const send = () => void flush().catch(() => undefined);
+    window.addEventListener("online", send);
+    return () => window.removeEventListener("online", send);
   }, []);
 }
 

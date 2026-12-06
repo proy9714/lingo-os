@@ -22,6 +22,7 @@ import type {
   Evidence,
   TranscriptData,
   AddedDocument,
+  SyncActivity,
   SyncStatus,
   ContentSource,
   Job,
@@ -747,6 +748,7 @@ export const syncFilesApi = {
 // Phase 9: phone sync (laptop side)
 export const syncApi = {
   status: () => request<SyncStatus>("/api/sync/status"),
+  activity: () => request<SyncActivity>("/api/sync/activity"),
   enable: (enabled: boolean) => request<SyncStatus>("/api/sync/enable", { method: "POST", body: json({ enabled }) }),
   pair: (name: string) =>
     request<{ device_id: string; expires: string; qr: string; addresses: string[] }>("/api/sync/pair", { method: "POST", body: json({ name }) }),

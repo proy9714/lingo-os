@@ -2,15 +2,21 @@
 // loaded from IndexedDB, saved back a moment after each change, and kept in sync with the computer through the
 // encrypted channel whenever it's in reach (docs/SYNC.md, phase 3).
 //
-// The first time, the app keeps asking the computer until the first full sync has finished; from then on the phone
-// answers the app's requests itself (local/api.ts) and only asks the computer for what needs it.
+// Until the first full sync has finished the app asks the computer while it's in reach; from then on the phone
+// answers the app's requests itself (local/api.ts) and only asks the computer for what needs it. Out of reach, the
+// phone answers from its copy as far as it got, even before that first sync finished.
+//
+// When: once each time the computer comes into reach (the app opening at home, the Wi-Fi coming back), and when you
+// tap Sync now (Settings, or the sync screen). Not on a timer and not after every change: you see one sync, with its
+// progress ring, and know when it's over.
 import initSqlJs from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 
-import { hubCall, isNativeApp, onReachability, remoteConfig, useSyncState } from "../sync/remote";
+import { hubCall, isNativeApp, lostConnection, onReachability, remoteConfig, stillThere, useSyncState } from "../sync/remote";
+import { beginProgress, cancelProgress, endProgress, progressMessage, setProgress } from "../sync/progress";
 import { allPacks } from "../sync/packs";
 import { answer, handles, LocalApiError, NotHere } from "./api.ts";
-import { device, missing, receive, start, versions } from "./changelog.ts";
+import { countMissing, device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
 import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
 import * as backups from "./backup.ts";
@@ -95,7 +101,6 @@ const newDevice = () => {
 
 let opening: Promise<LocalDb> | null = null;
 let saveTimer: number | null = null;
-let syncTimer: number | null = null;
 let restoring = false; // a backup is being put back: nothing may save the copy as it was over it
 
 function scheduleSave(db: LocalDb) {
@@ -107,14 +112,6 @@ function scheduleSave(db: LocalDb) {
   }, 1500);
 }
 
-function scheduleSync() {
-  if (syncTimer !== null) window.clearTimeout(syncTimer);
-  syncTimer = window.setTimeout(() => {
-    syncTimer = null;
-    void syncNow().catch(() => undefined);
-  }, 4000);
-}
-
 /** The copy, opened (and migrated) once. */
 export function open(): Promise<LocalDb> {
   opening ??= (async () => {
@@ -124,21 +121,37 @@ export function open(): Promise<LocalDb> {
     preparePacks(db);
     start(db, device(db) || newDevice());
     await store(db.export());
-    db.onWrite = () => {
-      scheduleSave(db);
-      if (remoteConfig()) scheduleSync();
-    };
+    db.onWrite = () => scheduleSave(db); // changes reach the computer at the next sync (on connect, or Sync now)
     return db;
   })();
   return opening;
 }
 
-/** The copy, if it's ready to answer: a full sync with the paired computer has finished (or it's used alone). */
-export async function ready(): Promise<LocalDb | null> {
-  if (!wanted()) return null;
+let lastKick = 0;
+
+/** Whether a first sync has finished with the paired computer (or none is paired). */
+export function firstSyncDone(): boolean {
   const cfg = remoteConfig();
-  if (cfg && flag(SYNCED) !== cfg.device) {
-    void syncNow().catch(() => undefined); // keep asking the computer until it's done
+  return !cfg || flag(SYNCED) === cfg.device;
+}
+
+/**
+ * The copy, if it's ready to answer: a full sync with the paired computer has finished (or it's used alone). With
+ * the computer out of reach (`offline`) the copy answers as far as it got, as long as it has something: a sync cut
+ * off half-way must not leave the phone unable to open.
+ */
+export async function ready(offline = false): Promise<LocalDb | null> {
+  if (!wanted()) return null;
+  if (!firstSyncDone()) {
+    if (offline) {
+      const db = await open();
+      return db.value("SELECT 1 FROM languages WHERE enabled = 1 LIMIT 1") === null ? null : db;
+    }
+    // the first sync didn't finish (it was cut off): try again now and then while the computer is in reach
+    if (!syncing && Date.now() - lastKick > 60_000) {
+      lastKick = Date.now();
+      void syncNow().catch(() => undefined);
+    }
     return null;
   }
   return open();
@@ -162,7 +175,7 @@ export async function localAnswer(
   const alone = standalone();
   const where = { alone, offline: offline || useSyncState.getState().online === false };
   if (!handles(method, path, where)) return undefined;
-  const db = await ready();
+  const db = await ready(where.offline);
   if (!db) return undefined;
   try {
     return { data: await answer(db, method, path, query, body, { dictionary, alone, offline: where.offline }) };
@@ -182,45 +195,125 @@ export async function gidOf(itemId: number): Promise<string | null> {
 
 let syncing: Promise<void> | null = null;
 
-/** Swap change-log entries with the paired computer: get what this copy lacks, then send what it lacks. */
+// how a sync's time is shared out on the progress ring
+const RECEIVE = 0.7;
+const SEND = 0.15; // then the packs, to 1
+const PAGE = 500; // entries a request: small enough that a page arrives (and is kept) well before the connection may go
+const WATCH_MS = 4_000; // while syncing, check this often that the computer still answers
+
+/** The connection went while syncing: stops the sync at once, so the phone carries on with what it has. */
+class Interrupted extends Error {
+  constructor() {
+    super("The connection to your computer was lost. What arrived is kept; the rest comes at the next sync.");
+  }
+}
+
+/** Swap change-log entries with the paired computer: get what this copy lacks, then send what it lacks, then the
+ * packs. Shows its progress (sync/progress.ts) and tells the computer, so both show when it's safe to disconnect. */
 export function syncNow(): Promise<void> {
   const cfg = remoteConfig();
   if (!cfg || !wanted()) return Promise.resolve();
   syncing ??= (async () => {
     const db = await open();
-    let theirs: Record<string, string> = {};
-    for (;;) {
-      const page = await hubCall<{ entries: Parameters<typeof receive>[1]; more: boolean; versions: Record<string, string> }>(
-        "/sync/log/pull", { have: versions(db), limit: 1000 }, 90_000,
-      );
-      if (page.entries.length) receive(db, page.entries);
-      theirs = page.versions;
-      if (!page.more) break;
+    beginProgress();
+    // a watchdog: if the computer stops answering mid-sync, stop waiting for it (and answer from the phone)
+    let cut: (error: Error) => void = () => undefined;
+    const lost = new Promise<never>((_, reject) => (cut = reject));
+    lost.catch(() => undefined);
+    let misses = 0;
+    const watch = window.setInterval(() => {
+      void stillThere().then((ok) => {
+        misses = ok ? 0 : misses + 1;
+        if (misses >= 2) {
+          lostConnection();
+          cut(new Interrupted());
+        }
+      });
+    }, WATCH_MS);
+    const call = <T>(path: string, message: Record<string, unknown>, timeoutMs: number) =>
+      Promise.race([hubCall<T>(path, { ...message, progress: progressMessage() }, timeoutMs), lost]);
+    let savedAt = Date.now();
+    let reached = false; // the computer answered at least once
+    const keep = async () => {
+      // what arrived so far is kept on the phone now and then, so a sync cut off half-way loses nothing
+      if (Date.now() - savedAt > 8_000) {
+        savedAt = Date.now();
+        await store(db.export());
+      }
+    };
+    try {
+      let theirs: Record<string, string> = {};
+      let total = 0;
+      let got = 0;
+      for (let first = true; ; first = false) {
+        const page = await call<{ entries: Parameters<typeof receive>[1]; more: boolean; versions: Record<string, string>; remaining?: number }>(
+          "/sync/log/pull", { have: versions(db), limit: PAGE, ...(first ? { count: true } : {}) }, 60_000,
+        );
+        reached = true;
+        if (first) total = page.remaining ?? (page.more ? PAGE * 4 : page.entries.length);
+        if (page.entries.length) receive(db, page.entries);
+        got += page.entries.length;
+        total = Math.max(total, got + (page.more ? PAGE : 0));
+        setProgress(total ? (RECEIVE * got) / total : RECEIVE, "receiving");
+        theirs = page.versions;
+        await keep();
+        if (!page.more) break;
+      }
+      setProgress(RECEIVE, "sending");
+      const toSend = countMissing(db, theirs);
+      let sent = 0;
+      for (;;) {
+        const batch = missing(db, theirs, PAGE);
+        if (!batch.entries.length) break;
+        const pushed = await call<{ versions: Record<string, string> }>("/sync/log/push", { entries: batch.entries }, 60_000);
+        theirs = pushed.versions;
+        sent += batch.entries.length;
+        setProgress(RECEIVE + (SEND * sent) / Math.max(toSend, sent), "sending");
+        if (!batch.more) break;
+      }
+      setFlag(SYNCED, cfg.device);
+      setProgress(RECEIVE + SEND, "packs");
+      await store(db.export());
+      savedAt = Date.now();
+      // the light engine's packs: best effort (asked again next time), but a lost connection still ends the sync
+      await fetchPacks(db, call).catch((error: unknown) => {
+        if (error instanceof Interrupted) throw error;
+      });
+      await store(db.export());
+      useSyncState.getState().set({ lastSync: new Date().toISOString() });
+      endProgress(true);
+      void hubCall("/sync/log/done", { ok: true }, 5_000).catch(() => undefined);
+      window.dispatchEvent(new Event(DATA_CHANGED));
+    } catch (error) {
+      await store(db.export()).catch(() => undefined); // keep what arrived
+      if (!reached) cancelProgress(); // it never started: the computer is out of reach, nothing to show
+      else {
+        endProgress(false, error instanceof Error ? error.message : String(error));
+        void hubCall("/sync/log/done", { ok: false }, 5_000).catch(() => undefined);
+      }
+      throw error;
+    } finally {
+      window.clearInterval(watch);
     }
-    for (;;) {
-      const batch = missing(db, theirs, 500);
-      if (!batch.entries.length) break;
-      const pushed = await hubCall<{ versions: Record<string, string> }>("/sync/log/push", { entries: batch.entries }, 90_000);
-      theirs = pushed.versions;
-      if (!batch.more) break;
-    }
-    setFlag(SYNCED, cfg.device);
-    await fetchPacks(db).catch(() => undefined); // the light engine's packs: best effort, asked again next time
-    await store(db.export());
-    useSyncState.getState().set({ lastSync: new Date().toISOString() });
   })().finally(() => {
     syncing = null;
   });
   return syncing;
 }
 
+/** A sync is going on now. */
+export const isSyncing = () => syncing !== null;
+
+type Call = <T>(path: string, message: Record<string, unknown>, timeoutMs: number) => Promise<T>;
+
 /** Ask the computer for the packs this copy lacks or that changed (frequency list, Level Lab words, suggestions). */
-async function fetchPacks(db: LocalDb): Promise<void> {
+async function fetchPacks(db: LocalDb, call: Call): Promise<void> {
   const codes = db.rows("SELECT code FROM languages WHERE enabled = 1").map((r) => String(r[0]));
-  for (const lang of codes) {
-    const answer = await hubCall<{ packs: Record<string, { version: string | null; body: unknown } | null> }>(
+  for (const [i, lang] of codes.entries()) {
+    const answer = await call<{ packs: Record<string, { version: string | null; body: unknown } | null> }>(
       "/sync/phone/packs", { lang, have: packVersions(db, lang) }, 180_000,
     );
+    setProgress(RECEIVE + SEND + ((1 - RECEIVE - SEND) * (i + 1)) / codes.length, "packs");
     db.tx(() => {
       for (const name of PACK_NAMES) {
         const sent = answer.packs[name];
@@ -245,12 +338,10 @@ export async function forget(): Promise<void> {
 }
 
 if (typeof window !== "undefined") {
+  // once each time the computer comes into reach (including when the app opens and finds it); after that, on demand
   onReachability((online) => {
     if (online) void syncNow().catch(() => undefined);
   });
-  window.setInterval(() => {
-    if (remoteConfig() && useSyncState.getState().online !== false) void syncNow().catch(() => undefined);
-  }, 120_000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden" && opening) void opening.then((db) => store(db.export())).catch(() => undefined);
   });
@@ -395,7 +486,6 @@ export async function restoreBackup(data: Uint8Array): Promise<backups.BackupMan
   start(fresh, newDevice());
   restoring = true;
   if (saveTimer !== null) window.clearTimeout(saveTimer);
-  if (syncTimer !== null) window.clearTimeout(syncTimer);
   await store(fresh.export(), true);
   const local = storage();
   if (local) backups.putLocalState(local, found.local);

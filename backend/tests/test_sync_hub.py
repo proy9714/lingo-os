@@ -225,3 +225,30 @@ def test_a_phone_with_its_own_copy_swaps_change_log_entries(client, paired, tmp_
             assert changelog.differences(changelog.snapshot(laptop), changelog.snapshot(phone)) == []
     finally:
         phone_db.dispose()
+
+
+def test_a_sync_shows_its_progress_on_the_computer(client, paired) -> None:
+    """The first pull page says how many entries there are in all; the phone's progress shows on the computer until it's done."""
+    from app.sync import activity
+
+    activity.clear()
+    assert client.get("/api/sync/activity").json() == {"syncs": []}
+    status, page = paired.call("/sync/log/pull", {"have": {}, "limit": 5, "count": True, "progress": {"fraction": 0.1, "phase": "receiving", "seconds_left": 12}})
+    assert status == 200
+    assert page["remaining"] >= len(page["entries"]) and (page["remaining"] > 5) == page["more"]
+    status, later = paired.call("/sync/log/pull", {"have": {}, "limit": 5})
+    assert "remaining" not in later  # only counted when asked (the first page)
+
+    [sync] = client.get("/api/sync/activity").json()["syncs"]
+    assert sync["state"] == "syncing" and sync["fraction"] == 0.1 and sync["seconds_left"] == 12 and sync["name"]
+
+    status, _ = paired.call("/sync/log/done", {"ok": True})
+    assert status == 200
+    [sync] = client.get("/api/sync/activity").json()["syncs"]
+    assert sync["state"] == "done" and sync["fraction"] == 1.0
+
+    activity.clear()
+    paired.call("/sync/log/pull", {"have": {}, "limit": 5, "progress": {"fraction": 0.4}})
+    paired.call("/sync/log/done", {"ok": False})  # cut off: the computer says so instead of "done"
+    assert client.get("/api/sync/activity").json()["syncs"][0]["state"] == "interrupted"
+    activity.clear()

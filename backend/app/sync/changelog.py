@@ -793,6 +793,20 @@ def missing(conn: Connection, have: dict[str, str], *, limit: int = 2000) -> tup
     return out, len(rows) > limit
 
 
+def count_missing(conn: Connection, have: dict[str, str]) -> int:
+    """How many entries a device that has `have` lacks (for a sync's progress)."""
+    return int(
+        conn.execute(
+            text(
+                f"SELECT COUNT(*) FROM {LOG_TABLE} l LEFT JOIN json_each(:have) h ON h.key = l.device_id "
+                "WHERE h.value IS NULL OR l.hlc > h.value"
+            ),
+            {"have": _dumps(have or {})},
+        ).scalar()
+        or 0
+    )
+
+
 def sync_pair(a: Connection, b: Connection, *, limit: int = 2000) -> dict[str, int]:
     """Bring two databases' logs (and so their data) together, in both directions."""
     sent = {"a_to_b": 0, "b_to_a": 0}

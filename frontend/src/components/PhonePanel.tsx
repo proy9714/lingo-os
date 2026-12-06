@@ -8,6 +8,7 @@ import type { SyncStatus } from "../api/types";
 import { formatDay, localDayOf } from "../lib/format";
 import { isNativeApp } from "../sync/remote";
 import { SyncFilesPanel } from "./SyncFilesPanel";
+import { ComputerSyncStatus } from "./SyncRing";
 import { Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
 
 /**
@@ -132,6 +133,7 @@ export function PhonePanel() {
               </li>
             ))}
           </ul>
+          {data.running && <ComputerSyncStatus />}
           {data.enabled && <AwayFromHome data={data} onSaved={(next) => qc.setQueryData(["sync-status"], next)} />}
           {!isNativeApp() && <SyncFilesPanel />}
           <p className="text-xs text-ink-3">

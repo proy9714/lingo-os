@@ -1134,6 +1134,19 @@ export interface DeviceRow {
   packs: number;
 }
 
+/** A phone syncing with this computer now, or that just finished (state "done") or went quiet mid-sync. */
+export interface SyncActivity {
+  syncs: {
+    device: string;
+    name: string;
+    state: "syncing" | "done" | "interrupted";
+    fraction: number;
+    phase: string;
+    seconds_left: number | null;
+    seconds: number;
+  }[];
+}
+
 export interface SyncStatus {
   data_dir: string | null; // the data a phone pairs with
   temporary: boolean; // a test copy in a temporary folder: don't pair a real phone with it

@@ -183,6 +183,23 @@ function setOnline(online: boolean) {
   if (before !== online) for (const listener of listeners) listener(online);
 }
 
+/** The computer stopped answering (seen by a sync's watchdog): answer from the phone at once from now on. */
+export function lostConnection() {
+  markOffline();
+}
+
+/** Is the computer still answering at this address? A short "hello", for a sync's watchdog. */
+export async function stillThere(): Promise<boolean> {
+  const hub = goodHub?.hub ?? remoteConfig()?.active;
+  if (!hub) return false;
+  try {
+    await hello(hub);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function markOffline() {
   goodHub = null;
   offlineUntil = Date.now() + OFFLINE_FOR_MS;

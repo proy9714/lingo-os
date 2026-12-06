@@ -130,9 +130,19 @@ empty.
   computer's API: settings, languages, today's time, recent activity, the shelves and an item, reading progress,
   later/dismiss/like/watched, word statuses, saved words and lookups (dictionary entries from the texts saved
   offline). Anything else (search, discovery, AI, the tutor, Whisper) still goes to the computer.
-* **When it answers.** A paired phone asks the computer for everything until its first full sync has finished; from
-  then on it answers from its copy and syncs in the background (a few seconds after a change, every two minutes, when
-  the computer comes back in reach, and on **Sync now**). Pairing with a *different* computer starts the copy clean.
+* **When it answers.** A paired phone asks the computer while it's in reach until its first full sync has finished;
+  from then on it answers from its copy. Out of reach, it answers from its copy as far as it got, even when a first
+  sync was cut off half-way (pages are kept as they arrive), so it never stops at "can't reach". Pairing with a
+  *different* computer starts the copy clean.
+* **When it syncs.** Once each time the computer comes into reach (the app opening at home, the Wi-Fi coming back),
+  and whenever you tap **Sync now** (Settings → Sync with your computer, or the sync screen). Not on a timer and not
+  after each change: changes made on the phone reach the computer at the next of those.
+* **Progress.** A sync shows a round progress ring (top bar, Settings, the sync screen) with how far it is and about
+  how long is left, then a tick: *you can disconnect*. The first pull page says how many entries there are in all
+  (`"count": true` → `"remaining"`). The phone sends its progress with each request and `POST /sync/log/done` at the
+  end; the computer keeps it in memory (`app/sync/activity.py`) and shows the same ring (`GET /api/sync/activity`,
+  top bar and Settings → Phone). While syncing, the phone checks every 4 s that the computer still answers; after two
+  misses it stops the sync at once (keeping what arrived) and carries on alone.
 * **Row numbers.** An insert entry carries the row number it got (`"#id"`). A device receiving it uses the same number
   when it's free there, so a video is usually item 12 on both. When it isn't, the app asks the computer about an item
   by its global id (`content_gid`), and the computer translates it.

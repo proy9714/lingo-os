@@ -14,7 +14,9 @@ import { formatDay, formatMinutes } from "../lib/format";
 import { useUi } from "../state/ui";
 import { AiPanel } from "../components/AiPanel";
 import { BackupsPanel } from "../components/BackupsPanel";
-import { isNativeApp } from "../sync/remote";
+import { isNativeApp, remoteConfig, usedAlone } from "../sync/remote";
+import { PhoneSyncCard } from "../components/SyncRing";
+import { Link } from "@tanstack/react-router";
 import { PhonePanel } from "../components/PhonePanel";
 import { SourcesPanel } from "../components/SourcesPanel";
 import { LanguagesPanel } from "../components/LanguagesPanel";
@@ -39,7 +41,7 @@ export function SettingsPage() {
         {!isNativeApp() && <WhisperPanel />}
         <SourcesSection />
         <SystemPanel />
-        <PhonePanel />
+        {remoteConfig() ? <PhoneSyncPanel /> : !usedAlone() && <PhonePanel />}
         <BackupsPanel />
       </div>
     </div>
@@ -207,4 +209,19 @@ function SystemPanel() {
 function SourcesSection() {
   const { code, language } = useActiveLanguage();
   return <SourcesPanel lang={code} languageName={language?.name ?? code} />;
+}
+
+/** On a paired phone: sync with the computer now, with the progress ring (more on the sync screen). */
+function PhoneSyncPanel() {
+  return (
+    <Panel aria-labelledby="t-phone-sync">
+      <PanelTitle id="t-phone-sync">Sync with your computer</PanelTitle>
+      <PhoneSyncCard compact />
+      <p className="mt-3 text-xs text-ink-3">
+        <Link to="/connect" className="font-semibold text-accent hover:underline">
+          More: sync files, shared folder, saved for offline
+        </Link>
+      </p>
+    </Panel>
+  );
 }

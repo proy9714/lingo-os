@@ -140,6 +140,16 @@ export function missing(db: LocalDb, have: Record<string, string>, limit = 2000)
   return { entries: rows.slice(0, limit).map(toEntry), more: rows.length > limit };
 }
 
+/** How many entries a device that has `have` lacks (for a sync's progress). */
+export function countMissing(db: LocalDb, have: Record<string, string>): number {
+  return Number(
+    db.value(
+      `SELECT COUNT(*) FROM ${LOG} l LEFT JOIN json_each(?) h ON h.key = l.device_id WHERE h.value IS NULL OR l.hlc > h.value`,
+      [dumps(have ?? {})],
+    ) ?? 0,
+  );
+}
+
 export function entries(db: LocalDb): Entry[] {
   return db.rows(`SELECT hlc, device_id, entity, entity_key, op, data_json FROM ${LOG} ORDER BY seq`).map(toEntry);
 }

@@ -74,6 +74,19 @@ def status(request: Request, conn: Connection = Depends(get_conn)) -> dict[str, 
     return _status(request, conn)
 
 
+@router.get("/sync/activity")
+def sync_activity(conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """A phone syncing with this computer right now (or that just finished), with how far along it is."""
+    from app.sync import activity
+
+    syncs = activity.current()
+    if syncs:
+        names = {d["id"]: d["name"] for d in hub.list_devices(conn)}
+        for s in syncs:
+            s["name"] = names.get(s["device"]) or "Phone"
+    return {"syncs": syncs}
+
+
 @router.post("/sync/enable")
 def enable(body: EnableRequest, request: Request, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
     if body.port:

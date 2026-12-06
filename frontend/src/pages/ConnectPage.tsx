@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { useActiveLanguage } from "../api/hooks";
 import { Pairing } from "../components/Pairing";
 import { SyncFilesPanel } from "../components/SyncFilesPanel";
+import { PhoneSyncCard } from "../components/SyncRing";
 import { Button, Chip, Panel, PanelTitle } from "../components/ui";
 import { downloadItem, refreshDownloads, useDownloads } from "../sync/downloads";
 import { flush, pending } from "../sync/outbox";
@@ -57,7 +58,6 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
     setMessage(null);
     try {
       const sent = await flush();
-      await import("../local/phone").then((m) => m.syncNow()); // the phone's own copy
       setMessage(
         sent
           ? `Sent ${sent} change${sent === 1 ? "" : "s"}.`
@@ -105,17 +105,14 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
         >
           Status
         </PanelTitle>
-        <p className="text-sm text-ink-2">
-          {sync.pending
-            ? `${sync.pending} change${sync.pending === 1 ? "" : "s"} waiting to sync.`
-            : "Nothing waiting to sync."}
-          {sync.lastSync &&
-            ` Last sync ${new Date(sync.lastSync).toLocaleTimeString()}.`}
-        </p>
+        <PhoneSyncCard />
+        {sync.pending > 0 && (
+          <p className="mt-2 text-sm text-ink-2">
+            {`${sync.pending} change${sync.pending === 1 ? "" : "s"} from an older version waiting to be sent.`}
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="primary" onClick={syncNow}>
-            Sync now
-          </Button>
+          {sync.pending > 0 && <Button onClick={syncNow}>Send them</Button>}
           <Button
             variant="ghost"
             onClick={() => {
