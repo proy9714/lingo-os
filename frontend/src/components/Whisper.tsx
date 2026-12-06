@@ -38,7 +38,7 @@ export function WhisperPanel() {
         Transcription
       </PanelTitle>
       <p className="text-sm text-ink-2">
-        Make a transcript on this laptop (Whisper) for videos with no captions in your language and for your own audio and video
+        Make a transcript on your computer (Whisper) for videos with no captions in your language and for your own audio and video
         files. Download a model once to make transcription possible; after that nothing is sent anywhere.
       </p>
       {!data ? (
@@ -49,11 +49,12 @@ export function WhisperPanel() {
             <div
               key={m.id ?? "off"}
               className={cx(
-                "flex items-center gap-3 rounded-xl border px-3 py-2 text-sm transition",
+                "flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border px-3 py-2 text-sm transition",
                 data.model === m.id ? "border-accent/50 bg-accent/[0.07]" : "border-white/10 hover:bg-white/[0.04]",
               )}
             >
-              <label className="flex flex-1 cursor-pointer items-center gap-3">
+              {/* at least 12rem: on a phone the Download button goes below the label instead of squeezing it */}
+              <label className="flex min-w-[12rem] flex-1 cursor-pointer items-center gap-3">
                 <input
                   type="radio"
                   name="whisper-model"
@@ -126,7 +127,7 @@ export function TranscribeButton({ itemId }: { itemId: number }) {
         <Link to="/settings" hash="t-whisper" className="font-semibold text-accent hover:underline">
           Settings → Transcription
         </Link>
-        {chosen ? "." : " to make a transcript on this laptop."}
+        {chosen ? "." : " to make a transcript on your computer."}
       </p>
     );
   }

@@ -42,7 +42,7 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
       </PanelTitle>
       <p className="text-sm leading-relaxed text-ink-2">
         Finds videos (YouTube channels from the Comprehensible Input Wiki and searches at your level) and articles (RSS feeds
-        in <code>config/sources.yaml</code>). Only items near your level are kept; they show up on Today, Watch and Read.
+        in <code>config/sources.yaml</code> on the computer). Only items near your level are kept; they show up on Today, Watch and Read.
       </p>
       <label className="mt-3 flex items-start gap-2.5 text-sm">
         <input

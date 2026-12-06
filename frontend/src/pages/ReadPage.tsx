@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTabParam } from "../lib/nav";
 import { LaterList } from "../components/Later";
 import { api } from "../api/client";
-import { useActiveLanguage, useContentMutation, useLibrary, usePool } from "../api/hooks";
+import { useActiveLanguage, useContentMutation, useFeed, useLibrary, usePool } from "../api/hooks";
 import type { ContentItem } from "../api/types";
 import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { SuggestionGrid } from "../components/Suggestions";
@@ -12,6 +12,7 @@ import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx } from "../componen
 import { formatDay, localDayOf } from "../lib/format";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { ListFooter } from "../components/ListFooter";
+import { usedAlone } from "../sync/remote";
 
 type AddMode = "file" | "article" | "text";
 
@@ -31,6 +32,8 @@ export function ReadPage() {
   const [adding, setAdding] = useState(false);
   const searching = useSearchShown(code);
   const pool = usePool(code).data;
+  // the tab shows the same total as the list under it (the pool counts only what's near your level)
+  const forYou = useFeed(code, "read").data?.pages[0]?.total ?? pool?.pools.read ?? null;
   const shelfCount = useLibrary(code, "read", "mine", "").data?.pages[0]?.total;
   const later = useLibrary(code, "read", "later", "").data?.pages[0]?.total;
 
@@ -40,8 +43,8 @@ export function ReadPage() {
         <div>
           <h1 className="text-[28px] font-bold tracking-tight">Read</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            {language?.name} articles from the web and books from your shelf, picked for your reading level. Every word is
-            clickable; reading time counts while the page is open and you're active on it.
+            {language?.name} articles from the web and books from your shelf, picked for your reading level. You can look up
+            every word; reading time counts while the page is open and you're active on it.
           </p>
         </div>
         <Button variant={adding ? "secondary" : "primary"} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
@@ -60,7 +63,7 @@ export function ReadPage() {
             value={tab}
             onChange={setTab}
             items={[
-              { value: "for-you", label: "For you", count: pool?.pools.read ?? null },
+              { value: "for-you", label: "For you", count: forYou },
               { value: "later", label: "Read later", count: later || null },
               { value: "shelf", label: "Your shelf", count: shelfCount ?? null },
             ]}
@@ -141,6 +144,9 @@ function AddPanel({ lang }: { lang: string }) {
   const [body, setBody] = useState("");
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  // on a phone used on its own, a plain text file is read here; books and PDFs are taken apart on a computer for now
+  const alone = usedAlone();
 
   const open = (item: ContentItem) => void navigate({ to: "/read/$itemId", params: { itemId: String(item.id) } });
   const upload = useContentMutation((file: File) => api.uploadDocument(lang, file));
@@ -150,11 +156,21 @@ function AddPanel({ lang }: { lang: string }) {
   const error = upload.error ?? article.error ?? pasted.error;
 
   const sendFile = (file: File | undefined) => {
-    if (file) upload.mutate(file, { onSuccess: open });
+    setFileError(null);
+    if (!file) return;
+    if (!alone) return upload.mutate(file, { onSuccess: open });
+    if (!/\.txt$/i.test(file.name) && file.type !== "text/plain") {
+      return setFileError("The phone reads .txt files on its own; books (.epub) and PDFs need a computer for now.");
+    }
+    void file.text().then((text) => {
+      if (text.length > 200_000) return setFileError("That file is too long: up to 200,000 characters.");
+      if (!text.trim()) return setFileError("That file is empty.");
+      pasted.mutate({ title: file.name.replace(/\.txt$/i, "").slice(0, 200) || "Text", text }, { onSuccess: open });
+    });
   };
 
   const tabs: [AddMode, string][] = [
-    ["file", "Book or PDF"],
+    ["file", alone ? "Text file" : "Book or PDF"],
     ["article", "Web article"],
     ["text", "Paste text"],
   ];
@@ -197,14 +213,16 @@ function AddPanel({ lang }: { lang: string }) {
             dragging ? "border-accent bg-accent/10" : "border-white/14",
           )}
         >
-          <p className="text-sm text-ink-2">Drop an .epub, .pdf or .txt file here (up to 80 MB), or</p>
+          <p className="text-sm text-ink-2">
+            {alone ? "Drop a .txt file here, or" : "Drop an .epub, .pdf or .txt file here (up to 80 MB), or"}
+          </p>
           <Button variant="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
-            {upload.isPending ? "Importing…" : "Choose a file"}
+            {upload.isPending || (alone && pasted.isPending) ? "Importing…" : "Choose a file"}
           </Button>
           <input
             ref={fileInput}
             type="file"
-            accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"
+            accept={alone ? ".txt,text/plain" : ".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"}
             className="sr-only"
             tabIndex={-1}
             onChange={(e) => {
@@ -213,7 +231,9 @@ function AddPanel({ lang }: { lang: string }) {
             }}
           />
           <p className="text-xs text-ink-3">
-            Scanned PDFs without a text layer can't be read yet. DRM-protected books can't be opened.
+            {alone
+              ? "Books (.epub) and PDFs are added on a computer for now: a computer you pair (optional, under Settings) adds them, and they sync here."
+              : "Scanned PDFs without a text layer can't be read yet. DRM-protected books can't be opened."}
           </p>
         </div>
       )}
@@ -242,7 +262,7 @@ function AddPanel({ lang }: { lang: string }) {
               {article.isPending ? "Fetching…" : "Add"}
             </Button>
           </div>
-          <p className="text-xs text-ink-3">The main text is extracted once and kept on this computer; ads and menus are left out.</p>
+          <p className="text-xs text-ink-3">The main text is extracted once and kept in Lingo OS; ads and menus are left out.</p>
         </form>
       )}
 
@@ -283,16 +303,19 @@ function AddPanel({ lang }: { lang: string }) {
             <Button type="submit" variant="primary" disabled={busy || !body.trim()}>
               {pasted.isPending ? "Saving…" : "Save and read"}
             </Button>
-            <Button variant="ghost" onClick={() => (setBody(SAMPLES[lang] ?? ""), setTitle("Sample"))}>
-              Try a sample text
-            </Button>
+            {/* only where there is one: elsewhere the button filled in a title and left the text empty */}
+            {SAMPLES[lang] && (
+              <Button variant="ghost" onClick={() => (setBody(SAMPLES[lang]), setTitle("Sample"))}>
+                Try a sample text
+              </Button>
+            )}
           </div>
         </form>
       )}
 
-      {error && (
+      {(fileError ?? error) && (
         <p role="alert" className="mt-3 text-sm text-red-200">
-          {error.message}
+          {fileError ?? error?.message}
         </p>
       )}
     </Panel>

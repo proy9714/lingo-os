@@ -8,9 +8,13 @@ modules by `lingo phone export` (a test checks they're current):
 * `frontend/src/generated/languages.ts`: the language catalogue, so the phone can add a language and describe it;
 * `frontend/src/generated/engine.ts`: the level model's settings (phase 4): the hours roadmap and vocabulary bands
   (config/baselines.yaml), exams, the difficulty window, the Level Lab test's constants.
+* `frontend/src/generated/podcasts.ts`: where the podcast directory is searched for each language, and the words that
+  mark a show as made for learners (docs/PEERS.md, phase C).
 
 It also writes `frontend/tests/fixtures/engine-cases.json`: answers worked out here by the computer's own engine for a
-set of cases, which the phone's port (frontend/src/local/engine.ts, leveltest.ts) must give too (`npm test`).
+set of cases, which the phone's port (frontend/src/local/engine.ts, leveltest.ts) must give too (`npm test`); and
+`dictionary-cases.json`, the same for its dictionaries (frontend/src/local/dictionary.ts, docs/PEERS.md phase A), and
+`podcast-cases.json` for its podcast search (frontend/src/local/podcasts.ts).
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ def sync_spec() -> dict[str, Any]:
                 "table": e.table, "key": list(e.key), "refs": e.refs, "local": list(e.local), "assign": e.assign,
                 "only": e.only,
                 "sums": list(e.sums), "maxes": {k: list(v) for k, v in e.maxes.items()},
+                "natural": e.natural, "moves": [list(m) for m in e.moves], "keep_max": list(e.keep_max),
             }
             for e in changelog.ENTITIES
         ],
@@ -48,6 +53,8 @@ def languages() -> list[dict[str, Any]]:
             "script": s.script, "writing_mode": s.writing_mode, "direction": s.direction, "spaced": s.spaced,
             "cased": s.cased, "level_alt": s.level_alt, "divisor": s.divisor, "available": s.code in registry.AVAILABLE,
             "variants": [{"id": v.id, "label": v.label, "locale": v.locale} for v in s.variants],
+            # the phone downloads the same dictionary as the computer (docs/PEERS.md, phase A)
+            "dictionary": {"file": s.dictionary.file, "url": s.dictionary.url, "size_mb": s.dictionary.size_mb},
         }
         for s in registry.CATALOG
     ]
@@ -169,6 +176,201 @@ def engine_cases() -> dict[str, Any]:
     }
 
 
+def _sc(*content: Any) -> dict[str, Any]:
+    return {"type": "structured-content", "content": list(content)}
+
+
+# Two small Yomitan dictionaries in the shapes the real ones use (Wiktionary's for German, Jitendex's for Japanese).
+DICTIONARY_FIXTURE: dict[str, Any] = {
+    "de": {
+        "index": {"title": "Test Wiktionary [2026-01-01]", "format": 3, "revision": "1", "sourceLanguage": "de",
+                  "attribution": "CC BY-SA"},
+        "banks": [
+            [
+                ["müssen", "", "v", "v", 10, ["vt to have to, must", "lit to be obliged"], 1, ""],
+                ["muss", "", "", "", 5, [["müssen", ["1st person singular present"]]], 2, ""],
+                ["Hund", "", "n", "", 9, [_sc({"tag": "ul", "data": {"content": "glossary"}, "content": [
+                    {"tag": "li", "content": ["dog ", {"tag": "span", "data": {"content": "tags"}, "content": [
+                        {"tag": "span", "title": "zoology", "content": "zool"},
+                        {"tag": "span", "data": {"category": "partOfSpeech"}, "content": "n"}]}]},
+                    {"tag": "li", "content": "hound"}]})], 3, ""],
+                ["Hunde", "", "", "", 1, [["Hund", ["plural"]], ["Hund", ["dative singular", "dated"]]], 4, ""],
+                ["Weg", "", "n", "", 8, ["path", "way"], 5, ""],
+                ["weg", "", "adv", "", 7, ["away", "gone"], 6, ""],
+            ],
+            [
+                ["Weihnacht", "", "n", "", 3, ["Christmas"], 7, ""],
+                ["Markt", "", "n", "", 6, ["market"], 8, ""],
+                ["Besucher", "", "n", "", 4, ["visitor"], 9, ""],
+                ["Hütte", "", "n", "", 2, ["hut, cabin"], 10, ""],
+                ["leer", "", "", "", 0, [_sc({"tag": "div", "data": {"content": "example-sentence"}, "content": "nur ein Beispiel"})], 11, ""],
+                ["ohne", "", "★ prep", "", 0, [{"type": "text", "text": "  without \n  "}], 12, ""],
+                ["lang", "", "adj", "", 0, ["obs. " + "a very long meaning, with commas, and more words; " * 8], 13, ""],
+            ],
+        ],
+    },
+    "ja": {
+        "index": {"title": "Test Jitendex", "format": 3, "revision": "2", "sourceLanguage": "ja"},
+        "banks": [
+            [
+                ["日本", "にほん", "n", "", 5, [_sc(
+                    {"tag": "div", "data": {"content": "part-of-speech-info"}, "content": "noun"},
+                    {"tag": "ul", "data": {"content": "glosses"}, "content": [{"tag": "li", "content": "Japan"}]},
+                    {"tag": "details", "data": {"content": "details-entry-Grammar"}, "content": [
+                        {"tag": "div", "data": {"content": "Grammar-content"}, "content": "a proper noun"}]},
+                    {"tag": "div", "data": {"content": "example-sentence"}, "content": "日本に行く"},
+                )], 1, ""],
+                ["日本", "にっぽん", "n", "", 4, [_sc({"tag": "ruby", "content": ["日", {"tag": "rt", "content": "に"}]}, " Japan (formal)")], 2, ""],
+                ["食べる", "たべる", "v1", "v1", 6, ["to eat"], 3, ""],
+                ["食べた", "たべた", "", "", 1, [["食べる", ["past"]]], 4, ""],
+            ],
+        ],
+    },
+}
+
+
+def dictionary_cases() -> dict[str, Any]:
+    """The computer's answers about the small dictionaries above (compacting, importing, looking up), for the phone's
+    port (frontend/src/local/dictionary.ts) to match."""
+    import tempfile
+    import zipfile
+
+    from sqlalchemy import create_engine, event, text
+
+    from app.config import ROOT
+    from app.dictionary.lookup import compound_parts, display_gloss, lookup
+    from app.dictionary.structured import compact
+    from app.dictionary.yomitan import import_dictionary
+
+    engine = create_engine("sqlite://")
+    event.listen(engine, "connect", lambda dbapi, _record: dbapi.execute("PRAGMA foreign_keys = ON"))
+    schema = (ROOT / "backend" / "app" / "db" / "migrations" / "dict" / "0001_initial.sql").read_text(encoding="utf-8")
+    imports = []
+    with engine.begin() as conn, tempfile.TemporaryDirectory() as tmp:
+        conn.connection.executescript(schema)
+        for lang, fixture in DICTIONARY_FIXTURE.items():
+            path = Path(tmp) / f"test-{lang}.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("index.json", json.dumps(fixture["index"]))
+                for n, bank in enumerate(fixture["banks"], start=1):
+                    archive.writestr(f"term_bank_{n}.json", json.dumps(bank, ensure_ascii=False))
+            imports.append(import_dictionary(conn, path))
+
+        def lookup_word(lang: str, forms: list[str], reading: str) -> dict[str, Any]:  # as /api/nlp/lookup
+            result = lookup(conn, lang, forms, reading)
+            has = conn.execute(text("SELECT 1 FROM dictionaries WHERE language_code = :l AND enabled = 1"), {"l": lang}).first()
+            if not result["entries"] and not result["inflections"] and not has:
+                result["missing_dictionary"] = True
+            if not result["entries"] and lang == "de":
+                for form in forms:
+                    parts = compound_parts(conn, lang, form)
+                    if parts:
+                        result["compound"] = parts
+                        break
+            return result
+
+        queries = [
+            ("de", ["muss"], ""), ("de", ["müssen", "muss"], ""), ("de", ["hund"], ""), ("de", ["Hunde"], ""),
+            ("de", ["weg"], ""), ("de", ["Weg"], ""), ("de", ["Weihnachtsmarktbesucher"], ""), ("de", ["Hundehütte"], ""),
+            ("de", ["xyz"], ""), ("de", ["ohne"], ""), ("de", ["lang"], ""), ("fr", ["chat"], ""),
+            ("ja", ["日本"], "にっぽん"), ("ja", ["日本"], ""), ("ja", ["食べた"], "たべた"), ("ja", ["食べる", "食べた"], ""),
+        ]
+        lookups = [{"lang": lang, "forms": forms, "reading": reading, "result": lookup_word(lang, forms, reading)}
+                   for lang, forms, reading in queries]
+    rows = [row for fixture in DICTIONARY_FIXTURE.values() for bank in fixture["banks"] for row in bank]
+    long = "vt to make use of something, in a way that is careful; and then some more words to cut"
+    return {
+        "dictionaries": DICTIONARY_FIXTURE,
+        "compact": [{"tags": row[2] or "", "glossary": row[5], "result": compact(row[2] or "", row[5])} for row in rows],
+        "imports": imports,
+        "lookups": lookups,
+        "display_gloss": [{"gloss": long, "limit": limit, "result": display_gloss(long, limit)} for limit in (0, 20, 40, 60, 100)],
+    }
+
+
+def podcasts() -> dict[str, Any]:
+    from app.services import podcasts as service
+    from app.services import variety
+
+    return {
+        "countries": {k: list(v) for k, v in service.COUNTRIES.items()},
+        "learner_queries": service.LEARNER_QUERIES,
+        "native_queries": {k: list(v) for k, v in service.NATIVE_QUERIES.items()},
+        "native_per_day": service.NATIVE_PER_DAY,
+        "search_url": service.SEARCH_URL,
+        "learner_words": list(variety.LEARNER_WORDS),
+        "english_words": sorted(variety.ENGLISH_WORDS),
+    }
+
+
+class _Directory:
+    """Apple's directory, answering from a fixed table: (term, country) → shows."""
+
+    def __init__(self, table: dict[tuple[str, str], list[dict[str, Any]]]) -> None:
+        self.table = table
+
+    def get(self, _url: str, params: dict[str, Any], **_: Any) -> Any:
+        found = self.table.get((params["term"], params["country"]))
+
+        class Answer:
+            status_code = 200 if found is not None else 503
+
+            @staticmethod
+            def json() -> dict[str, Any]:
+                return {"results": found or []}
+
+        return Answer()
+
+
+def _show(name: str, feed: str | None, artist: str = "") -> dict[str, Any]:
+    return {
+        "collectionName": name, "artistName": artist, "feedUrl": feed, "artworkUrl100": f"https://img.example/{len(name)}.jpg",
+        "primaryGenreName": "Education", "trackCount": 12,
+    }
+
+
+def podcast_cases() -> dict[str, Any]:
+    """Which shows count as made for learners, and a search's answers from a fixed directory (a typed search across a
+    language's countries, with a country not answering and the same show found twice)."""
+    from app.services import podcasts as service
+    from app.services import variety
+
+    titles = [
+        ("Slow German", "Annik Rubens"), ("Deutsch lernen mit Geschichten", ""), ("Tagesschau", "ARD"), ("Coffee Break Spanish", ""),
+        ("Español Fácil", "Radio"), ("Noticias en español", "RTVE"), ("日本語の勉強", ""), ("ニュース", "NHK"), ("Learn Japanese Pod", ""),
+        ("The best of your week: what you should know", ""), ("Lektionen für Anfänger", ""), ("Daf", "x"), ("Dafür", "x"),
+        ("Straße der Lieder", ""), ("Учить русский", ""), ("Новости", ""), ("Hindi सीखें", ""), ("B1 Deutsch", ""), ("B1-Deutsch", ""),
+        ("Babel", ""), ("Langsam gesprochene Nachrichten", "DW"), ("Easy German", ""), ("easygerman", ""), ("", "Learn with us"),
+    ]
+    audience = [
+        {"title": t, "creator": c, "audience": variety.classify({"type": "podcast_episode", "title": t, "creator": c})[0]}
+        for t, c in titles
+    ]
+    table = {
+        ("krimi", "de"): [
+            _show("Krimi Stunde", "https://a.example/krimi.xml", "WDR"), _show("No feed", None),
+            _show("Krimis für Deutschlernende", "https://a.example/lernen.xml"),
+        ],
+        ("krimi", "at"): [_show("Krimi Stunde", "https://a.example/krimi.xml", "WDR"), _show("Wiener Krimi", "https://a.example/wien.xml")],
+        # ("krimi", "ch") doesn't answer
+    }
+    searches = [
+        {"lang": "de", "q": "krimi", "limit": limit, "results": service.search("de", "krimi", limit=limit, http=_Directory(table))}
+        for limit in (20, 2)
+    ]
+    return {"audience": audience, "searches": searches, "table": [{"term": k[0], "country": k[1], "results": v} for k, v in table.items()]}
+
+
+def render_podcasts() -> str:
+    body = json.dumps(podcasts(), ensure_ascii=False, indent=1)
+    return HEADER.format(source="app/services/podcasts.py and variety.py") + (
+        "export interface PodcastDirectory {\n  countries: Record<string, string[]>;\n  learner_queries: Record<string, string>;\n"
+        "  native_queries: Record<string, string[]>;\n  native_per_day: number;\n  search_url: string;\n  learner_words: string[];\n"
+        "  english_words: string[];\n}\n\n"
+        f"export const PODCAST_DIRECTORY: PodcastDirectory = {body};\n"
+    )
+
+
 def render_engine() -> str:
     body = json.dumps(engine(), ensure_ascii=False, indent=1)
     return HEADER.format(source="config/baselines.yaml and app/engine, app/level, app/services") + (
@@ -181,7 +383,8 @@ def render_sync_spec() -> str:
     return (
         HEADER.format(source="app/sync/changelog.py")
         + "export interface EntitySpec {\n  table: string;\n  key: string[];\n  refs: Record<string, string>;\n"
-        "  local: string[];\n  assign: string | null;\n  only: string | null;\n  sums: string[];\n  maxes: Record<string, string[]>;\n}\n\n"
+        "  local: string[];\n  assign: string | null;\n  only: string | null;\n  sums: string[];\n  maxes: Record<string, string[]>;\n"
+        "  natural: string | null;\n  moves: [string, string][];\n  keep_max: string[];\n}\n\n"
         "export interface SyncSpec {\n  targets: Record<string, { table: string; columns: string[] }>;\n"
         "  entities: EntitySpec[];\n}\n\n"
         f"export const SYNC_SPEC: SyncSpec = {body};\n"
@@ -195,7 +398,8 @@ def render_languages() -> str:
         + "export interface CatalogEntry {\n  code: string;\n  name: string;\n  native_name: string;\n  speakers_millions: number;\n  accent: string;\n"
         "  accent_ink: string;\n  script: string;\n  writing_mode: string;\n  direction: string;\n  spaced: boolean;\n"
         "  cased: boolean;\n  level_alt: string | null;\n  divisor: number;\n  available: boolean;\n"
-        "  variants: { id: string; label: string; locale: string }[];\n}\n\n"
+        "  variants: { id: string; label: string; locale: string }[];\n"
+        "  dictionary: { file: string; url: string; size_mb: number };\n}\n\n"
         f"export const LANGUAGE_CATALOG: CatalogEntry[] = {body};\n"
     )
 
@@ -206,7 +410,10 @@ def outputs(root: Path) -> dict[Path, str]:
         folder / "sync-spec.ts": render_sync_spec(),
         folder / "languages.ts": render_languages(),
         folder / "engine.ts": render_engine(),
+        folder / "podcasts.ts": render_podcasts(),
         root / "frontend" / "tests" / "fixtures" / "engine-cases.json": json.dumps(engine_cases(), ensure_ascii=False, indent=1) + "\n",
+        root / "frontend" / "tests" / "fixtures" / "dictionary-cases.json": json.dumps(dictionary_cases(), ensure_ascii=False, indent=1) + "\n",
+        root / "frontend" / "tests" / "fixtures" / "podcast-cases.json": json.dumps(podcast_cases(), ensure_ascii=False, indent=1) + "\n",
     }
 
 

@@ -8,6 +8,9 @@ export interface EntitySpec {
   only: string | null;
   sums: string[];
   maxes: Record<string, string[]>;
+  natural: string | null;
+  moves: [string, string][];
+  keep_max: string[];
 }
 
 export interface SyncSpec {
@@ -105,7 +108,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "app_settings",
@@ -117,7 +123,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": "NOT (X.key GLOB 'sync.*' OR X.key GLOB 'whisper.*' OR X.key GLOB 'tts.*' OR X.key GLOB 'ai.*' OR X.key GLOB 'discover.*' OR X.key GLOB 'youtube.*' OR X.key GLOB 'feed_stats.*' OR X.key GLOB 'ci_wiki.*' OR X.key GLOB 'catalog.*' OR X.key GLOB 'daily.*' OR X.key GLOB 'backup.*')",
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "content_sources",
@@ -133,7 +142,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "collections",
@@ -145,7 +157,17 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "gid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": "CASE WHEN kind <> 'custom' THEN 'c' || lower(hex(language_code || '|' || kind || '|' || COALESCE(source_url, title))) END",
+   "moves": [
+    [
+     "content_items",
+     "collection_id"
+    ]
+   ],
+   "keep_max": [
+    "subscribed"
+   ]
   },
   {
    "table": "content_items",
@@ -166,7 +188,10 @@ export const SYNC_SPEC: SyncSpec = {
     "progress": [
      "position_ref"
     ]
-   }
+   },
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "content_chunks",
@@ -181,7 +206,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": "X.content_item_id IN (SELECT id FROM content_items WHERE origin = 'user_added' AND type IN ('text', 'article'))",
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "proficiency_profiles",
@@ -193,7 +221,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "progress_reports",
@@ -205,7 +236,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "gid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "profile_snapshots",
@@ -220,7 +254,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "tutor_instructions",
@@ -235,7 +272,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "goals",
@@ -247,7 +287,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "gid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "interests",
@@ -260,7 +303,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "skill_estimates",
@@ -273,7 +319,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "assessments",
@@ -285,7 +334,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "client_uuid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "assessment_items",
@@ -301,7 +353,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "activity_sessions",
@@ -320,7 +375,10 @@ export const SYNC_SPEC: SyncSpec = {
     "lookups",
     "words_saved"
    ],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "user_words",
@@ -341,7 +399,10 @@ export const SYNC_SPEC: SyncSpec = {
     "tutor_heard",
     "tutor_used_ok"
    ],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "word_contexts",
@@ -356,7 +417,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "client_uuid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "word_events",
@@ -372,7 +436,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "client_uuid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "annotations",
@@ -386,7 +453,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "client_uuid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "item_impressions",
@@ -402,7 +472,10 @@ export const SYNC_SPEC: SyncSpec = {
    "sums": [
     "shown"
    ],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "tutor_sessions",
@@ -418,7 +491,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "client_uuid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "tutor_messages",
@@ -432,7 +508,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "client_uuid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "grammar_points",
@@ -444,7 +523,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "user_grammar",
@@ -458,7 +540,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": null,
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "grammar_evidence",
@@ -474,7 +559,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "gid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "shadow_clips",
@@ -492,7 +580,10 @@ export const SYNC_SPEC: SyncSpec = {
    "sums": [
     "practice_count"
    ],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   },
   {
    "table": "shadow_attempts",
@@ -506,7 +597,10 @@ export const SYNC_SPEC: SyncSpec = {
    "assign": "client_uuid",
    "only": null,
    "sums": [],
-   "maxes": {}
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
   }
  ]
 };

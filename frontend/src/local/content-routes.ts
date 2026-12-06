@@ -11,6 +11,7 @@ import { scoreItems } from "./engine.ts";
 import { ensureLexeme } from "./changelog.ts";
 import { getItem } from "./api.ts";
 import { bestRank } from "./packs.ts";
+import { dayOrdinal, searchPodcasts } from "./podcasts.ts";
 import { int, LocalApiError, NotHere, nowOf, pyJson, pyRound, requireLanguage, route, type Context } from "./router.ts";
 import { analyze, annotate, annotateSegments } from "./words.ts";
 
@@ -215,14 +216,26 @@ function published(value: string | null): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
 
-/** The key to store an episode under, or null when this show has it already (services/podcasts.py _episode_key). */
+/** The name an episode is stored under, the same on every device (services/podcasts.py episode_id): a guid made to be
+ * unique (an address, a long id) as it is; a short one ("1", "ep-2", which collide between shows) after the feed's address. */
+export function episodeId(feedUrl: string, guid: string): string {
+  return [...guid].length >= 16 || guid.includes("://") ? guid : `${feedUrl}#${guid}`;
+}
+
+/** The key to store an episode under, or null when this show has it already, also under the names older versions gave
+ * it (services/podcasts.py _episode_key). */
 function episodeKey(db: LocalDb, collectionId: number, guid: string): string | null {
-  const owner = db.rows("SELECT collection_id FROM content_items WHERE source = 'podcast' AND external_id = ?", [guid])[0];
-  if (!owner) return guid;
-  if (Number(owner[0]) === collectionId) return null;
-  const gid = db.value<string>("SELECT gid FROM collections WHERE id = ?", [collectionId]);
-  const scoped = `${gid ?? collectionId}:${guid}`;
-  return db.value("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = ?", [scoped]) === null ? scoped : null;
+  const [feedUrl, gid] = (db.rows("SELECT source_url, gid FROM collections WHERE id = ?", [collectionId])[0] ?? [null, null]).map((v) => String(v ?? ""));
+  const key = episodeId(feedUrl, guid);
+  const had = db.value(
+    "SELECT 1 FROM content_items WHERE source = 'podcast' AND collection_id = ? AND external_id IN (?, ?, ?, ?)",
+    [collectionId, key, guid, `${collectionId}:${guid}`, `${gid}:${guid}`],
+  );
+  if (had !== null) return null;
+  if (db.value("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = ?", [key]) === null) return key;
+  // the same long guid in another feed (a show published twice): this feed's copy carries its address
+  const scoped = `${feedUrl}#${guid}`;
+  return scoped === key || db.value("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = ?", [scoped]) !== null ? null : scoped;
 }
 
 function storeEpisodes(db: LocalDb, lang: string, collectionId: number, show: Podcast, origin: string): number {
@@ -265,6 +278,16 @@ route("GET", /^\/api\/podcasts$/, (db, _m, q) => {
   const ids = db.rows("SELECT id FROM collections WHERE language_code = ? AND kind = 'podcast' AND subscribed = 1 ORDER BY title", [lang]);
   return { shows: ids.map((r) => showOf(db, Number(r[0]))) };
 });
+
+// Apple's directory, asked from the phone (the computer's answer, when it's in reach, leans toward the kinds you finish)
+route("GET", /^\/api\/podcasts\/search$/, async (db, _m, q, _b, ctx) => {
+  const lang = requireLanguage(db, q.get("lang"));
+  const followed = new Set(
+    db.rows("SELECT source_url FROM collections WHERE language_code = ? AND kind = 'podcast' AND subscribed = 1", [lang]).map((r) => String(r[0])),
+  );
+  const results = await searchPodcasts(lang, (q.get("q") ?? "").slice(0, 200), { day: dayOrdinal(nowOf(ctx)) });
+  return { results: results.map((r) => ({ ...r, following: followed.has(r.feed_url) })) };
+}, "offline");
 
 route("GET", /^\/api\/podcasts\/(\d+)\/episodes$/, (db, m, q) => {
   const id = Number(m[1]);

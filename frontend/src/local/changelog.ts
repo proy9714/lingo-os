@@ -27,6 +27,13 @@ export interface ReceiveResult {
   duplicates: number;
   skipped: number;
   errors: { hlc: string; error: string }[];
+  moved?: number;
+}
+
+export interface MergeErrors {
+  count: number;
+  last_at: string | null;
+  recent: { hlc: string; error: string; at?: string }[];
 }
 
 const ENTITIES = SYNC_SPEC.entities;
@@ -73,14 +80,14 @@ const dumps = (value: unknown) => JSON.stringify(value);
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Name this device in the clock and switch recording on (the first time, record any rows already there). */
-export function start(db: LocalDb, device: string): { device: string; baseline_rows: number; compacted: number } {
+export function start(db: LocalDb, device: string): { device: string; baseline_rows: number; moved: number; compacted: number } {
   if (!device || device.includes("-")) throw new Error("device id must be non-empty and contain no '-'");
   return db.tx(() => {
     db.run(`UPDATE ${CLOCK} SET device = ? WHERE id = 1`, [device]);
     const baselineAt = db.value(`SELECT baseline_at FROM ${CLOCK} WHERE id = 1`);
     const recorded = baselineAt ? 0 : baseline(db);
     db.run(`UPDATE ${CLOCK} SET capture = 1 WHERE id = 1`);
-    return { device, baseline_rows: recorded, compacted: compact(db) };
+    return { device, baseline_rows: recorded, moved: canonicalize(db), compacted: compact(db) };
   });
 }
 
@@ -164,6 +171,86 @@ export function compact(db: LocalDb): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// One row for the same thing found on two devices (changelog.canonicalize in Python)
+// ---------------------------------------------------------------------------------------------------------------
+
+export const ALIAS_TABLE = "sync_aliases";
+export const MERGE_ERRORS = "sync.merge_errors"; // a setting of this device only: what a merge couldn't apply
+
+/** Move rows that carry another global id than their natural one to it, recorded like any change; old ids are kept
+ * in sync_aliases for entries that still name them. Returns how many rows moved. */
+export function canonicalize(db: LocalDb): number {
+  const [device, was] = db.rows(`SELECT device, capture FROM ${CLOCK} WHERE id = 1`)[0] ?? ["", 0];
+  if (!device) return 0;
+  let moved = 0;
+  db.run(`UPDATE ${CLOCK} SET capture = 1 WHERE id = 1`);
+  try {
+    for (const e of ENTITIES) {
+      if (!e.natural) continue;
+      const rows = db.rows(
+        `SELECT id, gid, ${e.natural} FROM ${e.table} WHERE gid IS NOT NULL AND ${e.natural} IS NOT NULL AND gid <> ${e.natural} ORDER BY id`,
+      );
+      for (const [id, gid, natural] of rows) {
+        move(db, e, Number(id), String(gid), String(natural), true);
+        db.run(`DELETE FROM ${e.table} WHERE id = ?`, [id]);
+        moved++;
+      }
+    }
+  } finally {
+    db.run(`UPDATE ${CLOCK} SET capture = ? WHERE id = 1`, [was]);
+  }
+  return moved;
+}
+
+/** Point what points at row `rowId` to the row named `natural` (first copied there when `copy` and there's none), and
+ * remember `gid` as an old name of it. False when there was no row to move to. The caller deletes the old row. */
+function move(db: LocalDb, e: EntitySpec, rowId: number, gid: string, natural: string, copy: boolean): boolean {
+  let target = db.value(`SELECT id FROM ${e.table} WHERE gid = ?`, [natural]);
+  if (target === null) {
+    if (!copy) return false;
+    const names = tableColumns(db, e.table).map((c) => c.name).filter((c) => c !== "id" && c !== "gid").join(", ");
+    db.run(`INSERT INTO ${e.table} (${names}, gid) SELECT ${names}, ? FROM ${e.table} WHERE id = ?`, [natural, rowId]);
+    target = db.value(`SELECT id FROM ${e.table} WHERE gid = ?`, [natural]);
+  } else {
+    for (const column of e.keep_max) {
+      db.run(`UPDATE ${e.table} SET ${column} = MAX(${column}, (SELECT ${column} FROM ${e.table} WHERE id = ?)) WHERE id = ?`, [rowId, target]);
+    }
+  }
+  for (const [table, column] of e.moves) db.run(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, [target, rowId]);
+  db.run(`INSERT OR REPLACE INTO ${ALIAS_TABLE} (entity, alias, gid) VALUES (?, ?, ?)`, [e.table, gid, natural]);
+  db.run(`UPDATE ${ALIAS_TABLE} SET gid = ? WHERE entity = ? AND gid = ?`, [natural, e.table, gid]);
+  return true;
+}
+
+/** A row about to be deleted that another device moved to its natural id: what points at it here follows it. */
+function movedAway(db: LocalDb, e: EntitySpec, rowid: number): void {
+  if (!e.natural) return;
+  const found = db.rows(`SELECT gid, ${e.natural} FROM ${e.table} WHERE rowid = ?`, [rowid])[0];
+  if (found && found[0] && found[1] && found[0] !== found[1]) move(db, e, rowid, String(found[0]), String(found[1]), false);
+}
+
+/** What merges couldn't apply on this device, kept where the sync screens show it (as the computer does). */
+export function mergeErrors(db: LocalDb): MergeErrors {
+  const raw = db.value<string>("SELECT value_json FROM app_settings WHERE key = ?", [MERGE_ERRORS]);
+  return raw ? (JSON.parse(raw) as MergeErrors) : { count: 0, last_at: null, recent: [] };
+}
+
+export function clearMergeErrors(db: LocalDb): void {
+  db.run("DELETE FROM app_settings WHERE key = ?", [MERGE_ERRORS]);
+}
+
+function noteErrors(db: LocalDb, errors: ReceiveResult["errors"]): void {
+  const now = new Date().toISOString();
+  const old = mergeErrors(db);
+  const value: MergeErrors = { count: (old.count || 0) + errors.length, last_at: now, recent: [...errors.map((e) => ({ ...e, at: now })), ...(old.recent || [])].slice(0, 20) };
+  db.run(
+    "INSERT INTO app_settings (key, value_json, updated_at) VALUES (?, ?, ?) " +
+      "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+    [MERGE_ERRORS, dumps(value), now],
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Receiving another device's entries
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -179,7 +266,14 @@ class Resolver {
     const values = target.columns.length > 1 ? value : [value];
     if (!Array.isArray(values) || values.length !== target.columns.length) throw new ReplayError(`bad reference to ${targetName}: ${dumps(value)}`);
     const where = target.columns.map((c) => `${c} = ?`).join(" AND ");
-    const found = this.db.value(`SELECT id FROM ${target.table} WHERE ${where}`, values as unknown[]);
+    let found = this.db.value(`SELECT id FROM ${target.table} WHERE ${where}`, values as unknown[]);
+    if (found === null && target.columns.length === 1 && target.columns[0] === "gid") {
+      // a row that moved to its natural id (canonicalize)
+      found = this.db.value(
+        `SELECT t.id FROM ${ALIAS_TABLE} a JOIN ${target.table} t ON t.gid = a.gid WHERE a.entity = ? AND a.alias = ?`,
+        [target.table, values[0]],
+      );
+    }
     if (found === null && targetName === "lexeme" && create) {
       ensureLexeme(this.db, String(values[0]), String(values[1]), String(values[2]));
       return Number(this.db.value(`SELECT id FROM ${target.table} WHERE ${where}`, values as unknown[]));
@@ -336,6 +430,7 @@ function settle(db: LocalDb, table: Table, item: Entry, keyText: string, resolve
   }
   if (state === null) {
     if (!row) return "skipped";
+    movedAway(db, e, Number(row[0]));
     db.run(`DELETE FROM ${e.table} WHERE rowid = ?`, [row[0]]);
     return "applied";
   }
@@ -423,10 +518,12 @@ export function receive(db: LocalDb, items: Entry[]): ReceiveResult {
           result.errors.push({ hlc, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
         }
       }
+      if (newestStamp) advanceClock(db, newestStamp); // before the moves below, recorded after what was received
+      if (result.errors.length) noteErrors(db, result.errors);
     } finally {
       db.run(`UPDATE ${CLOCK} SET capture = ? WHERE id = 1`, [was]);
     }
-    if (newestStamp) advanceClock(db, newestStamp);
+    if (Number(was)) result.moved = canonicalize(db); // the same show that arrived from another device: one row again
     return result;
   });
 }

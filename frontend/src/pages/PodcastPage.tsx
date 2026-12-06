@@ -18,7 +18,7 @@ import { Icon } from "../components/Icon";
 import { BANDS, LaterButton } from "../components/cards";
 import { LaterList } from "../components/Later";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
-import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx } from "../components/ui";
+import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx, tapOrClick } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
 import { BackLink, displayTitle, useTabParam } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
@@ -42,7 +42,7 @@ export function PodcastPage() {
         <h1 className="text-[28px] font-bold tracking-tight">Podcasts</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
           {language?.name} podcasts picked for your level from the shows you follow. Episodes with a transcript are measured
-          like videos (click any word); the others get one from Whisper when transcription is on. Listening time counts while
+          like videos ({tapOrClick()} any word); the others get one from Whisper when transcription is on. Listening time counts while
           an episode plays, and you can download episodes to listen offline.
         </p>
       </header>

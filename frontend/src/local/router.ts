@@ -1,6 +1,7 @@
 // The local API's router and shared helpers (docs/SYNC.md, phases 3 and 4): handlers register their paths here.
 import { LANGUAGE_CATALOG, type CatalogEntry } from "../generated/languages.ts";
 import type { LocalDb } from "./db.ts";
+import type { LookupResult } from "./dictionary.ts";
 
 export class LocalApiError extends Error {
   readonly status: number;
@@ -10,9 +11,18 @@ export class LocalApiError extends Error {
   }
 }
 
-/** What the browser side provides: dictionary entries saved on the phone, and the clock (tests pin it). */
+/** A language's dictionary on this device, as the language catalog shows it. */
+export interface DictionaryState {
+  has: boolean;
+  install: { id: number; status: string; progress: number; message: string; error: string | null } | null;
+}
+
+/** What the browser side provides: the dictionaries on the phone, and the clock (tests pin it). */
 export interface Context {
-  dictionary?: (lang: string, lemma: string, reading: string) => Promise<unknown[]> | unknown[];
+  /** a word looked up in the phone's dictionaries (forms[0] is the lemma) */
+  dictionary?: (lang: string, forms: string[], reading: string) => Promise<LookupResult> | LookupResult;
+  /** the phone's dictionaries per language, and starting a language's download */
+  dictionaries?: { states(): Promise<Record<string, DictionaryState>>; install(code: string): void };
   now?: () => Date;
   defaultGoalMinutes?: number;
   alone?: boolean; // the phone is used without a computer

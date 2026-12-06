@@ -6,7 +6,7 @@ import { DownloadButton } from "../components/DownloadButton";
 import { Chip, Panel, PanelTitle } from "../components/ui";
 import { formatBytes, useSavedDownloads, type SavedEntry } from "../sync/downloads";
 import { storageUsed } from "../sync/packs";
-import { isNativeApp, remoteConfig } from "../sync/remote";
+import { isNativeApp, onPhone, usedAlone } from "../sync/remote";
 
 const GROUPS: { title: string; match: (e: SavedEntry) => boolean }[] = [
   { title: "Podcasts and audio", match: (e) => e.kind === "media" && (e.type === "podcast_episode" || e.type === "audio") },
@@ -38,7 +38,7 @@ export function DownloadsPage() {
       <header className="px-1 pt-1">
         <h1 className="text-[28px] font-bold tracking-tight">Downloads</h1>
         <p className="mt-1.5 text-sm text-ink-2">
-          Saved on this {remoteConfig() ? "phone" : "computer"} to use with no connection: reading, lookups in the words you
+          Saved on this {onPhone() ? "phone" : "computer"} to use with no connection: reading, lookups in the words you
           meet, and listening work offline. Press <strong className="text-ink">Download</strong> on a text, a manga volume,
           an episode or a video with a transcript to add it here.
         </p>
@@ -54,7 +54,16 @@ export function DownloadsPage() {
         </div>
       </header>
 
-      {loaded && entries.length === 0 && (
+      {usedAlone() && (
+        <Panel>
+          <p className="text-sm text-ink-2">
+            The texts and articles you add on this phone are kept on it, so they open with no connection already. Saving podcast
+            episodes to listen offline is done by a computer for now: a computer you pair (optional, under Settings) can save them.
+          </p>
+        </Panel>
+      )}
+
+      {loaded && entries.length === 0 && !usedAlone() && (
         <Panel>
           <p className="text-sm text-ink-2">
             Nothing saved yet. Open something in <Link to="/read" className="text-accent hover:underline">Read</Link> or{" "}

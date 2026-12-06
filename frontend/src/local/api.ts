@@ -5,11 +5,12 @@
 // Each handler mirrors a Python one; backend/tests/test_phone_copy.py sends the same requests to both and compares.
 // Changes go into the local database, whose triggers record them in the change log: syncing sends them on.
 import { LANGUAGE_CATALOG } from "../generated/languages.ts";
-import { ensureLexeme } from "./changelog.ts";
+import { clearMergeErrors, ensureLexeme, mergeErrors } from "./changelog.ts";
 import type { LocalDb, Row } from "./db.ts";
+import type { LookupResult } from "./dictionary.ts";
 import {
   addDays, addedCodes, answer, catalog, handles, hours, int, localDay, localMidnight, LocalApiError, minutes, NotHere, nowOf,
-  putSetting, pyJson, pyRound, requireLanguage, route, setting, toIso, type Context, type Where,
+  putSetting, pyJson, pyRound, requireLanguage, route, setting, toIso, type Context, type DictionaryState, type Where,
 } from "./router.ts";
 import { DEFAULT_K, getProfile, pKnown } from "./engine.ts";
 import { bestRank } from "./packs.ts";
@@ -72,8 +73,8 @@ route("PATCH", /^\/api\/settings$/, (db, _m, _q, body, ctx) => {
   return settings(db, ctx);
 });
 
-/** Add a language on the phone (its word splitter and dictionary come with the computer, or simply later). */
-route("POST", /^\/api\/languages$/, (db, _m, _q, body, ctx) => {
+/** Add a language on the phone; its dictionary downloads in the background (the catalog shows how far it got). */
+route("POST", /^\/api\/languages$/, async (db, _m, _q, body, ctx) => {
   const code = String(body?.code ?? "");
   const spec = catalog.get(code);
   if (!spec) throw new LocalApiError(422, `Lingo OS doesn't know the language '${code}'.`);
@@ -92,20 +93,74 @@ route("POST", /^\/api\/languages$/, (db, _m, _q, body, ctx) => {
     const codes = addedCodes(db);
     if (!codes.includes(String(setting(db, "active_language", ""))) || codes.length === 1) putSetting(db, "active_language", code);
   });
-  return { code, added: true, installing: false };
+  const here = ctx.dictionaries ? (await ctx.dictionaries.states())[code] : null;
+  const installing = Boolean(here && !here.has);
+  if (installing) ctx.dictionaries!.install(code);
+  return { code, added: true, installing };
 }, "alone");
 
-/** Every language Lingo OS teaches, for choosing one on the phone alone (its tools come with a computer later). */
-route("GET", /^\/api\/languages\/catalog$/, (db) => {
+/** Remove a language on the phone alone: hidden, its data kept (services/languages.py remove_language). */
+route("DELETE", /^\/api\/languages\/([a-z]{2,3})$/, (db, m) => {
+  const code = m[1];
+  const added = addedCodes(db);
+  if (!added.includes(code)) throw new LocalApiError(422, "That language isn't added.");
+  if (added.length === 1) throw new LocalApiError(422, "Keep at least one language: add another before removing this one.");
+  db.tx(() => {
+    db.run("UPDATE languages SET enabled = 0 WHERE code = ?", [code]);
+    if (setting(db, "active_language", "") === code) putSetting(db, "active_language", added.find((c) => c !== code));
+  });
+  return { code, removed: true };
+}, "alone");
+
+/** Change a language's variety on the phone alone (services/languages.py set_variant). */
+route("PATCH", /^\/api\/languages\/([a-z]{2,3})$/, (db, m, _q, body) => {
+  const code = m[1];
+  const spec = catalog.get(code);
+  if (!spec || !addedCodes(db).includes(code)) throw new LocalApiError(422, `'${code}' isn't one of your languages`);
+  const variant = String(body?.variant ?? "");
+  if (!spec.variants.some((v) => v.id === variant)) throw new LocalApiError(422, `${spec.name} has no variety '${variant}'.`);
+  db.run("UPDATE languages SET variant = ? WHERE code = ?", [variant, code]);
+  return { code, variant };
+}, "alone");
+
+/** A language's dictionary in the catalog's terms (backend/app/services/languages.py catalog). */
+function dictionaryFields(sizeMb: number, state: DictionaryState | undefined) {
+  if (!state) return { download_mb: 0, has_dictionary: false, installing: false, install: null };
+  const install = state.install;
+  const installing = install?.status === "running";
+  return {
+    download_mb: state.has ? 0 : sizeMb,
+    has_dictionary: state.has,
+    installing,
+    // the computer's install job, as the language picker reads it
+    install: install && {
+      id: install.id, status: install.status, progress: install.progress, error: install.error, result: { message: install.message },
+    },
+  };
+}
+
+/** Every language Lingo OS teaches, for choosing one on the phone alone, with its dictionary on this phone. */
+route("GET", /^\/api\/languages\/catalog$/, async (db, _m, _q, _b, ctx) => {
   const added = new Set(addedCodes(db));
+  const here = ctx.dictionaries ? await ctx.dictionaries.states() : {};
   const variants = new Map(db.rows("SELECT code, variant FROM languages").map(([c, v]) => [String(c), v === null ? null : String(v)]));
   return LANGUAGE_CATALOG.map((s) => ({
     code: s.code, name: s.name, native_name: s.native_name, speakers_millions: s.speakers_millions, accent: s.accent,
     accent_ink: s.accent_ink, direction: s.direction, script: s.script, available: s.available, added: added.has(s.code),
     variant: (s.variants.find((v) => v.id === variants.get(s.code)) ?? s.variants[0]).id,
     variants: s.variants.map((v) => ({ id: v.id, label: v.label })),
-    download_mb: 0, has_dictionary: false, installing: false, install: null,
+    ...dictionaryFields(s.dictionary.size_mb, here[s.code]),
   }));
+}, "alone");
+
+/** AI explanations come from a computer for now (docs/PEERS.md): on the phone alone they're off, said calmly. */
+// what merging other devices' changes couldn't apply here: each device keeps its own (changelog.mergeErrors)
+route("GET", /^\/api\/sync\/problems$/, (db) => mergeErrors(db));
+route("DELETE", /^\/api\/sync\/problems$/, (db) => (clearMergeErrors(db), mergeErrors(db)));
+
+route("GET", /^\/api\/ai\/status$/, () => {
+  const off = { enabled: false, reason: "not on the phone on its own yet", local_only: false };
+  return { context: off, grammar: off };
 }, "alone");
 
 // ------------------------------------------------------------------------------------------------ time spent
@@ -604,13 +659,26 @@ route("PATCH", /^\/api\/vocab\/words\/(\d+)$/, (db, m, _q, body, ctx) => {
   });
 });
 
+/** The word to count and save a lookup under. A word the phone split itself has no lemma (no part of speech either): it
+ * is the form as written. When the dictionary says that form is an inflection of one word only ("Hause" of "Haus",
+ * "lief" of "laufen"), that word is the lemma, as the computer's analysis gives it. Otherwise it stays as it came. */
+export function dictionaryLemma(found: LookupResult, lemma: string, pos: string): string {
+  if (pos || !found.entries.length || found.entries.some((e) => !e.via_inflection || e.reading)) return lemma;
+  const terms = new Set(found.entries.map((e) => e.term));
+  return terms.size === 1 ? [...terms][0] : lemma;
+}
+
 /** A lookup: dictionary entries saved on the phone, the word's rank and how likely you know it, and the lookup counted. */
 route("POST", /^\/api\/nlp\/lookup$/, async (db, _m, _q, body, ctx) => {
   const lang = requireLanguage(db, String(body?.lang ?? ""));
-  const lemma = String(body?.lemma ?? "");
+  const asked = String(body?.lemma ?? "");
   const reading = String(body?.reading ?? "");
   const pos = String(body?.pos ?? "");
-  const forms = [...new Set([lemma, ...((body?.forms as string[] | undefined) ?? [])])];
+  const forms = [...new Set([asked, ...((body?.forms as string[] | undefined) ?? [])])];
+  const found: LookupResult = ctx.dictionary ? await ctx.dictionary(lang, forms, reading) : { entries: [], inflections: [] };
+  // no dictionary for it on the phone: the computer has one, while it's in reach (nothing is counted here first)
+  if (found.missing_dictionary && !ctx.alone && !ctx.offline) throw new NotHere();
+  const lemma = dictionaryLemma(found, asked, pos);
   // the rank from the computer's frequency list (a pack), else what this word was stored with
   const rank = bestRank(db, lang, lemma, forms) ??
     db.value<number>("SELECT freq_rank FROM lexemes WHERE language_code = ? AND lemma = ? AND reading = ?", [lang, lemma, reading]);
@@ -628,10 +696,9 @@ route("POST", /^\/api\/nlp\/lookup$/, async (db, _m, _q, body, ctx) => {
     );
     state = id === null ? null : wordState(db, id);
   }
-  const entries = ctx.dictionary ? await ctx.dictionary(lang, lemma, reading) : [];
   return {
     lemma, reading, pos, rank, model_p: modelP, state,
     contexts: state ? contexts(db, Number(state.lexeme_id), 3) : [],
-    entries, inflections: [],
+    ...found,
   };
 });

@@ -556,6 +556,8 @@ export interface LevelOverview {
   hours_estimate: HoursEstimate;
   skills: Record<string, SkillEstimate>;
   history: { id: number; skill: string; method: string; result: Record<string, unknown>; finished_at: string }[];
+  /** Set (false) only on a phone used on its own with no word pool for the language yet (the computer always can). */
+  test_ready?: false;
 }
 
 export interface VocabItem {
@@ -1145,6 +1147,13 @@ export interface SyncActivity {
     seconds_left: number | null;
     seconds: number;
   }[];
+}
+
+/** Changes from another device that couldn't be merged on this one (each stays in the change log). */
+export interface SyncProblems {
+  count: number; // since the list was last cleared
+  last_at: string | null;
+  recent: { hlc: string; error: string; at?: string }[];
 }
 
 export interface SyncStatus {

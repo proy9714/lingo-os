@@ -9,7 +9,7 @@ import * as audioPlayer from "../state/audio";
 import { useAudio } from "../state/audio";
 import { BANDS, LaterButton, laterList, targetOf } from "./cards";
 import { Icon } from "./Icon";
-import { Panel, Skeleton, cx } from "./ui";
+import { Panel, Skeleton, Thumb, cx } from "./ui";
 import { ListFooter } from "./ListFooter";
 import { SavedPlaylists } from "./Playlists";
 
@@ -90,13 +90,15 @@ function LaterRow({ item }: { item: ContentItem }) {
   return (
     <li className="anim-in group relative flex items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.04] p-2 transition hover:border-white/16 hover:bg-white/[0.07]">
       <div className={cx("relative shrink-0 overflow-hidden rounded-xl bg-black/40", kind === "podcast" ? "size-16" : "aspect-video w-[128px]")}>
-        {picture ? (
-          <img src={picture} alt="" loading="lazy" className="size-full object-cover" />
-        ) : (
-          <span className="grid size-full place-items-center text-ink-3">
-            <Icon name={kind === "podcast" ? "headphones" : kind === "video" ? "play" : "book"} size={22} />
-          </span>
-        )}
+        <Thumb
+          src={picture}
+          className="size-full object-cover"
+          fallback={
+            <span className="grid size-full place-items-center text-ink-3">
+              <Icon name={kind === "podcast" ? "headphones" : kind === "video" ? "play" : "book"} size={22} />
+            </span>
+          }
+        />
         {inProgress && (
           <span className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
             <span className="block h-full bg-accent" style={{ width: `${item.progress * 100}%` }} />

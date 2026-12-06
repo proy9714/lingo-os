@@ -12,6 +12,13 @@
   --color-warn: #fdc08b;
 }
 
+/* The side rail instead of the bottom bar: a wide screen, unless it's a phone on its side (a finger, and short). */
+@custom-variant rail {
+  @media (min-width: 48rem) and (pointer: fine), (min-width: 48rem) and (min-height: 32.5rem) {
+    @slot;
+  }
+}
+
 /* The active language tints the accent and the ambient light behind the glass. */
 @theme inline {
   --color-accent: var(--accent);
@@ -76,7 +83,8 @@ body {
     padding: calc(var(--inset-top) + 0.75rem) calc(var(--inset-right) + var(--corner) + 0.75rem)
       calc(var(--inset-bottom) + var(--corner) + 7.5rem) calc(var(--inset-left) + var(--corner) + 0.75rem);
   }
-  @media (min-width: 768px) {
+  /* same rule as the rail variant above: no bottom bar to keep clear of */
+  @media (min-width: 48rem) and (pointer: fine), (min-width: 48rem) and (min-height: 32.5rem) {
     .shell-pad {
       padding: calc(var(--inset-top) + 1rem) calc(var(--inset-right) + 1rem) 1.5rem calc(var(--inset-left) + 1rem);
     }
@@ -97,7 +105,7 @@ body {
   .above-bottom-nav {
     bottom: calc(var(--inset-bottom) + var(--corner) + 6.25rem);
   }
-  @media (min-width: 768px) {
+  @media (min-width: 48rem) and (pointer: fine), (min-width: 48rem) and (min-height: 32.5rem) {
     .above-bottom-nav {
       bottom: 1.5rem;
     }

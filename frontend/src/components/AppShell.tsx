@@ -1,5 +1,5 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useActiveLanguage, useLanguages, useSearchWatcher, useSettings, useToday, useUpdateSettings, useVoices } from "../api/hooks";
 import { onSpeechUnavailable, setSpeechEngine, setSpeechLocales } from "../lib/speech";
@@ -44,6 +44,7 @@ export function AppShell() {
  * can't be reached then, it says so instead of loading forever.
  */
 function SetupGate() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const settings = useSettings();
   const languages = useLanguages();
   const failed = settings.isError || languages.isError;
@@ -66,6 +67,9 @@ function SetupGate() {
   if (settings.data && languages.data) {
     return languages.data.length === 0 ? <FirstRun /> : <Shell />;
   }
+  // a paired phone that hasn't got your data yet and can't reach the computer can still open what it has saved and
+  // the sync screen (to disconnect, pair again, or sync through a file or a folder): they need nothing from it
+  if (remoteConfig() && (pathname === "/connect" || pathname === "/downloads")) return <BareShell />;
   if (failed && !grace) {
     return (
       <CantReach
@@ -120,7 +124,28 @@ function CantReach({ onRetry }: { onRetry: () => void }) {
             </Link>
           )}
         </div>
+        {phone && (
+          <Link to="/connect" className="text-sm font-semibold text-accent hover:underline">
+            Sync screen: disconnect, or sync with a file or folder
+          </Link>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** Just the page, for the few that work before the phone has your data (see SetupGate). */
+function BareShell() {
+  return (
+    <div className="shell-pad relative mx-auto min-h-dvh max-w-3xl">
+      <div className="ambient" aria-hidden="true" />
+      <Link to="/" className="relative mb-3 inline-flex min-h-11 items-center text-sm font-semibold text-ink-2 hover:text-ink">
+        ← Back
+      </Link>
+      <main id="main" className="relative min-w-0">
+        <Outlet />
+      </main>
+      <Toast />
     </div>
   );
 }
@@ -219,7 +244,7 @@ function SideRail() {
   return (
     <nav
       aria-label="Main"
-      className="glass sticky top-[calc(var(--inset-top)+1rem)] hidden h-[calc(100dvh-2rem-var(--inset-top))] w-[88px] shrink-0 flex-col items-center gap-1.5 overflow-x-hidden overflow-y-auto rounded-[20px] py-4 [scrollbar-width:none] md:flex [&::-webkit-scrollbar]:hidden"
+      className="glass sticky top-[calc(var(--inset-top)+1rem)] hidden h-[calc(100dvh-2rem-var(--inset-top))] w-[88px] shrink-0 flex-col items-center gap-1.5 overflow-x-hidden overflow-y-auto rounded-[20px] py-4 [scrollbar-width:none] rail:flex [&::-webkit-scrollbar]:hidden"
     >
       <Link to="/" aria-label="Lingo OS: Today" className="mb-3 rounded-[11px] transition hover:scale-105">
         <Logo size={40} />
@@ -234,24 +259,61 @@ function SideRail() {
   );
 }
 
+/**
+ * The phone's menu: more items than fit, so it scrolls sideways. The page you're on is kept in view (also when you
+ * arrive by a link elsewhere), and a fade at an edge says there's more that way.
+ */
 function BottomNav() {
   const { code } = useActiveLanguage();
+  const items = navFor(code);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const measure = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, []);
+  const placed = useRef(false);
+  useEffect(() => {
+    const el = scroller.current;
+    const active = el?.querySelector<HTMLElement>("[data-status=active]");
+    if (el && active) {
+      const left = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
+      // at once when the app opens on a page further along; a short glide when you move between pages
+      el.scrollTo({ left: Math.max(0, left), behavior: placed.current ? "smooth" : "instant" });
+      placed.current = true;
+    }
+    measure();
+  }, [pathname, items.length, measure]);
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [measure]);
+  const fade = 28;
+  const mask = `linear-gradient(to right, ${edges.start ? "#000" : "transparent"} 0, #000 ${fade}px, #000 calc(100% - ${fade}px), ${edges.end ? "#000" : "transparent"} 100%)`;
   return (
-    <nav
-      aria-label="Main"
-      className="bottom-nav fixed z-30 flex gap-1 overflow-x-auto rounded-[22px] p-1.5 [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden"
-    >
-      {navFor(code).map((item) => (
-        <Link
-          key={item.to}
-          to={item.to}
-          activeOptions={{ exact: item.to === "/" }}
-          className={cx(railLink, "min-w-[64px] flex-1")}
-        >
-          <Icon name={item.icon} size={20} />
-          <span>{item.label}</span>
-        </Link>
-      ))}
+    <nav aria-label="Main" className="bottom-nav fixed z-30 rounded-[22px] p-1.5 rail:hidden">
+      <div
+        ref={scroller}
+        onScroll={measure}
+        className="relative flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        style={{ maskImage: mask, WebkitMaskImage: mask }}
+      >
+        {items.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            activeOptions={{ exact: item.to === "/" }}
+            className={cx(railLink, "min-w-[64px] flex-1")}
+          >
+            <Icon name={item.icon} size={20} />
+            <span>{item.label}</span>
+          </Link>
+        ))}
+      </div>
     </nav>
   );
 }

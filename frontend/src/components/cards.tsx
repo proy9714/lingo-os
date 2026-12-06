@@ -168,8 +168,9 @@ function DismissButton({ pick, className, labelled }: { pick: UpNextPick; classN
   );
 }
 
+// a finger needs a bigger target than a mouse pointer (the size given by a card applies to a mouse only)
 const HOVER_ICON =
-  "size-8 rounded-full bg-black/60 text-base opacity-0 hover:bg-black/80 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+  "size-8 rounded-full bg-black/60 text-base opacity-0 hover:bg-black/80 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:size-10";
 
 /** "Already watched" (or read): it leaves the suggestions and joins your history, with an Undo. */
 export function WatchedButton({ pick, className, labelled }: { pick: UpNextPick; className?: string; labelled?: boolean }) {

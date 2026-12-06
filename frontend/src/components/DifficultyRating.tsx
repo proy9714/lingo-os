@@ -25,7 +25,7 @@ export function DifficultyRating({
   itemId: number;
   value: number | null | undefined;
   compact?: boolean;
-  kind?: "video" | "text";
+  kind?: "video" | "episode" | "text";
 }) {
   const rate = useRateDifficulty();
   const showToast = useUi((s) => s.showToast);

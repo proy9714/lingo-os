@@ -75,6 +75,12 @@ class Entity:
     assign_sql: str = "lower(hex(randomblob(16)))"         # how that id is made (bare column names allowed)
     sums: tuple[str, ...] = ()                             # counters: changes on two devices add up
     maxes: dict[str, tuple[str, ...]] = field(default_factory=dict)  # never go backwards; companions follow the winner
+    # A row's natural global id (SQL over its own columns, NULL when it has none): the same show followed on two devices
+    # is then one row. Rows carrying another id move to it (`canonicalize`), with what points at them (`moves`, as
+    # (table, column)); when two rows become one, the `keep_max` columns keep the larger value.
+    natural: str | None = None
+    moves: tuple[tuple[str, str], ...] = ()
+    keep_max: tuple[str, ...] = ()
 
 
 # Settings that describe this machine or its own background work, not you.
@@ -84,12 +90,21 @@ DEVICE_SETTINGS = (
 )
 _SETTING_FILTER = "NOT (" + " OR ".join(f"X.key GLOB '{pattern}'" for pattern in DEVICE_SETTINGS) + ")"
 
+# A show is its feed address, a saved playlist its address; a channel or a manga series (no address) its title. Your own
+# lists ('custom') are each their own, however they're named.
+COLLECTION_ID = (
+    "CASE WHEN kind <> 'custom' THEN 'c' || lower(hex(language_code || '|' || kind || '|' || COALESCE(source_url, title))) END"
+)
+
 # In dependency order: a row comes after the rows it points at.
 ENTITIES: tuple[Entity, ...] = (
     Entity("languages", ("code",)),
     Entity("app_settings", ("key",), only=_SETTING_FILTER),
     Entity("content_sources", ("kind", "target"), local=("last_fetched_at", "last_status")),
-    Entity("collections", ("gid",), assign="gid"),
+    Entity(
+        "collections", ("gid",), assign="gid", assign_sql=f"COALESCE({COLLECTION_ID}, lower(hex(randomblob(16))))",
+        natural=COLLECTION_ID, moves=(("content_items", "collection_id"),), keep_max=("subscribed",),
+    ),
     Entity(
         "content_items", ("gid",), assign="gid", local=("progress_hlc",),
         refs={"collection_id": "collection", "source_id": "content_source"},
@@ -173,6 +188,7 @@ NOT_SYNCED: dict[str, str] = {
     "offline_packs": "sync bookkeeping",
     "sync_clock": "sync bookkeeping",
     "change_log": "the log itself",
+    "sync_aliases": "sync bookkeeping: the old global ids of rows that moved to their natural one",
     "schema_migrations": "this file's migration history",
 }
 
@@ -194,6 +210,8 @@ def _check_spec() -> None:
         assert all(k for k in e.key), e.table
         merged = [*e.sums, *e.maxes, *(c for cs in e.maxes.values() for c in cs)]
         assert len(merged) == len(set(merged)) and not set(merged) & {*e.key, *e.refs, *e.local}, e.table
+        if e.natural:  # a new row gets its natural id, and only rows named by `gid` can move
+            assert e.key == ("gid",) and e.assign == "gid" and e.natural in e.assign_sql, e.table
 
 
 _check_spec()
@@ -403,7 +421,101 @@ def start(conn: Connection, device_id: str) -> dict[str, Any]:
     baseline_at = conn.execute(text(f"SELECT baseline_at FROM {CLOCK_TABLE} WHERE id = 1")).scalar()
     recorded = 0 if baseline_at else _baseline(conn)
     conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 1 WHERE id = 1"))
-    return {"device": device_id, "baseline_rows": recorded, "compacted": compact(conn)}
+    return {"device": device_id, "baseline_rows": recorded, "moved": canonicalize(conn), "compacted": compact(conn)}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# One row for the same thing found on two devices
+# ---------------------------------------------------------------------------------------------------------------
+
+ALIAS_TABLE = "sync_aliases"
+MERGE_ERRORS = "sync.merge_errors"  # a setting of this device (DEVICE_SETTINGS): what a merge couldn't apply
+
+
+def canonicalize(conn: Connection) -> int:
+    """Move rows that carry another global id than their natural one (`Entity.natural`) to it: rows an older version
+    made, or the same show followed on two devices before they met. Each joins the row already there (or is copied to
+    its natural id), what points at it follows, and its old id is remembered (`sync_aliases`) for entries that still
+    name it. The moves are recorded like any change, so every device ends up with the same one row. Returns how many
+    rows moved; nothing happens in a database that isn't recording (one being rebuilt from a log holds the moves)."""
+    device, was = conn.execute(text(f"SELECT device, capture FROM {CLOCK_TABLE} WHERE id = 1")).one()
+    if not device:
+        return 0
+    moved = 0
+    conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 1 WHERE id = 1"))
+    try:
+        for e in ENTITIES:
+            if not e.natural:
+                continue
+            rows = conn.execute(
+                text(
+                    f"SELECT id, gid, {e.natural} FROM {e.table} "
+                    f"WHERE gid IS NOT NULL AND {e.natural} IS NOT NULL AND gid <> {e.natural} ORDER BY id"
+                )
+            ).all()
+            for row_id, gid, natural in rows:
+                _move(conn, e, row_id, gid, natural, copy=True)
+                conn.execute(text(f"DELETE FROM {e.table} WHERE id = :i"), {"i": row_id})
+                moved += 1
+    finally:
+        conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = :c WHERE id = 1"), {"c": was})
+    return moved
+
+
+def _move(conn: Connection, e: Entity, row_id: int, gid: str, natural: str, *, copy: bool) -> bool:
+    """Point what points at row `row_id` to the row named `natural` (made first as a copy of it when `copy` and there's
+    none), and remember `gid` as an old name of that row. False when there was no row to move to. The caller deletes
+    the old row."""
+    target = conn.execute(text(f"SELECT id FROM {e.table} WHERE gid = :g"), {"g": natural}).scalar()
+    if target is None:
+        if not copy:
+            return False
+        names = ", ".join(c for c in _columns(conn, e.table) if c not in ("id", "gid"))
+        target = conn.execute(
+            text(f"INSERT INTO {e.table} ({names}, gid) SELECT {names}, :g FROM {e.table} WHERE id = :i"),
+            {"g": natural, "i": row_id},
+        ).lastrowid
+    else:
+        for column in e.keep_max:
+            conn.execute(
+                text(f"UPDATE {e.table} SET {column} = MAX({column}, (SELECT {column} FROM {e.table} WHERE id = :old)) WHERE id = :new"),
+                {"old": row_id, "new": target},
+            )
+    for table, column in e.moves:
+        conn.execute(text(f"UPDATE {table} SET {column} = :new WHERE {column} = :old"), {"new": target, "old": row_id})
+    conn.execute(
+        text(f"INSERT OR REPLACE INTO {ALIAS_TABLE} (entity, alias, gid) VALUES (:e, :a, :g)"), {"e": e.table, "a": gid, "g": natural}
+    )
+    conn.execute(text(f"UPDATE {ALIAS_TABLE} SET gid = :g WHERE entity = :e AND gid = :a"), {"e": e.table, "a": gid, "g": natural})
+    return True
+
+
+def _note_errors(conn: Connection, errors: list[dict[str, Any]]) -> None:
+    """Keep what a merge couldn't apply where this device shows it (sync status, `lingo changes status`): the count
+    since the list was last cleared, and the latest few."""
+    from app.timeutil import to_iso, utc_now
+
+    now = to_iso(utc_now())
+    row = conn.execute(text("SELECT value_json FROM app_settings WHERE key = :k"), {"k": MERGE_ERRORS}).scalar()
+    old = json.loads(row) if row else {}
+    recent = ([{**e, "at": now} for e in errors] + list(old.get("recent") or []))[:20]
+    value = {"count": int(old.get("count") or 0) + len(errors), "last_at": now, "recent": recent}
+    conn.execute(
+        text(
+            "INSERT INTO app_settings (key, value_json, updated_at) VALUES (:k, :v, :t) "
+            "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at"
+        ),
+        {"k": MERGE_ERRORS, "v": _dumps(value), "t": now},
+    )
+
+
+def merge_errors(conn: Connection) -> dict[str, Any]:
+    row = conn.execute(text("SELECT value_json FROM app_settings WHERE key = :k"), {"k": MERGE_ERRORS}).scalar()
+    return json.loads(row) if row else {"count": 0, "last_at": None, "recent": []}
+
+
+def clear_merge_errors(conn: Connection) -> None:
+    conn.execute(text("DELETE FROM app_settings WHERE key = :k"), {"k": MERGE_ERRORS})
 
 
 def _baseline(conn: Connection) -> int:
@@ -463,7 +575,7 @@ def summary(conn: Connection) -> dict[str, Any]:
     total, last = conn.execute(text(f"SELECT COUNT(*), MAX(hlc) FROM {LOG_TABLE}")).one()
     return {
         "device": clock[0], "recording": bool(clock[3]), "baseline_at": clock[4], "entries": total, "last": last,
-        "by_entity": by_entity, "devices": versions(conn),
+        "by_entity": by_entity, "devices": versions(conn), "merge_errors": merge_errors(conn),
     }
 
 
@@ -500,6 +612,11 @@ class _Resolver:
         where = " AND ".join(f"{c} = :v{i}" for i, c in enumerate(target.columns))
         params = {f"v{i}": v for i, v in enumerate(values)}
         found = self.conn.execute(text(f"SELECT id FROM {target.table} WHERE {where}"), params).scalar()
+        if found is None and target.columns == ("gid",):  # a row that moved to its natural id (canonicalize)
+            found = self.conn.execute(
+                text(f"SELECT t.id FROM {ALIAS_TABLE} a JOIN {target.table} t ON t.gid = a.gid WHERE a.entity = :e AND a.alias = :v"),
+                {"e": target.table, "v": values[0]},
+            ).scalar()
         if found is None and target_name == "lexeme" and create:
             from app.services.vocab import ensure_lexeme
 
@@ -661,6 +778,7 @@ def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str
     if state is None:
         if row is None:
             return "skipped"
+        _moved_away(conn, entity, row[0])
         conn.execute(text(f"DELETE FROM {entity.table} WHERE rowid = :r"), {"r": row[0]})
         return "applied"
     if located is None:
@@ -696,6 +814,16 @@ def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str
         except IntegrityError as exc:
             raise ReplayError(f"{entity.table}: {str(exc.orig)[:200]}") from exc
     return "applied"
+
+
+def _moved_away(conn: Connection, entity: Entity, rowid: int) -> None:
+    """A row about to be deleted that another device moved to its natural id: what points at it here (which that device
+    may not have known about) follows it to the row it moved to, instead of losing it."""
+    if not entity.natural:
+        return
+    found = conn.execute(text(f"SELECT gid, {entity.natural} FROM {entity.table} WHERE rowid = :r"), {"r": rowid}).first()
+    if found and found[0] and found[1] and found[0] != found[1]:
+        _move(conn, entity, rowid, found[0], found[1], copy=False)
 
 
 def _advance_clock(conn: Connection, newest: str) -> None:
@@ -751,10 +879,14 @@ def receive(conn: Connection, items: Iterable[dict[str, Any]]) -> dict[str, Any]
                 result[_settle(conn, table, item, key_text, resolver)] += 1
             except (ReplayError, KeyError, TypeError, ValueError) as exc:
                 result["errors"].append({"hlc": hlc, "error": str(exc)[:300]})
+        if newest:
+            _advance_clock(conn, newest)  # before the moves below, which this device records after what it received
+        if result["errors"]:
+            _note_errors(conn, result["errors"])
     finally:
         conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = :c WHERE id = 1"), {"c": was})
-    if newest:
-        _advance_clock(conn, newest)
+    if was:
+        result["moved"] = canonicalize(conn)  # the same show that arrived from another device: one row again
     return result
 
 
@@ -807,14 +939,15 @@ def count_missing(conn: Connection, have: dict[str, str]) -> int:
     )
 
 
-def sync_pair(a: Connection, b: Connection, *, limit: int = 2000) -> dict[str, int]:
-    """Bring two databases' logs (and so their data) together, in both directions."""
-    sent = {"a_to_b": 0, "b_to_a": 0}
+def sync_pair(a: Connection, b: Connection, *, limit: int = 2000) -> dict[str, Any]:
+    """Bring two databases' logs (and so their data) together, in both directions. `errors` lists the entries that
+    couldn't be merged (each stays in the log)."""
+    sent: dict[str, Any] = {"a_to_b": 0, "b_to_a": 0, "errors": []}
     for source, target, name in ((a, b, "a_to_b"), (b, a, "b_to_a")):
         while True:
             batch, more = missing(source, versions(target), limit=limit)
             if batch:
-                receive(target, batch)
+                sent["errors"] += receive(target, batch)["errors"]
                 sent[name] += len(batch)
             if not more:
                 break

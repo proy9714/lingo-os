@@ -76,6 +76,8 @@ export function TokenLine({ lang, text, tokens, sentence, locator, contentItemId
                 isSelected && (theme === "dark" ? "outline-2 outline-offset-1 outline-white" : "outline-2 outline-offset-1 outline-[#1f1d1a]"),
               )}
               aria-label={`${content}: look up${token.status === "new" ? " (new word)" : ""}`}
+              // the lookup sheet keeps this word in sight on a phone (LookupPanel)
+              data-lookup-word={isSelected ? "" : undefined}
             >
               {withFurigana(token, content, furigana)}
             </button>

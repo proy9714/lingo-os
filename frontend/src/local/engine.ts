@@ -474,6 +474,8 @@ export function scoreItems(db: LocalDb, lang: string, itemIds: number[]): Map<nu
       [itemId],
     );
     if (!item || !words.length) continue;
+    // with no frequency list (a phone used alone), no word has a rank: its level can't be told, so it gets none (not "0% known")
+    if (words.every((w) => w[2] === null)) continue;
     const running = item.word_count ? pyRound(item.word_count * Math.min(1, item.ratio || 1)) : 0;
     const contentTokens = words.reduce((sum, w) => sum + Number(w[1]), 0);
     const others = Math.max(0, running - contentTokens);

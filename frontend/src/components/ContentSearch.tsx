@@ -5,12 +5,13 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { SearchProvider, SearchResult, SearchState } from "../api/types";
 import { displayTitle } from "../lib/nav";
+import { usedAlone } from "../sync/remote";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { LevelChip, readingMinutes, videoThumb } from "./cards";
 import { ListFooter } from "./ListFooter";
 import { PlaylistPicture, SavePlaylistButton, playlistIdFrom } from "./Playlists";
 import { GRID, Spinner } from "./Suggestions";
-import { Button, Skeleton, cx } from "./ui";
+import { Button, Skeleton, Thumb, cx } from "./ui";
 
 const RECENT_MAX = 6;
 
@@ -72,7 +73,13 @@ export function useSearchShown(lang: string): boolean {
  * out: results that suit your level are marked, and "Best for you" puts them first. Scrolling on asks every place
  * for its next page (backend services/search.py).
  */
-export function ContentSearch({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
+/** Not on a phone used on its own: searching the web and ranking what it finds runs on a computer for now
+ * (docs/PEERS.md); the lists below say so. */
+export function ContentSearch(props: { lang: string; languageName: string; kind: "video" | "article" }) {
+  return usedAlone() ? null : <Search {...props} />;
+}
+
+function Search({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const shown = useShownSearch(lang);
@@ -231,7 +238,8 @@ function SearchBox({
     >
       <div
         className={cx(
-          "relative flex min-h-12 flex-1 items-center gap-2.5 rounded-2xl border bg-black/30 px-4 transition-[border-color,box-shadow,background-color] duration-200",
+          // min-w-0: the field gives way to the Search button on a phone instead of pushing it off the screen
+          "relative flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl border bg-black/30 px-4 transition-[border-color,box-shadow,background-color] duration-200",
           open
             ? "border-accent/60 bg-black/45 shadow-[0_0_0_4px_color-mix(in_oklab,var(--accent)_16%,transparent)]"
             : "border-white/12 hover:border-white/22",
@@ -709,17 +717,12 @@ function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult
   const body = (
     <>
       <div className="relative aspect-video overflow-hidden bg-black/40">
-        {picture ? (
-          <img
-            src={picture}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className={cx("h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]", off && "opacity-60")}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center px-3 text-center text-xs text-ink-3">{sub}</div>
-        )}
+        <Thumb
+          src={picture}
+          referrerPolicy="no-referrer"
+          className={cx("h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]", off && "opacity-60")}
+          fallback={<div className="flex h-full items-center justify-center px-3 text-center text-xs text-ink-3">{sub}</div>}
+        />
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/45 to-transparent" />
         <div className="absolute top-2 left-2 flex flex-wrap gap-1">
           {result.state === "measuring" ? (

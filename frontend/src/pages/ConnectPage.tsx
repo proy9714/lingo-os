@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { useActiveLanguage } from "../api/hooks";
 import { Pairing } from "../components/Pairing";
 import { SyncFilesPanel } from "../components/SyncFilesPanel";
+import { SyncProblems } from "../components/SyncProblems";
 import { PhoneSyncCard } from "../components/SyncRing";
 import { Button, Chip, Panel, PanelTitle } from "../components/ui";
 import { downloadItem, refreshDownloads, useDownloads } from "../sync/downloads";
@@ -16,13 +17,16 @@ import { disconnect, remoteConfig, usedAlone, useSyncState } from "../sync/remot
 /** On the phone: connect to the laptop once, then see sync status and manage what's saved for offline reading. */
 export function ConnectPage() {
   const [config, setConfig] = useState(remoteConfig);
+  const qc = useQueryClient();
   return config ? (
-    <Connected onDisconnect={() => (disconnect(), setConfig(null))} />
+    // what the computer answered is asked again, now of the phone's own copy
+    <Connected onDisconnect={() => (disconnect(), setConfig(null), void qc.invalidateQueries())} />
   ) : (
     <div className="flex flex-col gap-4">
       <Pairing onPaired={() => setConfig(remoteConfig())} />
       {usedAlone() && (
-        <div className="mx-auto w-full max-w-2xl">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
+          <SyncProblems />
           <SyncFilesPanel phone />
         </div>
       )}
@@ -118,7 +122,7 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
             onClick={() => {
               if (
                 window.confirm(
-                  "Disconnect this phone? Unsynced changes stay queued until you connect again.",
+                  "Disconnect from this computer? The phone keeps working on its own with your study, and syncs what changed if you pair again.",
                 )
               )
                 onDisconnect();
@@ -128,7 +132,8 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
           </Button>
         </div>
         {message && <p className="mt-2 text-sm text-ink-2">{message}</p>}
-        <div className="mt-3">
+        <div className="mt-3 flex flex-col gap-3">
+          <SyncProblems />
           <SyncFilesPanel phone />
         </div>
       </Panel>
@@ -151,7 +156,8 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
                   className="min-w-0 flex-1 truncate text-left"
                   onClick={() =>
                     void navigate({
-                      to: "/read/$itemId",
+                      // a saved manga volume opens in the manga viewer, a video's transcript in the player
+                      to: p.kind === "manga" ? "/manga/$itemId" : p.kind === "media" ? "/watch/$itemId" : "/read/$itemId",
                       params: { itemId: String(p.item.id) },
                     })
                   }

@@ -1,0 +1,239 @@
+{
+ "audience": [
+  {
+   "title": "Slow German",
+   "creator": "Annik Rubens",
+   "audience": "learner"
+  },
+  {
+   "title": "Deutsch lernen mit Geschichten",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "Tagesschau",
+   "creator": "ARD",
+   "audience": "native"
+  },
+  {
+   "title": "Coffee Break Spanish",
+   "creator": "",
+   "audience": "native"
+  },
+  {
+   "title": "Español Fácil",
+   "creator": "Radio",
+   "audience": "learner"
+  },
+  {
+   "title": "Noticias en español",
+   "creator": "RTVE",
+   "audience": "native"
+  },
+  {
+   "title": "日本語の勉強",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "ニュース",
+   "creator": "NHK",
+   "audience": "native"
+  },
+  {
+   "title": "Learn Japanese Pod",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "The best of your week: what you should know",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "Lektionen für Anfänger",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "Daf",
+   "creator": "x",
+   "audience": "learner"
+  },
+  {
+   "title": "Dafür",
+   "creator": "x",
+   "audience": "native"
+  },
+  {
+   "title": "Straße der Lieder",
+   "creator": "",
+   "audience": "native"
+  },
+  {
+   "title": "Учить русский",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "Новости",
+   "creator": "",
+   "audience": "native"
+  },
+  {
+   "title": "Hindi सीखें",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "B1 Deutsch",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "B1-Deutsch",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "Babel",
+   "creator": "",
+   "audience": "native"
+  },
+  {
+   "title": "Langsam gesprochene Nachrichten",
+   "creator": "DW",
+   "audience": "learner"
+  },
+  {
+   "title": "Easy German",
+   "creator": "",
+   "audience": "learner"
+  },
+  {
+   "title": "easygerman",
+   "creator": "",
+   "audience": "native"
+  },
+  {
+   "title": "",
+   "creator": "Learn with us",
+   "audience": "learner"
+  }
+ ],
+ "searches": [
+  {
+   "lang": "de",
+   "q": "krimi",
+   "limit": 20,
+   "results": [
+    {
+     "title": "Krimi Stunde",
+     "author": "WDR",
+     "feed_url": "https://a.example/krimi.xml",
+     "image": "https://img.example/12.jpg",
+     "genre": "Education",
+     "episodes": 12,
+     "audience": "native"
+    },
+    {
+     "title": "Krimis für Deutschlernende",
+     "author": "",
+     "feed_url": "https://a.example/lernen.xml",
+     "image": "https://img.example/26.jpg",
+     "genre": "Education",
+     "episodes": 12,
+     "audience": "native"
+    },
+    {
+     "title": "Wiener Krimi",
+     "author": "",
+     "feed_url": "https://a.example/wien.xml",
+     "image": "https://img.example/12.jpg",
+     "genre": "Education",
+     "episodes": 12,
+     "audience": "native"
+    }
+   ]
+  },
+  {
+   "lang": "de",
+   "q": "krimi",
+   "limit": 2,
+   "results": [
+    {
+     "title": "Krimi Stunde",
+     "author": "WDR",
+     "feed_url": "https://a.example/krimi.xml",
+     "image": "https://img.example/12.jpg",
+     "genre": "Education",
+     "episodes": 12,
+     "audience": "native"
+    },
+    {
+     "title": "Krimis für Deutschlernende",
+     "author": "",
+     "feed_url": "https://a.example/lernen.xml",
+     "image": "https://img.example/26.jpg",
+     "genre": "Education",
+     "episodes": 12,
+     "audience": "native"
+    }
+   ]
+  }
+ ],
+ "table": [
+  {
+   "term": "krimi",
+   "country": "de",
+   "results": [
+    {
+     "collectionName": "Krimi Stunde",
+     "artistName": "WDR",
+     "feedUrl": "https://a.example/krimi.xml",
+     "artworkUrl100": "https://img.example/12.jpg",
+     "primaryGenreName": "Education",
+     "trackCount": 12
+    },
+    {
+     "collectionName": "No feed",
+     "artistName": "",
+     "feedUrl": null,
+     "artworkUrl100": "https://img.example/7.jpg",
+     "primaryGenreName": "Education",
+     "trackCount": 12
+    },
+    {
+     "collectionName": "Krimis für Deutschlernende",
+     "artistName": "",
+     "feedUrl": "https://a.example/lernen.xml",
+     "artworkUrl100": "https://img.example/26.jpg",
+     "primaryGenreName": "Education",
+     "trackCount": 12
+    }
+   ]
+  },
+  {
+   "term": "krimi",
+   "country": "at",
+   "results": [
+    {
+     "collectionName": "Krimi Stunde",
+     "artistName": "WDR",
+     "feedUrl": "https://a.example/krimi.xml",
+     "artworkUrl100": "https://img.example/12.jpg",
+     "primaryGenreName": "Education",
+     "trackCount": 12
+    },
+    {
+     "collectionName": "Wiener Krimi",
+     "artistName": "",
+     "feedUrl": "https://a.example/wien.xml",
+     "artworkUrl100": "https://img.example/12.jpg",
+     "primaryGenreName": "Education",
+     "trackCount": 12
+    }
+   ]
+  }
+ ]
+}

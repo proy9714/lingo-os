@@ -1,6 +1,20 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, HTMLAttributes, ImgHTMLAttributes, ReactNode } from "react";
+import { useState } from "react";
 
 export const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
+
+/** "tap" on a touch screen, "click" with a mouse: for instructions in the text. */
+export function tapOrClick(capital = false): string {
+  const word = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? "tap" : "click";
+  return capital ? word[0].toUpperCase() + word.slice(1) : word;
+}
+
+/** A picture, or `fallback` when there is none or it fails to load (an expired link, or no connection). */
+export function Thumb({ src, fallback, ...rest }: { src: string | null | undefined; fallback: ReactNode } & Omit<ImgHTMLAttributes<HTMLImageElement>, "src">) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!src || failed === src) return <>{fallback}</>;
+  return <img src={src} alt="" loading="lazy" {...rest} onError={() => setFailed(src)} />;
+}
 
 export function Panel({ className, children, ...rest }: HTMLAttributes<HTMLElement>) {
   return (
@@ -96,7 +110,7 @@ export function Tabs<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1">
+    <div role="tablist" aria-label={label} className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {items.map((item) => (
         <button
           key={item.value}
@@ -117,7 +131,7 @@ export function Tabs<T extends string>({
                 value === item.value ? "bg-black/15" : "bg-white/10 text-ink-3",
               )}
             >
-              {item.count}
+              {item.count.toLocaleString("en")}
             </span>
           )}
         </button>

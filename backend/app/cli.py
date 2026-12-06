@@ -963,7 +963,7 @@ app.add_typer(changes_app, name="changes")
 
 @changes_app.command("status")
 def changes_status(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")) -> None:
-    """How many changes this computer has recorded, by kind. Read-only."""
+    """How many changes this computer has recorded, by kind, and any another device's it couldn't merge. Read-only."""
     from app.main import bootstrap
     from app.sync import changelog
 
@@ -982,6 +982,14 @@ def changes_status(as_json: bool = typer.Option(False, "--json", help="Machine-r
     console.print(table)
     for device, last in info["devices"].items():
         console.print(f"  from {'this device' if device == info['device'] else device}: up to {last}")
+    problems = info["merge_errors"]
+    if problems["count"]:
+        console.print(
+            f"[yellow]{problems['count']:,} change(s) from other devices couldn't be merged here[/] (latest {problems['last_at']}); "
+            "they stay in the log. Latest:"
+        )
+        for problem in problems["recent"][:5]:
+            console.print(f"  {problem['hlc']}: {problem['error']}")
 
 
 @changes_app.command("verify")

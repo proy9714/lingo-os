@@ -74,6 +74,23 @@ def status(request: Request, conn: Connection = Depends(get_conn)) -> dict[str, 
     return _status(request, conn)
 
 
+@router.get("/sync/problems")
+def sync_problems(conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Changes from another device that couldn't be merged here (each stays in the change log): how many since the list
+    was last cleared, and the latest few."""
+    from app.sync import changelog
+
+    return changelog.merge_errors(conn)
+
+
+@router.delete("/sync/problems")
+def clear_sync_problems(conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    from app.sync import changelog
+
+    changelog.clear_merge_errors(conn)
+    return changelog.merge_errors(conn)
+
+
 @router.get("/sync/activity")
 def sync_activity(conn: Connection = Depends(get_conn)) -> dict[str, Any]:
     """A phone syncing with this computer right now (or that just finished), with how far along it is."""

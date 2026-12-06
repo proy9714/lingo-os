@@ -9,8 +9,9 @@ import { formatDay, localDayOf } from "../../lib/format";
 import { canSpeak, speak, stopSpeaking, useSpeechInput } from "../../lib/speech";
 import { useEngagement } from "../../lib/useEngagement";
 import { useTracker } from "../../lib/useTracker";
+import { usedAlone } from "../../sync/remote";
 import { TokenLine } from "../TokenLine";
-import { Button, Chip, Panel, PanelTitle, Skeleton, cx } from "../ui";
+import { Button, Chip, Panel, PanelTitle, Skeleton, cx, tapOrClick } from "../ui";
 
 const MODE_LABELS: Record<TutorMode, string> = {
   conversation: "Conversation",
@@ -28,7 +29,21 @@ function storedFlag(key: string, fallback: boolean): boolean {
   }
 }
 
+/** The tutor talks through the AI set up on a computer: not on a phone used on its own yet (docs/PEERS.md). */
 export function TutorPanel({ lang }: { lang: string }) {
+  if (!usedAlone()) return <Tutor lang={lang} />;
+  return (
+    <Panel aria-labelledby="t-tutor-here">
+      <PanelTitle id="t-tutor-here">The tutor</PanelTitle>
+      <p className="text-sm text-ink-2">
+        The tutor isn't on the phone on its own yet: it talks through the AI you set up on a computer. A computer you pair
+        (optional, under Settings) brings it here.
+      </p>
+    </Panel>
+  );
+}
+
+function Tutor({ lang }: { lang: string }) {
   const options = useTutorOptions(lang);
   const [session, setSession] = useState<TutorSession | null>(null);
   const qc = useQueryClient();
@@ -322,7 +337,7 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
           <h2 className="text-lg font-bold">{MODE_LABELS[initial.mode]}</h2>
-          <p className="text-xs text-ink-3">Click any word in the tutor's replies to look it up.</p>
+          <p className="text-xs text-ink-3">{tapOrClick(true)} any word in the tutor's replies to look it up.</p>
         </div>
         <div className="flex items-center gap-1.5">
           {canSpeak() && (

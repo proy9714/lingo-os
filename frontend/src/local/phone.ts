@@ -18,6 +18,8 @@ import { allPacks } from "../sync/packs";
 import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { countMissing, device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
+import type { LookupResult } from "./dictionary.ts";
+import { dictionaryStates, installDictionary, lookupHere } from "./langstore.ts";
 import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
 import * as backups from "./backup.ts";
 import { putSetting, setting } from "./router.ts";
@@ -157,15 +159,25 @@ export async function ready(offline = false): Promise<LocalDb | null> {
   return open();
 }
 
-async function dictionary(lang: string, lemma: string, reading: string) {
-  const key = `${lemma}|${reading}`;
+/** A word in the phone's own dictionaries (local/langstore.ts); without one for the language, the small dictionaries
+ * that come with downloaded items (packs). */
+async function dictionary(lang: string, forms: string[], reading: string): Promise<LookupResult> {
+  const here = await lookupHere(lang, forms, reading);
+  if (here && !here.missing_dictionary) return here;
+  const key = `${forms[0] ?? ""}|${reading}`;
   for (const pack of await allPacks()) {
     if (pack.item.language === lang && pack.dictionary[key]) {
-      return pack.dictionary[key].map((e) => ({ ...e, note: null, dictionary: "offline pack", via: false }));
+      const entries = pack.dictionary[key].map((e) => ({ ...e, dictionary: "offline pack", note: null, via_inflection: false }));
+      return { entries, inflections: [] };
     }
   }
-  return [];
+  return { entries: [], inflections: [], missing_dictionary: true };
 }
+
+const dictionaries = {
+  states: dictionaryStates,
+  install: (code: string) => void installDictionary(code),
+};
 
 /** Answer a request from the copy, or say it can't (undefined): the request then goes to the computer.
  * `offline`: the computer just couldn't be reached. */
@@ -178,7 +190,7 @@ export async function localAnswer(
   const db = await ready(where.offline);
   if (!db) return undefined;
   try {
-    return { data: await answer(db, method, path, query, body, { dictionary, alone, offline: where.offline }) };
+    return { data: await answer(db, method, path, query, body, { dictionary, dictionaries, alone, offline: where.offline }) };
   } catch (error) {
     if (error instanceof NotHere) return undefined;
     throw error;
@@ -247,7 +259,7 @@ export function syncNow(): Promise<void> {
       let got = 0;
       for (let first = true; ; first = false) {
         const page = await call<{ entries: Parameters<typeof receive>[1]; more: boolean; versions: Record<string, string>; remaining?: number }>(
-          "/sync/log/pull", { have: versions(db), limit: PAGE, ...(first ? { count: true } : {}) }, 60_000,
+          "/sync/log/pull", { have: versions(db), limit: PAGE, ...(first ? { count: true, copy: device(db) } : {}) }, 60_000,
         );
         reached = true;
         if (first) total = page.remaining ?? (page.more ? PAGE * 4 : page.entries.length);
@@ -342,9 +354,20 @@ if (typeof window !== "undefined") {
   onReachability((online) => {
     if (online) void syncNow().catch(() => undefined);
   });
+  // changes are saved a moment after they're made (scheduleSave); leaving the app or the page saves at once, so a word
+  // saved just before the app is swiped away or the page reloads isn't lost
+  const saveNow = () => {
+    if (!opening || restoring) return;
+    if (saveTimer !== null) {
+      window.clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    void opening.then((db) => store(db.export())).catch(() => undefined);
+  };
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && opening) void opening.then((db) => store(db.export())).catch(() => undefined);
+    if (document.visibilityState === "hidden") saveNow();
   });
+  window.addEventListener("pagehide", saveNow);
 }
 
 /** A sync file with all of this copy's changes, to take to the computer any way you like (docs/SYNC.md, phase 6). */

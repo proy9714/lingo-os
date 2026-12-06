@@ -61,3 +61,26 @@ def test_reimport_replaces_the_old_copy(tmp_path: Path) -> None:
 def test_display_gloss_strips_usage_labels() -> None:
     assert display_gloss("vt to make use of, to make the most of") == "to make use of, to make the most of"
     assert display_gloss("to make use of, to make the most of, to get the most out of", 30) == "to make use of"
+
+
+def test_sense_labels_are_named_not_run_into_the_meaning() -> None:
+    from app.dictionary.structured import compact
+
+    def tag(short: str, title: str, category: str) -> dict:
+        return {"tag": "span", "title": title, "data": {"content": "tag", "category": category}, "content": short}
+
+    def sense(tags: list[dict], gloss: str) -> dict:
+        return {"tag": "li", "content": [{"tag": "div", "content": [{"tag": "div", "data": {"content": "tags"}, "content": tags}, gloss]}]}
+
+    glossary = [{"type": "structured-content", "content": [{"tag": "ol", "data": {"content": "glosses"}, "content": [
+        {"tag": "li", "content": [{"tag": "div", "content": ["condition; state"]}]},
+        sense([tag("comp", "computing", "topic"), tag("eng", "engineering", "topic")], "state pattern"),
+        sense([tag("col", "colloquial", "register")], "links two nouns"),
+        sense([tag("vt", "transitive verb", "partOfSpeech")], "to make use of"),
+    ]}]}]
+    assert compact("n", glossary)["g"] == [
+        "condition; state",
+        "(computing, engineering) state pattern",
+        "(colloquial) links two nouns",
+        "to make use of",
+    ]

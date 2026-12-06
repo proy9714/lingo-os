@@ -22,4 +22,8 @@ export default defineConfig({
     fs: { allow: [".", "../backend/app/db/migrations"] },
   },
   build: { outDir: "dist", emptyOutDir: true },
+  // the language store's worker (src/local/langstore.worker.ts) imports SQLite's WebAssembly build: as an ES module,
+  // and served as it is (Vite's pre-bundling would lose the .wasm file next to it)
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
 });

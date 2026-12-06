@@ -2,7 +2,10 @@
 // the computer (backend/app/db/migrations/main), so it has the same tables, the same change-log triggers and the same
 // merge rules (docs/SYNC.md, phase 3). Nothing here touches the browser: phone.ts loads and saves it, and the tests
 // run it under Node.
-import type { Database, SqlValue } from "sql.js";
+//
+// The same class runs the phone's language store (dictionaries, docs/PEERS.md phase A): SQLite's own WebAssembly
+// build, on the device's disk, in a worker (sqlite.ts adapts it to the shape below).
+import type { SqlValue } from "sql.js";
 
 export type Params = Record<string, unknown> | unknown[];
 export type Row = Record<string, SqlValue>;
@@ -13,6 +16,25 @@ export interface Migration {
 }
 
 export class DbError extends Error {}
+
+/** What LocalDb needs from a SQLite build: sql.js's Database has exactly this shape. */
+export interface SqlStatement {
+  bind(values: Record<string, SqlValue> | SqlValue[]): unknown;
+  step(): boolean;
+  getAsObject(): Record<string, SqlValue>;
+  get(): SqlValue[];
+  reset(): unknown;
+  free(): unknown;
+}
+
+export interface SqlDatabase {
+  prepare(sql: string): SqlStatement;
+  run(sql: string, params?: never): unknown;
+  getRowsModified(): number;
+  exec(sql: string): unknown;
+  export(): Uint8Array;
+  close(): void;
+}
 
 function bind(params?: Params): Record<string, SqlValue> | SqlValue[] | undefined {
   if (params === undefined) return undefined;
@@ -29,12 +51,12 @@ function bind(params?: Params): Record<string, SqlValue> | SqlValue[] | undefine
 }
 
 export class LocalDb {
-  readonly db: Database;
+  readonly db: SqlDatabase;
   /** Called after every write, so the copy can be saved and synced soon after. */
   onWrite: (() => void) | null = null;
   private depth = 0;
 
-  constructor(db: Database) {
+  constructor(db: SqlDatabase) {
     this.db = db;
     this.db.exec("PRAGMA foreign_keys = ON");
   }
@@ -92,6 +114,21 @@ export class LocalDb {
 
   exec(sql: string): void {
     this.db.exec(sql);
+  }
+
+  /** The same statement for many rows, prepared once (a dictionary's import inserts hundreds of thousands). */
+  insertMany(sql: string, rows: Params[]): void {
+    const statement = this.db.prepare(sql);
+    try {
+      for (const row of rows) {
+        statement.bind(bind(row)!);
+        statement.step();
+        statement.reset();
+      }
+    } finally {
+      statement.free();
+    }
+    if (this.depth === 0) this.onWrite?.();
   }
 
   /** Run `fn` in one transaction (nested calls join it). Rolled back if it throws. */

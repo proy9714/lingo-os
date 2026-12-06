@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { useUi } from "../state/ui";
+import { usedAlone } from "../sync/remote";
 import {
   cancelDownload,
   downloadItem,
@@ -26,6 +27,8 @@ export function DownloadButton({ item, compact = false }: { item: DownloadTarget
   const job = jobs[item.id];
   const entry = saved[item.id];
   const [confirm, setConfirm] = useState(false);
+  // a phone used on its own keeps what it has already; a download is made by a computer (one saved before stays removable)
+  if (usedAlone() && !entry && !job) return null;
   const place = storagePlace();
   const base = cx(
     "inline-flex items-center gap-1.5 rounded-full text-xs font-semibold transition",

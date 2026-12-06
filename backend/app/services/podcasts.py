@@ -266,22 +266,34 @@ def _published(value: str | None) -> str | None:
             return None
 
 
+def episode_id(feed_url: str, guid: str) -> str:
+    """The name an episode is stored under, the same on every device (it is its global id: docs/SYNC.md). A guid made to
+    be unique (an address, a long id) is used as it is. A short one ("1", "ep-2": feeds that number their episodes, which
+    collide between shows) gets the show's feed address in front."""
+    return guid if len(guid) >= 16 or "://" in guid else f"{feed_url}#{guid}"
+
+
 def _episode_key(conn: Connection, collection_id: int, guid: str) -> str | None:
-    """The external_id to store an episode under, or None when this show has it already. Many feeds number their
-    episodes ("1", "2", …) as guids, and those collide between shows: the second show's copy is stored as
-    "<show id>:<guid>" instead of being dropped."""
-    owner = conn.execute(
-        text("SELECT collection_id FROM content_items WHERE source = 'podcast' AND external_id = :g"), {"g": guid}
+    """The external_id to store an episode under, or None when this show has it already (also under the names older
+    versions gave it: the bare guid, "<show id>:<guid>", or the phone's "<show gid>:<guid>")."""
+    feed_url, gid = conn.execute(text("SELECT source_url, gid FROM collections WHERE id = :c"), {"c": collection_id}).one()
+    feed_url = feed_url or ""
+    key = episode_id(feed_url, guid)
+    had = conn.execute(
+        text(
+            "SELECT 1 FROM content_items WHERE source = 'podcast' AND collection_id = :c "
+            "AND external_id IN (:k, :g, :old, :phone)"
+        ),
+        {"c": collection_id, "k": key, "g": guid, "old": f"{collection_id}:{guid}", "phone": f"{gid or ''}:{guid}"},
     ).first()
-    if owner is None:
-        return guid
-    if owner[0] == collection_id:
+    if had:
         return None
-    scoped = f"{collection_id}:{guid}"
-    taken = conn.execute(
-        text("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = :g"), {"g": scoped}
-    ).first()
-    return None if taken else scoped
+    if not conn.execute(text("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = :k"), {"k": key}).first():
+        return key
+    # the same long guid in another feed (a show published twice): this feed's copy carries its address
+    scoped = f"{feed_url}#{guid}"
+    taken = conn.execute(text("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = :k"), {"k": scoped}).first()
+    return None if taken or scoped == key else scoped
 
 
 def _store_episodes(conn: Connection, lang: str, collection_id: int, show: feeds.Podcast, *, origin: str, fetch) -> int:  # noqa: ANN001

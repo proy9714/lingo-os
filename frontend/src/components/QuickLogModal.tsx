@@ -19,6 +19,7 @@ export function QuickLogModal() {
   const log = useLogManual();
   const titleId = useId();
   const returnFocus = useRef<Element | null>(null);
+  const dialog = useRef<HTMLDivElement>(null);
 
   const [language, setLanguage] = useState(code);
   const [activity, setActivity] = useState("podcast");
@@ -42,6 +43,12 @@ export function QuickLogModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // a phone would open its keyboard over the activities: there the dialog itself takes focus, with a mouse the minutes
+  const fine = window.matchMedia?.("(pointer: fine)").matches ?? true;
+  useEffect(() => {
+    if (open && !fine) dialog.current?.focus();
+  }, [open, fine]);
+
   if (!open) return null;
 
   const submit = (event: FormEvent) => {
@@ -63,10 +70,12 @@ export function QuickLogModal() {
   return (
     <div className="anim-fade fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center" onClick={close}>
       <div
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="anim-dialog glass-strong max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6"
+        className="anim-dialog glass-strong max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6 outline-none"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-5 flex items-center justify-between">
@@ -128,7 +137,7 @@ export function QuickLogModal() {
                   onChange={(e) => setMinutes(Number(e.target.value))}
                   className={cx(field, "w-24")}
                   aria-label="Minutes"
-                  autoFocus
+                  autoFocus={fine}
                 />
                 min
               </label>

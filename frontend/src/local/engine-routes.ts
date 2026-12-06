@@ -85,17 +85,31 @@ route("GET", /^\/api\/level\/([^/]+)\/overview$/, (db, m, _q, _b, ctx) => {
     const skill = (skills[String(entry.skill)] ??= {});
     if (!("result" in skill)) skill.result = entry.result;
   }
-  return { language: lang, profile: getProfile(db, lang), hours_estimate: startingEstimate(db, lang, today(ctx)), skills, history };
+  return {
+    language: lang,
+    profile: getProfile(db, lang),
+    hours_estimate: startingEstimate(db, lang, today(ctx)),
+    skills,
+    history,
+    // only on the phone alone without the test's word pool (the computer's answer has no such field)
+    ...(ctx.alone && pool(db, lang) === null ? { test_ready: false } : {}),
+  };
 });
 
-const pool = (db: LocalDb, lang: string) => pack<levelTest.Pool>(db, "level", lang);
+function pool(db: LocalDb, lang: string) {
+  return pack<levelTest.Pool>(db, "level", lang);
+}
+
+const NO_POOL =
+  "The phone can't build this test on its own yet: it needs word ranks it doesn't have yet. A computer you pair (optional, " +
+  "under Settings) sends them once; then the phone tests you on its own.";
 
 /** A test the phone runs itself when it has the computer's word pool for the language; otherwise the computer's. */
 route("POST", /^\/api\/level\/([^/]+)\/vocab\/start$/, (db, m, _q, _b, ctx) => {
   const lang = requireLanguage(db, decodeURIComponent(m[1]));
   const words = pool(db, lang);
   if (!words) {
-    if (ctx.alone) throw new LocalApiError(422, "The vocabulary test needs your computer once: pair it and sync, and the phone can then test you on its own.");
+    if (ctx.alone) throw new LocalApiError(422, NO_POOL);
     throw new NotHere();
   }
   return levelTest.start(db, lang, words);

@@ -8,6 +8,7 @@ import { useInfiniteList } from "../lib/useInfiniteList";
 import { PickCard } from "./cards";
 import { ListFooter } from "./ListFooter";
 import { Button, ProgressBar, Skeleton, cx } from "./ui";
+import { usedAlone } from "../sync/remote";
 import type { FeedShelf } from "../api/types";
 
 const NOUN = { watch: "videos", listen: "episodes", read: "articles" } as const;
@@ -42,6 +43,8 @@ export function SearchPill({ pool }: { pool: PoolStatus | undefined }) {
       className="flex min-h-10 items-center gap-2 rounded-xl bg-accent/14 px-3 text-xs font-semibold text-accent"
     >
       <Spinner />
+      {/* a phone has no hover to show the title: a short word says what the percentage is */}
+      <span className="sm:hidden">{pool.job?.kind === "verify_candidates" ? "Checking" : "Finding"}</span>
       <span className="hidden sm:inline">{pool.job?.kind === "verify_candidates" ? "Checking levels" : "Finding new content"}</span>
       <span className="tabular-nums">{Math.round((pool.job?.progress ?? 0) * 100)}%</span>
     </div>
@@ -135,6 +138,13 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
       {!feed.isPending && total === 0 && level && (
         <p className="px-1 text-sm text-ink-3">Nothing {LEVELS.find((l) => l.id === level)?.label.toLowerCase()} for you yet: try another level.</p>
       )}
+      {!feed.isPending && total === 0 && !level && shelf === "listen" && (
+        <p className="px-1 text-sm text-ink-3">
+          {usedAlone()
+            ? "The episodes of the shows you follow are under Shows. The phone can't work out an episode's level on its own yet, so none are suggested here."
+            : "No episodes to suggest yet: the episodes of the shows you follow show up here once their level is worked out."}
+        </p>
+      )}
       {total > 0 && (
         <p className="-mt-1 px-1 text-xs text-ink-3">
           {total.toLocaleString("en")} {NOUN[shelf]} for you, best first when you opened the page; new finds are added at the end
@@ -180,7 +190,7 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
         }
       />
       {atEnd && shelf !== "listen" && !level && (
-        <FeedEnd shelf={shelf} count={items.length} pool={pool.data} onFind={() => topUp.mutate({ force: true, shelf })} finding={topUp.isPending} />
+        <FeedEnd shelf={shelf} count={items.length} pool={pool.data} onFind={() => topUp.mutate({ force: true, shelf })} finding={topUp.isPending} error={topUp.error?.message} />
       )}
     </div>
   );
@@ -192,12 +202,15 @@ function FeedEnd({
   pool,
   onFind,
   finding,
+  error,
 }: {
   shelf: "watch" | "read";
   count: number;
   pool: PoolStatus | undefined;
   onFind: () => void;
   finding: boolean;
+  /** why the last "Find more now" failed (a phone with no computer in reach), shown instead of nothing happening */
+  error?: string;
 }) {
   const noun = NOUN[shelf];
   if (pool?.searching) {
@@ -223,11 +236,17 @@ function FeedEnd({
         {count === 0 ? `No ${noun} to suggest yet` : `That's all ${count} suggested ${noun} for now`}
       </p>
       <p className={cx("mt-1.5 max-w-2xl text-sm text-ink-2", count === 0 && "mx-auto")}>
-        {shelf === "watch"
-          ? "Suggestions never include videos you've watched (here or in your Immersion Tracker history). "
-          : "Articles come from news and learner sites listed in config/sources.yaml; only those near your level are kept. "}
-        New ones are looked for automatically in the background when this list runs low
-        {pool?.last_search_at ? ` (last search ${relativeTime(pool.last_search_at)})` : ""}.
+        {usedAlone() ? (
+          "The phone can't find new ones on its own yet (a computer you pair, if you like, does it for you). Meanwhile, add your own texts, articles and podcast feeds."
+        ) : (
+          <>
+            {shelf === "watch"
+              ? "Suggestions never include videos you've watched (here or in your Immersion Tracker history). "
+              : "Articles come from the news and learner sites under Settings → New content; only those near your level are kept. "}
+            New ones are looked for automatically in the background when this list runs low
+            {pool?.last_search_at ? ` (last search ${relativeTime(pool.last_search_at)})` : ""}.
+          </>
+        )}
       </p>
       {pool?.youtube_refused && shelf === "watch" && (
         <p className="mt-2 text-xs text-warn">
@@ -235,13 +254,20 @@ function FeedEnd({
         </p>
       )}
       <div className={cx("mt-4 flex flex-wrap items-center gap-3", count === 0 && "justify-center")}>
-        <Button variant="primary" disabled={finding} onClick={onFind}>
-          Find more now
-        </Button>
+        {!usedAlone() && (
+          <Button variant="primary" disabled={finding} onClick={onFind}>
+            Find more now
+          </Button>
+        )}
         <Link to="/help" hash="suggestions" className="text-sm font-semibold text-accent hover:underline">
           How suggestions work
         </Link>
       </div>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-warn">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

@@ -57,7 +57,7 @@ export function HelpPage() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
         <nav aria-label="Help topics" className="lg:sticky lg:top-4 lg:self-start">
-          <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+          <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {TOPICS.map((t) => (
               <li key={t.id} className="shrink-0">
                 <a
@@ -1044,39 +1044,19 @@ const TOPICS: Topic[] = [
   },
   {
     id: "phone",
-    title: "Phone sync (Android)",
-    summary: "Use Lingo OS on your phone over your home Wi-Fi, and offline away from home.",
-    keywords: "phone mobile android app sync wifi wi-fi pair pairing qr code offline save apk android studio usb firewall connect",
+    title: "The phone app (Android)",
+    summary: "Lingo OS on your phone, complete on its own. Pair a computer only if you want to share your study between them.",
+    keywords:
+      "phone mobile android app sync wifi wi-fi pair pairing qr code offline alone own dictionary download apk obtainium peer optional",
     body: (
       <>
         <p>
-          The phone runs the same app. At home it works through the laptop over your Wi-Fi. Away from home it keeps working with texts
-          you saved for offline. What you do there (lookups, word statuses, reading time, progress) syncs when the phone is back in
-          reach.
+          The phone runs the same app and keeps its own copy of everything: your time, words, level, goals and texts. It works
+          without a computer. If you also use Lingo OS on a computer, you can pair them to share your study; that's optional, and
+          each keeps working on its own either way.
         </p>
-        <Tip>
-          <strong>What you need:</strong> an Android phone and the laptop running Lingo OS, both on the <strong>same Wi-Fi</strong>.
-        </Tip>
 
-        <H3>Step 1 · Turn on syncing on the laptop</H3>
-        <Steps>
-          {[
-            <>
-              Open <Go to="/settings">Settings</Go> → <strong className="text-ink">Phone</strong> and tick{" "}
-              <em>Let a phone sync over this Wi-Fi</em>.
-            </>,
-            <>
-              Windows may ask whether Python may use the network. Allow it on <strong className="text-ink">private networks only</strong>{" "}
-              (your home), not public ones.
-            </>,
-            <>
-              The Phone panel now shows <em>listening on Wi-Fi</em> and the laptop's address. Only port 8788 is opened, it only answers
-              paired phones, and everything sent is encrypted. The rest of the app stays private to the laptop.
-            </>,
-          ]}
-        </Steps>
-
-        <H3>Step 2 · Install the app</H3>
+        <H3>Step 1 · Install the app</H3>
         <Steps>
           {[
             <>
@@ -1087,7 +1067,7 @@ const TOPICS: Topic[] = [
               In Obtainium: <em>Add app</em> → paste <Code>https://github.com/proy9714/lingo-os</Code> → <em>Add</em> →{" "}
               <em>Install</em>. Allow installs from Obtainium when Android asks.
             </>,
-            <>New versions then appear in Obtainium: tap <em>Update</em>. Your pairing and offline texts are kept.</>,
+            <>New versions then appear in Obtainium: tap <em>Update</em>. Your data on the phone is kept.</>,
           ]}
         </Steps>
         <p className="text-sm text-ink-3">
@@ -1095,53 +1075,77 @@ const TOPICS: Topic[] = [
           Developers can also build it themselves with <Code>npm run phone</Code> (needs Android Studio; see docs/PHONE.md).
         </p>
 
-        <H3>Step 3 · Pair the phone</H3>
+        <H3>Step 2 · Start on the phone</H3>
         <Steps>
           {[
             <>
-              On the laptop: Settings → Phone → <strong className="text-ink">Pair a phone</strong>. A QR code appears. It works once and
-              expires after 10 minutes.
+              Open Lingo OS and tap <strong className="text-ink">Start on this phone</strong>, then choose your language.
             </>,
             <>
-              On the phone: open Lingo OS. It starts on <strong className="text-ink">Connect to your Lingo OS</strong>. Name the phone, tap{" "}
-              <em>Scan the code</em> and point the camera at the QR code. If scanning isn't available, copy the code's text and paste
-              it instead.
+              Its dictionary downloads in the background (1 to 39 MB, once), so you can look up every word on the phone, offline too.
+              They're under <Go to="/settings">Settings</Go> → <strong className="text-ink">Dictionaries on this phone</strong>, where
+              you can also remove one to free space.
             </>,
-            <>The phone connects and shows the full app. The laptop's Phone panel lists it with “last seen”.</>,
           ]}
         </Steps>
 
-        <H3>Step 4 · Everyday use</H3>
+        <H3>What the phone does on its own</H3>
         <Bullets>
           {[
-            <>
-              <strong className="text-ink">At home</strong> the whole app works on the phone, through the laptop: suggestions, videos,
-              reading, lookups, your level.
-            </>,
-            <>
-              <strong className="text-ink">Before you leave</strong>, save texts for offline: tap the sync badge in the top bar (or open{" "}
-              <Code>/connect</Code>) and press <em>Save offline</em> next to books, articles or texts. A saved text brings its words,
-              your word statuses and the dictionary entries it needs.
-            </>,
-            <>
-              <strong className="text-ink">Away from home</strong> the Read shelf shows what you saved. Reading, lookups, word statuses,
-              the timer and logging time all work. Changes wait on the phone.
-            </>,
-            <>
-              <strong className="text-ink">Back home</strong> they sync on their own: when the app opens or the phone is back on the
-              Wi-Fi, and every 2 minutes. Or press <em>Sync now</em>.
-              Each change is applied exactly once; if a word was changed on both devices, the later change wins.
-            </>,
+            "Reading your texts, articles and books, and podcasts from their feeds, with every word clickable.",
+            "Finding podcasts: the podcast directory searched from the phone, shows for learners and for native speakers in turn.",
+            "Looking words up in the language's full dictionary, with the dictionary form of what you clicked (ging → gehen) and the parts of German compounds.",
+            "Your words and their statuses, the timer and logging time, goals, your level (a range, never exact), backups.",
           ]}
         </Bullets>
 
-        <H3>Not on the phone yet</H3>
+        <H3>Optional · Share your study with a computer</H3>
+        <Steps>
+          {[
+            <>
+              On the computer: <Go to="/settings">Settings</Go> → <strong className="text-ink">Phone</strong>, tick{" "}
+              <em>Let a phone sync over this Wi-Fi</em> (Windows may ask whether Python may use the network: allow it on{" "}
+              <strong className="text-ink">private networks only</strong>), then press <strong className="text-ink">Pair a phone</strong>.
+              Only port 8788 is opened, it only answers paired phones, and everything sent is encrypted.
+            </>,
+            <>
+              On the phone: <em>Scan the code</em> on the first screen, or later under Settings → <em>Sync with a computer</em>. The code
+              works once and expires after 10 minutes; you can paste its text instead of scanning.
+            </>,
+            <>
+              They sync when the app opens with the computer in reach, and when you press <em>Sync now</em>. Each change is applied
+              exactly once; if a word was changed on both, the later change wins. Without Wi-Fi in common, swap a sync file or use a
+              shared folder instead (the sync screen: tap the sync badge in the top bar).
+            </>,
+            <>
+              Paired, the phone still answers from its own copy. While the computer is in reach it also asks it for what the phone
+              can't do yet (below).
+            </>,
+          ]}
+        </Steps>
+
+        <H3>Not on the phone yet (being built)</H3>
         <Bullets>
           {[
-            "Videos can't be saved for offline (they stream from YouTube or the laptop). Manga reads at home only.",
-            "Android's in-app browser has no speech recognition: for the tutor, type instead (recording yourself in shadowing works).",
-            "AI explanations work at home only (the laptop asks the AI service).",
-            "Over mobile data the phone can't reach the laptop; it syncs when you're back on the home Wi-Fi.",
+            "Finding new videos and articles at your level, ranking them, and working out a podcast episode's level: a paired computer does it, or add your own texts.",
+            "Saving podcast episodes to listen offline: a computer saves them for now.",
+            "Word ranks and the vocabulary test: they come from a computer, once, until the phone gets its own.",
+            "AI explanations and the tutor: they use the AI set up on a computer.",
+            "Shadowing: your recordings are kept and scored on a computer for now.",
+            "Adding videos, books and PDFs, and manga: a computer adds them. Texts, web articles, .txt files and podcasts the phone adds itself.",
+          ]}
+        </Bullets>
+
+        <H3>Left out of the phone on purpose</H3>
+        <p>Too heavy for a phone, or with no library there. A phone shows what a computer made with them, once synced:</p>
+        <Bullets>
+          {[
+            "Whisper transcription of videos without subtitles.",
+            "Manga text recognition (mokuro). Manga that already has its text reads on the phone.",
+            "Downloading videos; the phone plays YouTube in its player.",
+            "The computer's natural neural voices; the phone uses Android's voices.",
+            "Searching inside whole books; the phone searches titles.",
+            "The lingo command line and the /lingo modes for AI terminals.",
           ]}
         </Bullets>
 
@@ -1160,8 +1164,8 @@ const TOPICS: Topic[] = [
           <Faq q="It worked before, but stopped after a router restart">
             <p>
               The laptop's address on the Wi-Fi may have changed. On the phone, open the sync screen → <em>Disconnect</em>, then pair
-              again (Step 3). To avoid it, reserve a fixed address for the laptop in your router's settings (often called “DHCP
-              reservation”).
+              again (Step 3). The phone keeps your study, and the old pairing leaves the laptop's list at the first sync. To avoid
+              it, reserve a fixed address for the laptop in your router's settings (often called “DHCP reservation”).
             </p>
           </Faq>
           <Faq q="The QR code doesn't scan">

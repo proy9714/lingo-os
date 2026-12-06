@@ -136,9 +136,11 @@ export function ReaderPage() {
         </div>
       </header>
 
+      {/* nothing to show without a frequency list (a phone alone) and with one page: no empty bar */}
+      {((share !== null && share !== undefined) || (item.data?.coverage !== null && item.data?.coverage !== undefined) || total > 1) && (
       <div className="glass flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm">
         {share !== null && share !== undefined && <Chip tone="accent">≈ {Math.round(share * 100)}% of this page likely known</Chip>}
-        {data?.summary && <Chip>{data.summary.new_words} likely new</Chip>}
+        {share !== null && share !== undefined && data?.summary && <Chip>{data.summary.new_words} likely new</Chip>}
         {item.data?.coverage !== null && item.data?.coverage !== undefined && (
           <Chip>whole text ≈ {Math.round(item.data.coverage * 100)}%</Chip>
         )}
@@ -149,6 +151,7 @@ export function ReaderPage() {
           onPick={(n) => go(n)}
         />
       </div>
+      )}
 
       {reader.isError ? (
         <Panel role="alert">Could not load this page: {reader.error.message}</Panel>

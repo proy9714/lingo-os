@@ -8,7 +8,7 @@ import { displayTitle } from "../lib/nav";
 import { useUi } from "../state/ui";
 import { BANDS, LevelChip } from "./cards";
 import { Icon } from "./Icon";
-import { Panel, Skeleton, cx } from "./ui";
+import { Panel, Skeleton, Thumb, cx } from "./ui";
 
 const PLAYLIST_ID = /^(?:PL|OLAK5uy_|UU|UL|FL|EL|OL)[A-Za-z0-9_-]{10,64}$/;
 
@@ -41,13 +41,16 @@ export function PlaylistPicture({
       <div aria-hidden="true" className="absolute inset-x-[10%] top-0 h-3 rounded-t-lg bg-white/14" />
       <div aria-hidden="true" className="absolute inset-x-[5%] top-1 h-3 rounded-t-lg bg-white/22" />
       <div className="relative aspect-video overflow-hidden rounded-xl bg-black/40">
-        {picture ? (
-          <img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-        ) : (
-          <span className="grid size-full place-items-center text-ink-3">
-            <Icon name="playlist" size={28} />
-          </span>
-        )}
+        <Thumb
+          src={picture}
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover"
+          fallback={
+            <span className="grid size-full place-items-center text-ink-3">
+              <Icon name="playlist" size={28} />
+            </span>
+          }
+        />
         <span className="absolute inset-y-0 right-0 flex w-[34%] flex-col items-center justify-center gap-1 bg-black/70 text-xs font-semibold text-white backdrop-blur-sm">
           <Icon name="playlist" size={20} />
           {count ? `${count} video${count === 1 ? "" : "s"}` : "Playlist"}
@@ -329,7 +332,16 @@ export function PlaylistNext({ item, className }: { item: ContentItem; className
           className="flex items-center gap-3 rounded-xl p-1 text-left transition hover:bg-white/[0.06] disabled:opacity-60"
         >
           <span className="relative aspect-video w-[128px] shrink-0 overflow-hidden rounded-lg bg-black/40">
-            <img src={playlistThumb(entry.video_id) ?? ""} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+            <Thumb
+              src={playlistThumb(entry.video_id)}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+              fallback={
+                <span className="grid size-full place-items-center text-ink-3">
+                  <Icon name="play" size={20} />
+                </span>
+              }
+            />
             {entry.duration_sec && (
               <span className="absolute right-1 bottom-1 rounded bg-black/75 px-1 text-[11px] font-semibold">{Math.round(entry.duration_sec / 60)} min</span>
             )}

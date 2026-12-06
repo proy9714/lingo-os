@@ -15,6 +15,7 @@ SKIP_MARKERS = ("example", "attribution", "preamble", "details", "summary", "xre
 POS_MARKERS = {"part-of-speech-info"}
 NOTE_MARKERS = {"Grammar-content"}
 NOISE_TAGS = {"★", "priority", "form", "non-lemma"}
+UNSHOWN_TAG_CATEGORIES = {"partOfSpeech", "transitivity"}
 MAX_GLOSSES = 12
 MAX_GLOSS_CHARS = 300
 _SPACES = re.compile(r"\s+")
@@ -37,10 +38,33 @@ def _text(node: Any, skip: bool = True) -> str:
         return ""
     if skip and any(m in _marker(node) for m in SKIP_MARKERS):
         return ""
+    if _marker(node) == "tags":
+        return _tags(node)
     text = _text(node.get("content"), skip)
     if node.get("tag") in {"div", "li", "p", "br"}:
         text = f" {text} "
     return text
+
+
+def _tags(node: dict[str, Any]) -> str:
+    """A sense's labels (Wiktionary's "comp", "obs", "col"...) as " (computing, obsolete) ", by their full names.
+
+    Joined like other text they ran into the meaning: "compengmathsoft state pattern", "col links two nouns".
+    Verb kinds (vt, vi, vr) are left out: the entry's part of speech says that already.
+    """
+    content = node.get("content")
+    labels = []
+    for child in content if isinstance(content, list) else [content]:
+        if not isinstance(child, dict):
+            continue
+        data = child.get("data")
+        if isinstance(data, dict) and data.get("category") in UNSHOWN_TAG_CATEGORIES:
+            continue
+        title = child.get("title")
+        label = _clean(str(title) if title else _text(child, skip=False))
+        if label:
+            labels.append(label)
+    return f" ({', '.join(dict.fromkeys(labels))}) " if labels else " "
 
 
 def _clean(text: str) -> str:

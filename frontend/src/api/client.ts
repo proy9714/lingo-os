@@ -23,6 +23,7 @@ import type {
   TranscriptData,
   AddedDocument,
   SyncActivity,
+  SyncProblems,
   SyncStatus,
   ContentSource,
   Job,
@@ -80,7 +81,9 @@ import { flush } from "../sync/outbox";
 import { offlineAnswer, remember } from "../sync/offline";
 import type { Pack } from "../sync/packs";
 import { getPageImage } from "../sync/packs";
-import { blobUrl, OfflineError, remoteConfig, reportReachable, rpc, useSyncState, withTimeout } from "../sync/remote";
+import type { RpcResult } from "../sync/remote";
+import { formMessage, type RpcForm, UploadTooBig } from "../sync/upload";
+import { blobUrl, HubError, OfflineError, remoteConfig, reportReachable, rpc, rpcForm, useSyncState, withTimeout } from "../sync/remote";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -210,7 +213,7 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
       if (error instanceof local.LocalApiError) throw new ApiError(error.status, error.message);
       throw error;
     }
-    if (!remoteConfig()) throw new ApiError(0, "This needs your Lingo OS computer: pair it under Connect.");
+    if (!remoteConfig()) throw new ApiError(0, "The phone can't do this on its own yet. A computer you pair (optional, under Settings) can do it for you.");
     // the computer may number this item differently: name it by its global id
     const m = url.pathname.match(/^\/api\/(?:content|manga|packs)\/(-?\d+)/);
     if (m) contentGid = await local.gidOf(Number(m[1]));
@@ -244,6 +247,50 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
       throw new ApiError(0, offline instanceof Error ? offline.message : "Offline");
     }
   }
+}
+
+/** The most a phone sends in one upload: the file travels inside one encrypted message, held in the phone's memory. */
+const PHONE_UPLOAD_MB = 50;
+
+async function apiFailure(response: Response): Promise<ApiError> {
+  const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
+  return new ApiError(response.status, typeof body.detail === "string" ? body.detail : response.statusText);
+}
+
+/**
+ * Send a file (a multipart form) to the computer's API. A paired phone sends it through the encrypted channel like
+ * every other call; `sync`: then fetch what it added into the phone's own copy, so it opens there at once.
+ */
+async function upload<T>(path: string, form: FormData, opts: { sync?: boolean } = {}): Promise<T> {
+  if (remoteConfig()) return uploadFromPhone<T>(path, form, opts);
+  if (usesLocalCopy()) throw new ApiError(0, "The phone can't add files on its own yet. A computer you pair (optional, under Settings) can add them, and they sync here.");
+  const response = await fetch(path, { method: "POST", body: form });
+  if (!response.ok) throw await apiFailure(response);
+  return (await response.json()) as T;
+}
+
+async function uploadFromPhone<T>(path: string, form: FormData, opts: { sync?: boolean }): Promise<T> {
+  let message: RpcForm;
+  try {
+    message = await formMessage(form, PHONE_UPLOAD_MB * 1024 * 1024);
+  } catch (error) {
+    if (!(error instanceof UploadTooBig)) throw error;
+    throw new ApiError(413, `The phone sends files up to ${PHONE_UPLOAD_MB} MB. Add this one on the computer: it syncs to the phone.`);
+  }
+  let result: RpcResult;
+  try {
+    result = await rpcForm(path, message);
+  } catch (error) {
+    if (error instanceof OfflineError) throw new ApiError(0, "Your computer is out of reach, and adding a file needs it. Try again when it's in reach.");
+    if (error instanceof HubError) throw new ApiError(error.status, error.message);
+    throw error;
+  }
+  if (result.status >= 400) {
+    const detail = (result.json as { detail?: unknown } | undefined)?.detail;
+    throw new ApiError(result.status, typeof detail === "string" ? detail : `Upload failed (${result.status})`);
+  }
+  if (opts.sync && usesLocalCopy()) await (await localCopy()).syncNow().catch(() => undefined);
+  return result.json as T;
 }
 
 export const api = {
@@ -306,15 +353,10 @@ export const api = {
     }),
   setLanguageBaseline: (code: string, hours: number) =>
     request<StartingPoint>(`/api/languages/${encodeURIComponent(code)}/baseline`, { method: "PUT", body: json({ hours }) }),
-  importHistory: async (code: string, file: File) => {
+  importHistory: (code: string, file: File) => {
     const form = new FormData();
     form.append("file", file);
-    const response = await fetch(`/api/languages/${encodeURIComponent(code)}/history`, { method: "POST", body: form });
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-      throw new ApiError(response.status, typeof body.detail === "string" ? body.detail : response.statusText);
-    }
-    return (await response.json()) as HistoryImportReport;
+    return upload<HistoryImportReport>(`/api/languages/${encodeURIComponent(code)}/history`, form, { sync: true });
   },
   importHistoryList: (code: string) => request<ImportHistory>(`/api/languages/${encodeURIComponent(code)}/history`),
   setLanguageVariant: (code: string, variant: string) =>
@@ -409,16 +451,11 @@ export const api = {
   // Phase 3
   recommend: (lang: string, n = 12) => request<UpNext>(`/api/recommend?lang=${encodeURIComponent(lang)}&n=${n}`),
   related: (id: number, n = 8) => request<RelatedList>(`/api/content/${id}/related?n=${n}`),
-  uploadDocument: async (lang: string, file: File) => {
+  uploadDocument: (lang: string, file: File) => {
     const form = new FormData();
     form.append("lang", lang);
     form.append("file", file);
-    const response = await fetch("/api/content/upload", { method: "POST", body: form });
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-      throw new ApiError(response.status, typeof body.detail === "string" ? body.detail : response.statusText);
-    }
-    return (await response.json()) as AddedDocument;
+    return upload<AddedDocument>("/api/content/upload", form, { sync: true });
   },
   translation: (id: number) =>
     request<{ to: string; available: boolean; source: "youtube" | "ai" | null; reason: string | null; cues: { start_ms: number; end_ms: number; text: string }[] }>(
@@ -432,13 +469,14 @@ export const api = {
     request<WhisperSettings>("/api/whisper/download", { method: "POST", body: json({ model }) }),
   recommendSeen: (ids: number[]) => request<{ counted: number }>("/api/recommend/seen", { method: "POST", body: json({ ids }) }),
   restoreBackup: async (file: File) => {
+    // replacing the computer's data stays on the computer (the hub refuses /api/data); the phone restores its own copy
+    if (remoteConfig() || usesLocalCopy()) {
+      throw new ApiError(0, "Restore a computer's backup on that computer. The phone restores its own backups under Settings → Backups.");
+    }
     const form = new FormData();
     form.append("file", file);
     const response = await fetch("/api/data/import", { method: "POST", body: form });
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-      throw new ApiError(response.status, typeof body.detail === "string" ? body.detail : response.statusText);
-    }
+    if (!response.ok) throw await apiFailure(response);
     return (await response.json()) as {
       restored: boolean;
       previous_data: string;
@@ -482,16 +520,11 @@ export const api = {
   // Phase 5
   mangaInbox: () => request<{ folder: string; ocr_available: boolean }>("/api/manga/inbox"),
   mangaScan: () => request<MangaScanResult>("/api/manga/scan", { method: "POST" }),
-  mangaUpload: async (lang: string, file: File) => {
+  mangaUpload: (lang: string, file: File) => {
     const form = new FormData();
     form.append("lang", lang);
     form.append("file", file);
-    const response = await fetch("/api/manga/upload", { method: "POST", body: form });
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-      throw new ApiError(response.status, typeof body.detail === "string" ? body.detail : response.statusText);
-    }
-    return (await response.json()) as MangaScanResult;
+    return upload<MangaScanResult>("/api/manga/upload", form, { sync: true });
   },
   mangaPage: (id: number, page: number) => request<MangaPageData>(`/api/manga/${id}/page/${page}`),
   mangaVocab: (id: number) =>
@@ -562,18 +595,13 @@ export const api = {
   shadowFavorite: (id: number, favorite: boolean) =>
     request<ShadowClip>(`/api/shadow/clips/${id}`, { method: "PATCH", body: json({ favorite }) }),
   shadowDelete: (id: number) => request<{ deleted: boolean }>(`/api/shadow/clips/${id}`, { method: "DELETE" }),
-  shadowAttempt: async (id: number, audio: Blob, durationMs: number, heard: string) => {
+  shadowAttempt: (id: number, audio: Blob, durationMs: number, heard: string) => {
     const form = new FormData();
     const type = audio.type.split(";")[0] || "audio/webm";
     form.append("audio", new File([audio], `attempt.${type.split("/")[1] ?? "webm"}`, { type }));
     form.append("duration_ms", String(durationMs));
     form.append("heard", heard);
-    const response = await fetch(`/api/shadow/clips/${id}/attempts`, { method: "POST", body: form });
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-      throw new ApiError(response.status, typeof body.detail === "string" ? body.detail : response.statusText);
-    }
-    return (await response.json()) as ShadowAttempt;
+    return upload<ShadowAttempt>(`/api/shadow/clips/${id}/attempts`, form);
   },
 
   // Phase 8
@@ -749,6 +777,8 @@ export const syncFilesApi = {
 export const syncApi = {
   status: () => request<SyncStatus>("/api/sync/status"),
   activity: () => request<SyncActivity>("/api/sync/activity"),
+  problems: () => request<SyncProblems>("/api/sync/problems"),
+  clearProblems: () => request<SyncProblems>("/api/sync/problems", { method: "DELETE" }),
   enable: (enabled: boolean) => request<SyncStatus>("/api/sync/enable", { method: "POST", body: json({ enabled }) }),
   pair: (name: string) =>
     request<{ device_id: string; expires: string; qr: string; addresses: string[] }>("/api/sync/pair", { method: "POST", body: json({ name }) }),

@@ -7,7 +7,7 @@ import { api, mangaImage, mediaUrl } from "../api/client";
 import { useContentItem, useContentMutation, useMangaPage, useMangaVocab } from "../api/hooks";
 import type { AnnotatedToken, MangaBlock, MangaPageData, MangaVocabWord } from "../api/types";
 import { TokenLine } from "../components/TokenLine";
-import { Button, Chip, Panel, cx } from "../components/ui";
+import { Button, Chip, Panel, cx, tapOrClick } from "../components/ui";
 import { useEngagement } from "../lib/useEngagement";
 import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
@@ -151,7 +151,7 @@ export function MangaViewerPage() {
           {item.data?.coverage !== null && item.data?.coverage !== undefined && (
             <Chip>volume ≈ {Math.round(item.data.coverage * 100)}%</Chip>
           )}
-          {editMode && <span className="text-xs text-ink-3">Click a bubble to correct its text.</span>}
+          {editMode && <span className="text-xs text-ink-3">{tapOrClick(true)} a bubble to correct its text.</span>}
         </div>
       )}
       {noText && <NoTextNotice id={id} />}
@@ -383,7 +383,7 @@ function NoTextNotice({ id }: { id: number }) {
   const ocr = useContentMutation(() => api.mangaOcr(id));
   return (
     <div className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm text-ink-2">
-      <span>This page has no text layer yet, so words can't be clicked.</span>
+      <span>This page has no text layer yet, so its words can't be looked up.</span>
       <Button disabled={ocr.isPending || ocr.isSuccess} onClick={() => ocr.mutate(undefined)}>
         {ocr.isSuccess ? "OCR queued" : "Run OCR"}
       </Button>

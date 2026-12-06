@@ -4,10 +4,15 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+/** Standard base64, built a block at a time: an uploaded file inside a message can be tens of megabytes. */
+export function toBase64(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += 0x8000) parts.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+  return btoa(parts.join(""));
+}
+
 export function b64e(bytes: Uint8Array): string {
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 export function b64d(text: string): Uint8Array<ArrayBuffer> {

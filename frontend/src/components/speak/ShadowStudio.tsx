@@ -8,6 +8,7 @@ import { formatDay, localDayOf } from "../../lib/format";
 import { canSpeak, speak, stopSpeaking, useRecorder, useSpeechInput } from "../../lib/speech";
 import { useEngagement } from "../../lib/useEngagement";
 import { useTracker } from "../../lib/useTracker";
+import { usedAlone } from "../../sync/remote";
 import { useMediaUrl } from "../../sync/useSync";
 import { MediaPlayer, type PlayerControls } from "../MediaPlayer";
 import { BANDS } from "../cards";
@@ -16,7 +17,23 @@ import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../u
 
 const SPEEDS = [0.5, 0.75, 0.9, 1];
 
-export function ShadowStudio({ lang, initialClip, initialItem = null }: { lang: string; initialClip: number | null; initialItem?: number | null }) {
+type StudioProps = { lang: string; initialClip: number | null; initialItem?: number | null };
+
+/** Recording and scoring attempts runs on a computer for now: not on a phone used on its own (docs/PEERS.md). */
+export function ShadowStudio(props: StudioProps) {
+  if (!usedAlone()) return <ShadowPractice {...props} />;
+  return (
+    <Panel aria-labelledby="t-shadow-here">
+      <PanelTitle id="t-shadow-here">Shadowing</PanelTitle>
+      <p className="text-sm text-ink-2">
+        Shadowing isn't on the phone on its own yet: your recordings are kept and scored on a computer for now. A computer you
+        pair (optional, under Settings) brings it here.
+      </p>
+    </Panel>
+  );
+}
+
+function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) {
   const clips = useShadowClips(lang);
   const [selected, setSelected] = useState<number | null>(initialClip);
   // a whole video or episode, line by line: "pick" shows the list to choose from, a number is the one being shadowed
@@ -83,6 +100,11 @@ export function ShadowStudio({ lang, initialClip, initialItem = null }: { lang: 
             Add
           </Button>
         </form>
+        {create.isError && (
+          <p role="alert" className="mb-3 text-sm text-red-200">
+            {create.error.message}
+          </p>
+        )}
         {clips.isPending ? (
           <Skeleton className="h-32" />
         ) : !clips.data || clips.data.length === 0 ? (
@@ -405,7 +427,7 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
         </div>
       )}
       <p className="mt-3 text-[11px] text-ink-3">
-        Recordings stay on this computer. Word recognition uses your browser's speech service (Chrome and Edge send the audio to it).
+        Recordings stay in Lingo OS on your own devices. Word recognition uses your browser's speech service (Chrome and Edge send the audio to it).
       </p>
     </Panel>
   );

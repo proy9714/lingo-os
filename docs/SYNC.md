@@ -20,7 +20,8 @@ file or through a shared folder (6), and every device backs itself up on a sched
 | 7 | Automatic backups on every device, to a folder you choose, and an exact restore | **done** |
 
 Heavy work (Whisper, manga OCR, video downloads, deep discovery, AI) stays on the computer. Its results reach the
-phone as entries and files like everything else.
+phone as entries and files like everything else. **Next:** every device a full peer, with the heavy work optional on
+each: see [PEERS.md](PEERS.md) (a proposal).
 
 ## How the log works
 
@@ -110,6 +111,37 @@ The phone swaps entries through the encrypted Wi-Fi listener: `POST /sync/log/pu
 you lack) and `POST /sync/log/push` (send the laptop's lacks; it answers with what it has now). Tests:
 `backend/tests/test_sync_merge.py` (three devices making random changes and syncing in random order end up equal).
 
+### The same thing found on two devices apart
+
+A row's global id must be the same wherever it's made, or two devices that found the same thing apart keep two rows
+of it. Words, languages and settings are named by what they are; videos and articles by their source's own id. A
+**collection** (a podcast show, a saved playlist, a YouTube channel, a manga series) is named by its natural key
+since migration 0010 (`Entity.natural`: `'c' + hex(language|kind|feed address or title)`; your own lists keep a
+random id). So the same show followed on the phone and on the laptop is one show, with one set of episodes and one
+listening position each.
+
+* **Rows an older version made** under a random id move to their natural id (`changelog.canonicalize()`, at each
+  launch and after each sync, recorded like any change): the row joins the one already there, or is copied to its
+  natural id; what points at it (the show's episodes) follows; whether you follow it stays on if it was on in either
+  (`Entity.keep_max`). Its old id is kept in `sync_aliases` (this device only), so entries that still name it, from a
+  device not updated yet, land on the one row. A device receiving the deletion of a row another device moved first
+  moves what points at it here too (`_moved_away`), so nothing it alone had is lost.
+* **Episodes** are named by their feed and guid (`podcasts.episode_id`, the same on the phone): a guid made to be
+  unique (an address, a long id) as it is; a short one ("1", "ep-2", which many shows use) after the feed's address.
+  Before, a short guid the second show also used was stored under that device's own number for the show, which could
+  pair the wrong episodes across devices. Episodes stored under the older names are recognised and not stored twice.
+* **Limits.** A device on an older version keeps writing under the old ids until it's updated; its new episodes still
+  land on the one show through the aliases. Episodes of a show numbering them "1", "2"… that two devices stored apart
+  before this version may be listed twice; unfollowing and following the show again tidies them up.
+
+### When a change can't be merged
+
+An entry that can't be applied here (a newer app's table, a row it needs that this device doesn't have) is kept in the
+log all the same, for other devices, and noted on this device: `GET /api/sync/problems` (the phone answers it from
+its own copy), shown on the sync screens (Settings → Phone on the computer, the sync screen on the phone) until you
+clear it (`DELETE /api/sync/problems`), and in `lingo changes status` (`merge_errors`). Updating the app on every
+device usually brings them in.
+
 **Compaction.** At each launch, a row whose last entry deletes it keeps only that entry (`changelog.compact()`).
 That is always safe: a device that still lacks the forgotten entries gets the deletion, which is later than all of
 them. Suggestions the discovery added and dropped are most of the log otherwise.
@@ -143,6 +175,12 @@ empty.
   end; the computer keeps it in memory (`app/sync/activity.py`) and shows the same ring (`GET /api/sync/activity`,
   top bar and Settings → Phone). While syncing, the phone checks every 4 s that the computer still answers; after two
   misses it stops the sync at once (keeping what arrived) and carries on alone.
+* **Pairings.** The first pull page also says which copy of your data the phone holds (`"copy"`: its change-log device
+  id). The computer keeps it with the pairing and retires older pairings of the same copy, so a phone that
+  disconnected out of reach and paired again is listed once. Disconnecting on the phone ends the pairing on the
+  computer when it's in reach (`POST /sync/unpair`), and a new code scanned while paired replaces the pairing before
+  (`"replaces"`). The pairing code names the computer's own copy too, so pairing the same computer again keeps the
+  phone's copy, with whatever it hadn't synced yet; only a different computer starts it clean.
 * **Row numbers.** An insert entry carries the row number it got (`"#id"`). A device receiving it uses the same number
   when it's free there, so a video is usually item 12 on both. When it isn't, the app asks the computer about an item
   by its global id (`content_gid`), and the computer translates it.
@@ -317,7 +355,9 @@ read by Python, each kind refused on the other, an exact restore, then syncing t
 * **Text bodies.** The copy holds every item's details, but of the texts only those you added yourself: reading a
   book or a video's transcript needs the computer, or a copy saved offline.
 * **Words on the phone** are their written forms (no lemmatiser, no Japanese readings) until the computer analyses
-  the text; the phone keeps its own analysis of a text it added.
+  the text; the phone keeps its own analysis of a text it added. A word you look up or save there is counted under the
+  dictionary's form when the dictionary knows it as an inflection of one word only ("Hause" → "Haus", "lief" →
+  "laufen"), as the computer's analysis would give it; the text's other words keep their written forms for colouring.
 * **Sync folder size.** A shared folder only grows: every device's files stay there. Delete `lingo-sync` and sync
   each device again to start it afresh (each device then writes its whole log once).
 * **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.

@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import { useAiStatus, useSetStatus, useWordProgress } from "../api/hooks";
 import type { GrammarBreakdown, LookupResult, WordStatus } from "../api/types";
 import { canSpeak, speak } from "../lib/speech";
 import { useLookupStore } from "../state/lookup";
+import { usedAlone } from "../sync/remote";
 import { Icon } from "./Icon";
 import { Button, Chip, cx } from "./ui";
 
@@ -43,16 +44,24 @@ export function LookupPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
+  const sheet = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const panel = sheet.current;
+    if (!panel || !selection) return;
+    return keepWordInSight(panel);
+  }, [selection?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!selection) return null;
   const { token, lang, sentence } = selection;
   const state = result?.state ?? null;
   const currentStatus: WordStatus = state?.status ?? "seen";
 
+  // the lookup's lemma: on the phone, a word it split itself is saved under the dictionary's form ("Hause" as "Haus")
   const change = (status: WordStatus, save = false) =>
     setStatus.mutate(
       {
         lang,
-        lemma: token.lemma,
+        lemma: result?.lemma || token.lemma,
         reading: token.reading,
         pos: token.pos,
         status,
@@ -68,6 +77,7 @@ export function LookupPanel() {
   const inflection = result?.inflections[0];
   return (
     <aside
+      ref={sheet}
       aria-label="Word lookup"
       className="anim-panel edge-sheet fixed z-40 flex max-h-[72dvh] flex-col overflow-hidden rounded-3xl border border-white/16 bg-[#121726]/95 shadow-[0_24px_48px_rgb(0_0_0/0.45)] backdrop-blur-xl md:inset-x-auto md:top-4 md:right-4 md:bottom-4 md:max-h-none md:w-[380px]"
     >
@@ -75,7 +85,11 @@ export function LookupPanel() {
         <div className="min-w-0">
           {token.reading && token.reading !== token.display && <div className="text-sm text-ink-2">{token.reading}</div>}
           <div className="flex items-center gap-2">
-            <h2 lang={lang} className="truncate text-[26px] font-bold">
+            {/* long words (German compounds) wrap and get smaller rather than being cut off */}
+            <h2
+              lang={lang}
+              className={cx("min-w-0 font-bold leading-tight hyphens-auto [overflow-wrap:anywhere]", token.display.length > 14 ? "text-[21px]" : "text-[26px]")}
+            >
               {token.display}
             </h2>
             {canSpeak() && (
@@ -93,9 +107,16 @@ export function LookupPanel() {
             )}
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-ink-3">
-            {token.pos && <span>{token.pos.toLowerCase()}</span>}
-            {result?.rank && <span>· frequency rank {result.rank.toLocaleString("en")}</span>}
-            {state?.lookups ? <span>· looked up {state.lookups}×</span> : null}
+            {/* separated by dots, with none in front when the first is missing (no part of speech on a phone alone) */}
+            {[
+              token.pos ? token.pos.toLowerCase() : null,
+              result?.rank ? `frequency rank ${result.rank.toLocaleString("en")}` : null,
+              state?.lookups ? `looked up ${state.lookups}×` : null,
+            ]
+              .filter((part): part is string => part !== null)
+              .map((part, n) => (
+                <span key={part}>{n ? `· ${part}` : part}</span>
+              ))}
           </div>
         </div>
         <button type="button" onClick={close} aria-label="Close lookup" className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-2 hover:bg-white/8">
@@ -154,7 +175,7 @@ export function LookupPanel() {
         {lookup.isError && <p role="alert" className="text-sm text-red-200">{lookup.error.message}</p>}
         {result?.missing_dictionary && (
           <p className="well rounded-xl p-3 text-sm text-ink-2">
-            No dictionary installed for this language. Import one with <code>lingo dict import</code>.
+            No dictionary for this language here yet: download it under Settings.
           </p>
         )}
         {result && !result.missing_dictionary && result.entries.length === 0 && !result.compound?.length && (
@@ -222,6 +243,58 @@ export function LookupPanel() {
   );
 }
 
+/** How long after a word is tapped the sheet still moves it into sight as it grows (results and AI text load later). */
+const FOLLOW_MS = 4000;
+
+/**
+ * On a phone the panel is a sheet over the lower part of the screen, which hid the word you tapped when it sat low.
+ * Moves the word above the sheet: first in the box that scrolls it (a transcript), then the page, which gets room
+ * at the bottom while the sheet is open so a word near the end can come up too. Returns the clean-up.
+ */
+function keepWordInSight(panel: HTMLElement): (() => void) | undefined {
+  if (window.matchMedia("(min-width: 768px)").matches) return undefined; // a side panel there, beside the text
+  const until = Date.now() + FOLLOW_MS;
+  const body = document.body;
+  const place = () => {
+    body.style.paddingBottom = `${panel.offsetHeight}px`;
+    if (Date.now() > until || panel.getAnimations().some((a) => a.playState === "running")) return;
+    const word = [...document.querySelectorAll<HTMLElement>("[data-lookup-word]")].find((w) => w.getClientRects().length > 0);
+    if (!word) return;
+    const sheetTop = panel.getBoundingClientRect().top; // measured once it has slid in (no animation running)
+    const margin = 16;
+    // the boxes that scroll the word themselves (a transcript), innermost first
+    const boxes: HTMLElement[] = [];
+    for (let el = word.parentElement; el && el !== body; el = el.parentElement) {
+      const overflow = getComputedStyle(el).overflowY;
+      if ((overflow === "auto" || overflow === "scroll") && el.scrollHeight > el.clientHeight) boxes.push(el);
+    }
+    const inside = (el: HTMLElement) => {
+      const [w, b] = [word.getBoundingClientRect(), el.getBoundingClientRect()];
+      return w.top >= b.top && w.bottom <= b.bottom;
+    };
+    const now = word.getBoundingClientRect();
+    if (now.top >= margin && now.bottom <= sheetTop - margin && boxes.every(inside)) return; // in sight
+    // in its box the word goes a line below the box's top (keeping the line before it), then the page moves it into
+    // sight, its top halfway down the space above the sheet
+    for (const el of boxes) {
+      const want = word.getBoundingClientRect().top - (el.getBoundingClientRect().top + Math.min(40, el.clientHeight / 4));
+      el.scrollTop += Math.max(-el.scrollTop, Math.min(el.scrollHeight - el.clientHeight - el.scrollTop, want));
+    }
+    const box = word.getBoundingClientRect();
+    const delta = box.top - Math.max(margin, (sheetTop - box.height) / 2);
+    if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "smooth" });
+  };
+  const watcher = new ResizeObserver(place);
+  watcher.observe(panel);
+  const settled = () => place();
+  panel.addEventListener("animationend", settled);
+  return () => {
+    watcher.disconnect();
+    panel.removeEventListener("animationend", settled);
+    body.style.paddingBottom = "";
+  };
+}
+
 interface SentenceHelpProps {
   lang: string;
   sentence: string;
@@ -273,7 +346,9 @@ function SentenceHelp({ lang, sentence, surface, lemma, pos, reading, onFittingS
 
       {!status ? null : offReason ? (
         <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-          AI explanations are off ({offReason}). Settings shows how to turn them on.
+          {usedAlone()
+            ? "AI explanations aren't on the phone on its own yet: a computer you pair (optional, under Settings) brings them here."
+            : `AI explanations are off (${offReason}). Settings shows how to turn them on.`}
         </p>
       ) : (
         <div className="mt-3 flex flex-col gap-2.5">

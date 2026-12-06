@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import socket
 import time
@@ -150,6 +151,25 @@ def test_offline_pack_for_a_text(client, paired) -> None:
     assert client.get("/api/packs").json() == []  # a browser keeps its own list of what it saved
 
 
+def test_a_phone_uploads_a_file_through_the_encrypted_channel(client, paired) -> None:
+    text_bytes = "Die Kinder spielen im Park.\n\nDann gehen sie nach Hause.".encode()
+    form = {"fields": {"lang": "de"}, "files": {"file": {"name": "Park.txt", "type": "text/plain", "b64": base64.b64encode(text_bytes).decode()}}}
+    status, result = paired.call("/sync/rpc", {"method": "POST", "path": "/api/content/upload", "form": form})
+    assert status == 200 and result["status"] == 201, result
+    item = client.get(f"/api/content/{result['json']['id']}").json()
+    assert item["title"] == "Park" and item["source"] == "upload"
+    # the form's text fields reach the API's own checks
+    wrong = {**form, "fields": {"lang": "xx"}}
+    assert paired.call("/sync/rpc", {"method": "POST", "path": "/api/content/upload", "form": wrong})[1]["status"] >= 400
+    # a damaged file, or a form without one, is refused before the API sees it
+    damaged = {"fields": {"lang": "de"}, "files": {"file": {"name": "a.txt", "b64": "not base64!"}}}
+    assert paired.call("/sync/rpc", {"method": "POST", "path": "/api/content/upload", "form": damaged})[1]["status"] == 400
+    assert paired.call("/sync/rpc", {"method": "POST", "path": "/api/content/upload", "form": {"fields": {"lang": "de"}}})[1]["status"] == 400
+    # replacing the computer's data from a phone stays refused, upload or not
+    backup = {"fields": {}, "files": {"file": {"name": "x.lingo", "b64": base64.b64encode(b"zip").decode()}}}
+    assert paired.call("/sync/rpc", {"method": "POST", "path": "/api/data/import", "form": backup})[1]["status"] == 403
+
+
 def test_listener_starts_and_stops(client, cfg) -> None:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -252,3 +272,37 @@ def test_a_sync_shows_its_progress_on_the_computer(client, paired) -> None:
     paired.call("/sync/log/done", {"ok": False})  # cut off: the computer says so instead of "done"
     assert client.get("/api/sync/activity").json()["syncs"][0]["state"] == "interrupted"
     activity.clear()
+
+
+def test_a_phone_that_disconnects_or_pairs_again_leaves_one_pairing_listed(client, cfg, paired) -> None:
+    """Disconnecting ends the pairing on the computer; a new code replaces the one before; and a phone that paired anew
+    while the computer was out of reach is known by its copy of your data, so its older pairing goes when it syncs."""
+    engine = client.app.state.engine
+
+    def listed() -> list[str]:
+        return [d["id"] for d in client.get("/api/sync/status").json()["devices"] if d["kind"] == "android" and not d["revoked_at"]]
+
+    def pair_again(**message) -> Phone:
+        qr = json.loads(client.post("/api/sync/pair", json={"name": "Pixel"}).json()["qr"])
+        assert qr["copy"]  # the computer's copy of your data: the phone keeps its own when it pairs this one again
+        phone = Phone(paired.sync, qr)
+        assert phone.call("/sync/pair", {"name": "Pixel", **message})[0] == 200
+        return phone
+
+    # 1. a new code while paired: the old pairing is replaced
+    second = pair_again(replaces=paired.device)
+    assert listed() == [second.device]
+    assert paired.call("/sync/rpc", {"method": "GET", "path": "/api/settings"})[0] == 403
+    # 2. disconnecting: the computer ends it too
+    assert second.call("/sync/unpair", {}) == (200, {"unpaired": True})
+    assert listed() == []
+    # 3. disconnected out of reach, then paired again: its first sync names its copy, and the older pairing goes
+    third = pair_again()
+    assert third.call("/sync/log/pull", {"have": {}, "limit": 10, "count": True, "copy": "PHONECOPY"})[0] == 200
+    fourth = pair_again()
+    assert set(listed()) == {third.device, fourth.device}
+    assert fourth.call("/sync/log/pull", {"have": {}, "limit": 10, "count": True, "copy": "PHONECOPY"})[0] == 200
+    assert listed() == [fourth.device]
+    assert third.call("/sync/rpc", {"method": "GET", "path": "/api/settings"})[0] == 403
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT copy_id FROM devices WHERE id = :d"), {"d": fourth.device}).scalar() == "PHONECOPY"

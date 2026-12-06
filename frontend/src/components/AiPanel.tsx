@@ -43,7 +43,7 @@ export function AiPanel() {
         AI explanations
       </PanelTitle>
       <p className="text-sm text-ink-2">
-        Clicked words get their meaning in that sentence, any sentence can be broken down, and the tutor talks with you. Pick
+        Words you look up get their meaning in that sentence, any sentence can be broken down, and the tutor talks with you. Pick
         the AI you have a key for. Only the sentence you ask about is sent, never your word list or history, and answers are
         cached, so asking again costs nothing.
       </p>
@@ -177,7 +177,8 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
           if (key.trim()) save.mutate(key.trim());
         }}
       >
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* at least 14rem: on a phone the buttons go below, and the key field keeps room to show what's in it */}
+        <label className="flex min-w-[14rem] flex-1 flex-col gap-1">
           <span className="text-xs text-ink-3">
             {provider.label} API key{" "}
             {provider.key_url && (

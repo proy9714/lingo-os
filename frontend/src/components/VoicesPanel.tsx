@@ -41,7 +41,7 @@ export function VoicesPanel() {
       <div role="radiogroup" aria-label="Where voices come from" className="flex flex-col gap-2">
         {(
           [
-            ["neural", "Native neural voices", "Natural voices for every language, made on this laptop and cached. Needs internet the first time a sentence is spoken: the sentence is sent to Microsoft's speech service (no account)."],
+            ["neural", "Native neural voices", "Natural voices for every language, made on your computer and cached. Needs internet the first time a sentence is spoken: the sentence is sent to Microsoft's speech service (no account)."],
             ["device", "This device's voices only", "Fully offline and private, but only for languages your computer or phone has a voice for. A language without one stays silent instead of being read with an English accent."],
           ] as const
         ).map(([value, title, hint]) => (
@@ -67,6 +67,14 @@ export function VoicesPanel() {
           </label>
         ))}
       </div>
+      {first.isError && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-warn/30 bg-warn/[0.06] px-3 py-2 text-sm text-warn">
+          <span className="min-w-0 flex-1">Couldn't load the voices: {first.error.message}</span>
+          <Button className="min-h-10 px-3" disabled={first.isFetching} onClick={() => void qc.refetchQueries({ queryKey: ["tts-voices"] })}>
+            {first.isFetching ? "Trying…" : "Try again"}
+          </Button>
+        </div>
+      )}
       <ul className="mt-4 flex flex-col gap-2">
         {languages.map((lang) => (
           <VoiceRow
@@ -109,7 +117,9 @@ function VoiceRow({ lang, device, onChoose, saving }: { lang: Language; device: 
           </select>
         </label>
       ) : (
-        <span className="flex-1 text-xs text-warn">{data?.error ? "Voice list unavailable (offline?)" : "No voices"}</span>
+        <span className="flex-1 text-xs text-warn">
+          {voices.isError ? "Couldn't load the voices" : data?.error ? "Voice list unavailable (offline?)" : "No voices"}
+        </span>
       )}
       <Button
         className="min-h-10 px-3"

@@ -144,7 +144,7 @@ export function GrammarPage() {
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
             <nav aria-label="Grammar topics" className="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto">
-              <ol className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+              <ol className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {reference.data.sections.map((s) => (
                   <li key={s.id} className="shrink-0">
                     <a
@@ -265,7 +265,7 @@ function marked(value: string, mark: string): ReactNode {
 function Cell({ lang, value, mark, first }: { lang: string; value: string; mark: string; first: boolean }) {
   const pairs = value.split(" ;; ");
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex max-w-[15rem] flex-col gap-1.5 md:max-w-none">
       {pairs.map((pair, n) => {
         const [target, translation] = pair.split(" | ");
         return (
@@ -286,7 +286,9 @@ function Table({ lang, table, mark }: { lang: string; table: GrammarTable; mark:
     <div>
       {table.caption && <p className="mb-1.5 text-xs font-semibold text-ink-3">{table.caption}</p>}
       <div className="overflow-x-auto rounded-xl border border-white/8">
-        <table className="w-full min-w-[480px] border-collapse text-left text-sm">
+        {/* on a phone each column takes the room it needs (up to 15rem, see Cell) and the table scrolls sideways:
+            squeezed into the screen, a three-column table left a word or two per line and rows a screen tall */}
+        <table className="w-max min-w-full border-collapse text-left text-sm md:w-full md:min-w-[480px]">
           <thead>
             <tr className="border-b border-white/12 bg-white/[0.03]">
               {table.head.map((h, n) => {

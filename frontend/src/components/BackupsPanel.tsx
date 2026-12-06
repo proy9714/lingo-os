@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 
 import { backupsApi, type BackupLast, type Backups } from "../api/client";
 import type { PhoneBackups } from "../local/phone";
-import { isNativeApp, remoteConfig, usedAlone } from "../sync/remote";
+import { isNativeApp, onPhone } from "../sync/remote";
 import { RestoreBackup } from "./DataPanel";
 import { Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
 
@@ -13,7 +13,7 @@ import { Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
  * (backend/app/services/backup.py), the phone while the app is open (local/phone.ts). Each device has its own settings.
  */
 export function BackupsPanel() {
-  const phone = isNativeApp() || Boolean(remoteConfig()) || usedAlone();
+  const phone = onPhone();
   return phone ? <PhoneBackupsPanel /> : <ComputerBackupsPanel />;
 }
 

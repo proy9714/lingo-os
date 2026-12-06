@@ -13,7 +13,7 @@ import { OpinionButtons } from "../components/OpinionButtons";
 import { DifficultyRating } from "../components/DifficultyRating";
 import { MediaPlayer, type PlayerControls } from "../components/MediaPlayer";
 import { TokenLine } from "../components/TokenLine";
-import { Button, Chip, Panel, Skeleton, cx } from "../components/ui";
+import { Button, Chip, Panel, Skeleton, cx, tapOrClick } from "../components/ui";
 import { BackLink, displayTitle } from "../lib/nav";
 import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
@@ -231,7 +231,7 @@ export function PlayerPage() {
           <h1 className="mt-1 text-xl leading-snug font-bold md:text-2xl">{displayTitle(data.title)}</h1>
           <p className="mt-1 text-sm text-ink-2">
             {data.creator ?? "Local file"}
-            {data.transcript_kind && ` · transcript: ${data.transcript_kind === "auto_caption" ? "YouTube automatic captions" : data.transcript_kind === "manual" ? "uploaded subtitles" : data.transcript_kind === "whisper" ? "made by Whisper on this laptop" : "your subtitle file"}`}
+            {data.transcript_kind && ` · transcript: ${data.transcript_kind === "auto_caption" ? "YouTube automatic captions" : data.transcript_kind === "manual" ? "uploaded subtitles" : data.transcript_kind === "whisper" ? "made by Whisper on your computer" : "your subtitle file"}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -364,8 +364,8 @@ export function PlayerPage() {
             <span className="ml-auto text-xs text-ink-3 tabular-nums">{clock(time)}</span>
           </div>
           <div className="glass rounded-2xl px-3 py-2.5">
-            <DifficultyRating itemId={id} value={data.difficulty} />
-            <p className="mt-1.5 text-xs text-ink-3">Your rating tunes how hard your suggested videos are.</p>
+            <DifficultyRating itemId={id} value={data.difficulty} kind={data.type === "podcast_episode" ? "episode" : "video"} />
+            <p className="mt-1.5 text-xs text-ink-3">Your rating tunes how hard your suggested videos and episodes are.</p>
           </div>
         </div>
 
@@ -377,7 +377,7 @@ export function PlayerPage() {
             {lang === "ja" ? (
               <FuriganaToggle className="rounded-lg px-2 py-1 text-xs font-semibold text-ink-2 transition hover:bg-white/8 hover:text-ink" />
             ) : (
-              <span className="text-xs text-ink-3">click a word to look it up</span>
+              <span className="text-xs text-ink-3">{tapOrClick()} a word to look it up</span>
             )}
           </div>
           {showTranslation && translation.data && !translation.data.available && (

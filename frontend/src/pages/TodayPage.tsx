@@ -25,6 +25,7 @@ import { WordMovesCard } from "../components/WordMovesCard";
 import { useStableOrder } from "../lib/stableOrder";
 import { ImmersionHover } from "../components/ImmersionPie";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../components/ui";
+import { usedAlone } from "../sync/remote";
 import {
   ACTIVITY_LABELS,
   formatDay,
@@ -242,6 +243,17 @@ function SearchNote({ pool }: { pool: PoolStatus | undefined }) {
 
 function RowEmpty({ lang, pool, noun }: { lang: string; pool: PoolStatus | undefined; noun: string }) {
   const topUp = useTopUp(lang);
+  // a phone on its own doesn't search the web yet (docs/PEERS.md, phase C): what you add yourself shows here
+  if (usedAlone()) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-white/14 px-4 py-6 text-sm text-ink-2">
+        <span>No {noun} yet: the ones you add show up here.</span>
+        <Link to={noun === "videos" ? "/watch" : "/read"} className="font-semibold text-accent hover:underline">
+          Add your own →
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-white/14 px-4 py-6 text-sm text-ink-2">
       {pool?.searching ? (
@@ -254,6 +266,12 @@ function RowEmpty({ lang, pool, noun }: { lang: string; pool: PoolStatus | undef
           <Button disabled={topUp.isPending} onClick={() => topUp.mutate({ force: true })}>
             Find some now
           </Button>
+          {/* e.g. a phone with no computer in reach: say so instead of a button that seems to do nothing */}
+          {topUp.isError && (
+            <p role="alert" className="w-full text-xs text-warn">
+              {topUp.error.message}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -263,6 +281,25 @@ function RowEmpty({ lang, pool, noun }: { lang: string; pool: PoolStatus | undef
 function HeroEmpty({ lang, pool }: { lang: string; pool: PoolStatus | undefined }) {
   const topUp = useTopUp(lang);
   const job = pool?.job;
+  if (usedAlone()) {
+    return (
+      <section className="relative overflow-hidden rounded-[22px] border border-white/12 bg-gradient-to-br from-accent/[0.14] via-white/[0.03] to-transparent p-6 md:p-9">
+        <h2 className="text-2xl font-bold tracking-tight md:text-3xl">Add something to read or listen to</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-2">
+          On this phone, what you add is what you get: texts and articles you paste in, and podcasts from their feeds, each with
+          every word to look up. Finding new videos and articles at your level comes with a paired computer for now.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Link to="/read" className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink">
+            Add a text or article
+          </Link>
+          <Link to="/listen" className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-ink-2 hover:bg-white/8">
+            Add a podcast
+          </Link>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="relative overflow-hidden rounded-[22px] border border-white/12 bg-gradient-to-br from-accent/[0.14] via-white/[0.03] to-transparent p-6 md:p-9">
       <h2 className="text-2xl font-bold tracking-tight md:text-3xl">
@@ -287,6 +324,11 @@ function HeroEmpty({ lang, pool }: { lang: string; pool: PoolStatus | undefined 
           <Link to="/read" className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-ink-2 hover:bg-white/8">
             Add a book or article
           </Link>
+          {topUp.isError && (
+            <p role="alert" className="w-full text-sm text-warn">
+              {topUp.error.message}
+            </p>
+          )}
         </div>
       )}
     </section>
@@ -302,13 +344,13 @@ function StartPrompt({ lang, languageName }: { lang: string; languageName: strin
     <Panel className="glass-strong anim-in">
       <PanelTitle>Where are you in {languageName}?</PanelTitle>
       <p className="max-w-2xl text-sm leading-relaxed text-ink-2">
-        Pick your level so suggestions fit you from the start. You can also add the hours you've already spent, or import a CSV
-        of what you've watched, in Settings.
+        Pick your level so suggestions fit you from the start. You can also add the hours you've already spent
+        {usedAlone() ? "" : ", or import a CSV of what you've watched"}, in Settings.
       </p>
       <div className="mt-4 flex flex-col gap-3">
         <LevelChips lang={lang} value={start.self_level} disabled={setLevel.isPending} onChange={(level) => setLevel.mutate({ code: lang, level })} />
         <Link to="/settings" hash="start" className="w-fit text-sm font-semibold text-accent hover:underline">
-          Add past hours or import your history →
+          {usedAlone() ? "Add past hours →" : "Add past hours or import your history →"}
         </Link>
       </div>
     </Panel>

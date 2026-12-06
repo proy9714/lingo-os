@@ -143,11 +143,14 @@ def start_pairing(conn: Connection, cfg: AppConfig, name: str = "Phone") -> dict
         "token": token,
         "key": b64e(key),
         "name": conn.execute(text("SELECT name FROM devices WHERE kind = 'hub'")).scalar() or "Laptop",
+        # this computer's copy of your data (its change-log device id): pairing it again isn't pairing another computer
+        "copy": conn.execute(text("SELECT device FROM sync_clock WHERE id = 1")).scalar() or "",
     }
     return {"device_id": device_id, "expires": to_iso(expires), "qr": json.dumps(payload, separators=(",", ":")), "addresses": addresses}
 
 
-def confirm_pairing(conn: Connection, device_id: str, token: str, name: str) -> dict[str, Any]:
+def confirm_pairing(conn: Connection, device_id: str, token: str, name: str, replaces: str | None = None) -> dict[str, Any]:
+    """Pair the phone that scanned the code. `replaces`: the pairing it had before this one, now retired."""
     key = f"sync.pending.{device_id}"
     pending = settings_store.get(conn, key)
     if not pending:
@@ -162,6 +165,8 @@ def confirm_pairing(conn: Connection, device_id: str, token: str, name: str) -> 
         {"id": device_id, "n": (name or pending.get("name") or "Phone")[:60], "t": pending["token_hash"], "now": to_iso(utc_now())},
     )
     conn.execute(text("DELETE FROM app_settings WHERE key = :k"), {"k": key})
+    if replaces and replaces != device_id:
+        revoke(conn, replaces)
     return {"device_id": device_id, "paired": True}
 
 
@@ -200,6 +205,22 @@ def list_devices(conn: Connection) -> list[dict[str, Any]]:
     ).all()
     keys = ("id", "name", "kind", "last_seen_at", "paired_at", "revoked_at", "events", "packs")
     return [dict(zip(keys, r)) for r in rows]
+
+
+def note_copy(conn: Connection, device_id: str, copy: str) -> list[str]:
+    """A paired phone says which copy of your data it holds (its change-log device id). Older pairings of the same copy
+    (it paired again, or disconnected and paired anew) are retired. Returns the ones retired."""
+    copy = str(copy or "")[:64]
+    if not copy:
+        return []
+    conn.execute(text("UPDATE devices SET copy_id = :c WHERE id = :id AND kind = 'android'"), {"c": copy, "id": device_id})
+    older = conn.execute(
+        text("SELECT id FROM devices WHERE kind = 'android' AND copy_id = :c AND id <> :id AND revoked_at IS NULL"),
+        {"c": copy, "id": device_id},
+    ).scalars().all()
+    for old in older:
+        revoke(conn, old)
+    return list(older)
 
 
 def revoke(conn: Connection, device_id: str) -> None:

@@ -243,3 +243,101 @@ def test_the_phone_gets_its_packs_only_when_they_changed(client) -> None:
         assert first["level"] == {"version": None, "body": None}  # no dictionary here: the computer runs the test
         again = phone_packs.packs(cfg, conn, dict_conn, "de", {n: (p or {}).get("version") for n, p in first.items()})
         assert again["suggestions"] is None
+
+
+def _older_device(path: Path, name: str, gid: str, episodes: dict[str, float]) -> list[dict[str, Any]]:
+    """The entries an older version wrote for a podcast it followed: the show under a random id of its own."""
+    from app.db import migrate
+    from app.db.engine import make_engine
+
+    migrate.apply_migrations(path, "main")
+    engine = make_engine(path)
+    try:
+        with engine.begin() as conn:
+            changelog.start(conn, name)
+            conn.execute(text("INSERT INTO languages (code, name, native_name) VALUES ('de', 'German', 'Deutsch')"))
+            show = conn.execute(
+                text(
+                    "INSERT INTO collections (language_code, kind, title, source_url, subscribed, created_at, gid) "
+                    "VALUES ('de', 'podcast', 'Langsam', 'https://example.org/feed.xml', 1, '2026-11-01T00:00:00.000Z', :g)"
+                ),
+                {"g": gid},
+            ).lastrowid
+            for guid, progress in episodes.items():
+                conn.execute(
+                    text(
+                        "INSERT INTO content_items (language_code, type, title, collection_id, origin, source, external_id, "
+                        "status, progress, added_at) VALUES ('de', 'podcast_episode', :t, :c, 'user_added', 'podcast', :e, "
+                        "'library', :p, '2026-11-01T00:00:00.000Z')"
+                    ),
+                    {"t": guid, "c": show, "e": f"https://example.org/{guid}", "p": progress},
+                )
+            return list(changelog.entries(conn))
+    finally:
+        engine.dispose()
+
+
+@needs_node
+def test_the_phone_makes_one_show_of_two_as_the_computer_does(client, tmp_path: Path) -> None:
+    """Two older devices followed the same show apart, each under its own random id. The computer and the phone each
+    move it to its natural id on their own, agree, and an entry still naming an old id lands on the one show."""
+    engine = client.app.state.engine
+    a = _older_device(tmp_path / "a.db", "OLDA", "a" * 32, {"ep-1": 0.5, "ep-2": 0})
+    b = _older_device(tmp_path / "b.db", "OLDB", "b" * 32, {"ep-2": 0.25, "ep-3": 0})
+    # an episode OLDA added afterwards, still naming the show by its old id
+    first = next(e for e in a if e["entity"] == "content_items")
+    data = {k: v for k, v in first["data"].items() if k != "#id"}
+    gid = "x" + "podcast|https://example.org/ep-4".encode().hex()
+    late = {**first, "hlc": "9999999999999-0000-OLDA", "key": [gid],
+            "data": {**data, "gid": gid, "title": "ep-4", "external_id": "https://example.org/ep-4", "progress": 0}}
+    assert late["data"]["collection"] == "a" * 32
+    phone = PhoneDevice(tmp_path / "phone")
+    (tmp_path / "phone").mkdir()
+    with engine.connect() as conn:  # the phone starts with the computer's data
+        start, _ = changelog.missing(conn, {}, limit=100_000)
+    assert phone.run([{"receive": _entries_file(tmp_path, "start.json", start), "name": "r"}])["r"]["errors"] == []
+    batches = [a + b, [late]]
+    for n, batch in enumerate(batches):
+        with engine.begin() as conn:
+            result = changelog.receive(conn, batch)
+            assert result["errors"] == [], result["errors"][:3]
+        got = phone.run([{"receive": _entries_file(tmp_path, f"batch{n}.json", batch), "name": "received"}])
+        assert got["received"]["errors"] == [], got["received"]["errors"][:3]
+    with engine.connect() as conn:
+        laptop = changelog.snapshot(conn)
+        shows = conn.execute(text("SELECT gid FROM collections WHERE kind = 'podcast'")).scalars().all()
+        episodes = conn.execute(
+            text(
+                "SELECT i.title, i.progress FROM content_items i JOIN collections c ON c.id = i.collection_id "
+                "WHERE c.kind = 'podcast' ORDER BY i.title"
+            )
+        ).all()
+        laptop_versions = changelog.versions(conn)
+    assert len(shows) == 1 and shows[0].startswith("c")  # one show, under its natural id
+    assert [tuple(r) for r in episodes] == [("ep-1", 0.5), ("ep-2", 0.25), ("ep-3", 0), ("ep-4", 0)]
+    mine = phone.run([{"snapshot": True, "name": "snapshot"}, {"missing": laptop_versions, "name": "for_laptop"}])
+    assert changelog.differences(laptop, mine["snapshot"]) == []
+    # and once they swap what each did to get there, nothing changes and nothing fails
+    with engine.begin() as conn:
+        everything, _ = changelog.missing(conn, {}, limit=100_000)
+        assert changelog.receive(conn, mine["for_laptop"])["errors"] == []
+        laptop = changelog.snapshot(conn)
+    final = phone.run([{"receive": _entries_file(tmp_path, "back.json", everything), "name": "received"},
+                       {"snapshot": True, "name": "snapshot"}])
+    assert final["received"]["errors"] == []
+    assert changelog.differences(laptop, final["snapshot"]) == []
+    scratch = tmp_path / "verify"
+    scratch.mkdir()
+    with engine.begin() as conn:
+        assert changelog.verify(conn, scratch)["identical"]
+    # what the phone can't merge, it shows on its own sync screens until cleared, as the computer does
+    bad = {"hlc": "0000000000001-0000-OTHER", "device": "OTHER", "entity": "from_a_newer_app", "key": ["x"], "op": "insert",
+           "data": {"a": 1}}
+    shown = phone.run([
+        {"receive": _entries_file(tmp_path, "bad.json", [bad]), "name": "received"},
+        {"call": ["GET", "/api/sync/problems", None], "name": "problems"},
+        {"call": ["DELETE", "/api/sync/problems", None], "name": "cleared"},
+    ])
+    assert shown["received"]["errors"] and shown["problems"]["json"]["count"] == 1
+    assert shown["problems"]["json"]["recent"][0]["hlc"] == bad["hlc"]
+    assert shown["cleared"]["json"] == {"count": 0, "last_at": None, "recent": []}

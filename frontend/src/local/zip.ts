@@ -1,6 +1,6 @@
-// A small zip writer and reader for backups (docs/SYNC.md, phase 7): the phone's backups are the same kind of file as
-// the computer's (backend/app/services/backup.py, Python's zipfile), deflated with the browser's own
-// CompressionStream. No zip64: a phone backup stays far below 4 GB.
+// A small zip writer and reader, for backups (docs/SYNC.md, phase 7) and dictionaries (docs/PEERS.md, phase A). The
+// phone's backups are the same kind of file as the computer's (backend/app/services/backup.py, Python's zipfile),
+// deflated with the browser's own CompressionStream. No zip64: a phone backup or a dictionary stays far below 4 GB.
 
 const TABLE = (() => {
   const out = new Uint32Array(256);
@@ -91,8 +91,15 @@ export async function zip(files: Record<string, Uint8Array>, when = new Date()):
   return out;
 }
 
-/** The files in a zip (name → bytes). Stored and deflated entries; anything else is refused. */
-export async function unzip(data: Uint8Array): Promise<Record<string, Uint8Array>> {
+/** One file in a zip, read when asked: a dictionary's zip holds hundreds of megabytes once unpacked. */
+export interface ZipEntry {
+  name: string;
+  size: number;
+  read(): Promise<Uint8Array>;
+}
+
+/** The files in a zip, each unpacked only when it's read. Stored and deflated entries; anything else is refused. */
+export function entries(data: Uint8Array): ZipEntry[] {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   let end = -1;
   for (let i = data.length - 22; i >= Math.max(0, data.length - 22 - 0xffff); i--) {
@@ -105,7 +112,7 @@ export async function unzip(data: Uint8Array): Promise<Record<string, Uint8Array
   const count = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
   const decoder = new TextDecoder();
-  const out: Record<string, Uint8Array> = {};
+  const out: ZipEntry[] = [];
   for (let n = 0; n < count; n++) {
     if (at + 46 > data.length || view.getUint32(at, true) !== 0x02014b50) throw new ZipError("damaged zip file");
     const method = view.getUint16(at + 10, true);
@@ -119,13 +126,26 @@ export async function unzip(data: Uint8Array): Promise<Record<string, Uint8Array
     const name = decoder.decode(data.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + extraLength + commentLength;
     if (name.endsWith("/")) continue;
-    if (view.getUint32(localAt, true) !== 0x04034b50) throw new ZipError("damaged zip file");
-    const start = localAt + 30 + view.getUint16(localAt + 26, true) + view.getUint16(localAt + 28, true);
-    const packed = data.subarray(start, start + packedSize);
-    const body = method === 0 ? packed.slice() : method === 8 ? await through(packed, new DecompressionStream("deflate-raw")) : null;
-    if (!body) throw new ZipError(`unsupported compression in ${name}`);
-    if (body.length !== size || crc32(body) !== crc) throw new ZipError(`${name} is damaged`);
-    out[name] = body;
+    out.push({
+      name,
+      size,
+      read: async () => {
+        if (localAt + 30 > data.length || view.getUint32(localAt, true) !== 0x04034b50) throw new ZipError("damaged zip file");
+        const start = localAt + 30 + view.getUint16(localAt + 26, true) + view.getUint16(localAt + 28, true);
+        const packed = data.subarray(start, start + packedSize);
+        const body = method === 0 ? packed.slice() : method === 8 ? await through(packed, new DecompressionStream("deflate-raw")) : null;
+        if (!body) throw new ZipError(`unsupported compression in ${name}`);
+        if (body.length !== size || crc32(body) !== crc) throw new ZipError(`${name} is damaged`);
+        return body;
+      },
+    });
   }
+  return out;
+}
+
+/** The files in a zip (name → bytes). */
+export async function unzip(data: Uint8Array): Promise<Record<string, Uint8Array>> {
+  const out: Record<string, Uint8Array> = {};
+  for (const entry of entries(data)) out[entry.name] = await entry.read();
   return out;
 }

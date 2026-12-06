@@ -8,6 +8,7 @@ import type { SyncStatus } from "../api/types";
 import { formatDay, localDayOf } from "../lib/format";
 import { isNativeApp } from "../sync/remote";
 import { SyncFilesPanel } from "./SyncFilesPanel";
+import { SyncProblems } from "./SyncProblems";
 import { ComputerSyncStatus } from "./SyncRing";
 import { Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
 
@@ -95,6 +96,18 @@ export function PhonePanel() {
                     paired; once paired, Disconnect first) and scan this. It works once and expires at{" "}
                     {new Date(pair.data.expires).toLocaleTimeString()}.
                   </p>
+                  {/* for a phone whose camera won't scan it: Connect there takes the same code pasted as text */}
+                  <details className="w-full text-left text-xs text-ink-3">
+                    <summary className="cursor-pointer text-center text-ink-2">Can't scan it? Show the code as text</summary>
+                    <textarea
+                      readOnly
+                      value={pair.data.qr}
+                      aria-label="The pairing code as text"
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="mt-2 h-24 w-full rounded-lg border border-white/14 bg-surface p-2 font-mono text-[11px] text-ink"
+                    />
+                    <span className="mt-1 block">Copy it to the phone (it's as secret as the picture) and paste it under Connect.</span>
+                  </details>
                   <Button variant="ghost" onClick={() => (setQr(null), pair.reset())}>
                     Done
                   </Button>
@@ -118,8 +131,14 @@ export function PhonePanel() {
                 <div className="min-w-0">
                   <div className="font-semibold">{phone.name}</div>
                   <div className="text-xs text-ink-3">
-                    {phone.last_seen_at ? `last seen ${formatDay(localDayOf(phone.last_seen_at))}` : "never connected"} · {phone.events}{" "}
-                    changes synced · {phone.packs} offline items
+                    {/* events: the older outbox's count only (a phone with its own copy syncs through the change log) */}
+                    {[
+                      phone.last_seen_at ? `last seen ${formatDay(localDayOf(phone.last_seen_at))}` : "never connected",
+                      phone.events > 0 && `${phone.events} change${phone.events === 1 ? "" : "s"} from its older version`,
+                      phone.packs > 0 && `${phone.packs} offline item${phone.packs === 1 ? "" : "s"}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
                 </div>
                 <Button
@@ -134,6 +153,7 @@ export function PhonePanel() {
             ))}
           </ul>
           {data.running && <ComputerSyncStatus />}
+          <SyncProblems />
           {data.enabled && <AwayFromHome data={data} onSaved={(next) => qc.setQueryData(["sync-status"], next)} />}
           {!isNativeApp() && <SyncFilesPanel />}
           <p className="text-xs text-ink-3">

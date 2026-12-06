@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, mangaImage } from "../api/client";
 import { useActiveLanguage, useContentList, useContentMutation, useMangaInbox, useUpdateSettings } from "../api/hooks";
 import type { ContentItem, MangaScanResult } from "../api/types";
-import { Button, Chip, Panel, PanelTitle, Skeleton } from "../components/ui";
+import { Button, Chip, Panel, PanelTitle, Skeleton, tapOrClick } from "../components/ui";
 import { useMediaUrl } from "../sync/useSync";
 
 const CATALOG_URL = "https://catalog.mokuro.moe";
@@ -57,8 +57,8 @@ function MangaLibrary() {
       <header className="px-1 pt-1">
         <h1 className="text-[28px] font-bold tracking-tight">Manga</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-          Read manga with a text layer over the speech bubbles (mokuro format). Hover a bubble to see its text, click a word
-          to look it up.
+          Read manga with a text layer over the speech bubbles (mokuro format).{" "}
+          {tapOrClick() === "tap" ? "Tap a bubble to see its text, then tap a word" : "Hover a bubble to see its text, click a word"} to look it up.
         </p>
       </header>
 

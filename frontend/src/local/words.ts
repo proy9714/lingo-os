@@ -103,9 +103,12 @@ export function annotate(db: LocalDb, lang: string, text: string) {
   const heard = heardFor(db, lang, words.map((t) => t.lemma));
   let learnable = 0;
   let pTotal = 0;
+  const ranks = tokens.map((token) => (token.is_word ? rankOf(db, lang, token.lemma, ...token.forms) : null));
+  // without a frequency list (a phone used alone) no word has a rank: what you likely know can't be told
+  const ranked = ranks.some((rank) => rank !== null);
   const fresh = new Set<string>();
-  const out = tokens.map((token) => {
-    const rank = token.is_word ? rankOf(db, lang, token.lemma, ...token.forms) : null;
+  const out = tokens.map((token, index) => {
+    const rank = ranks[index];
     let status = "none";
     let p: number | null = null;
     if (token.is_word) {
@@ -116,7 +119,8 @@ export function annotate(db: LocalDb, lang: string, text: string) {
         status = state.status === "seen" ? (p < 0.5 ? "new" : "likely") : state.status;
       } else {
         p = knowledgeP(rank, null, null, timesHeard, profile.r50, profile.k);
-        status = p >= 0.5 ? "likely" : "new";
+        // ...so a word you haven't marked isn't called new either (every word would be highlighted)
+        status = !ranked ? "none" : p >= 0.5 ? "likely" : "new";
       }
       learnable += 1;
       pTotal += p;
@@ -135,7 +139,8 @@ export function annotate(db: LocalDb, lang: string, text: string) {
     summary: {
       words: learnable,
       running_words: running,
-      known_share: running ? pyRound((pTotal + (running - learnable)) / running, 3) : null,
+      // and how much is likely known neither: none rather than "0%"
+      known_share: running && ranked ? pyRound((pTotal + (running - learnable)) / running, 3) : null,
       new_words: fresh.size,
       profile_measured: Boolean(profile.measured),
     },

@@ -5,7 +5,8 @@ answers only encrypted requests from paired phones:
 
   POST /sync/hello   who are you (plain, nothing secret)
   POST /sync/pair    finish pairing with the one-time code from the QR
-  POST /sync/rpc     an API call for the app on the phone, forwarded to the main app in-process
+  POST /sync/rpc     an API call for the app on the phone, forwarded to the main app in-process (an upload carries
+                     its file in the message, {"form": ...}, and is sent on as multipart)
   POST /sync/push    the phone's offline outbox
   POST /sync/pull    word statuses changed since the phone's last sync
   POST /sync/log/pull  change-log entries the phone lacks (docs/SYNC.md): it sends what it has, per device
@@ -81,6 +82,26 @@ def _envelope(body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     return device, body
 
 
+def _multipart(form: Any) -> tuple[dict[str, str], dict[str, tuple[str, bytes, str]]]:
+    """A phone's upload, {"fields": {name: text}, "files": {name: {"name", "type", "b64"}}}, as httpx form arguments."""
+    if not isinstance(form, dict):
+        raise ValueError("that upload isn't a form")
+    fields, files = form.get("fields") or {}, form.get("files") or {}
+    if not isinstance(fields, dict) or not isinstance(files, dict) or not files:
+        raise ValueError("that upload has no file")
+    out: dict[str, tuple[str, bytes, str]] = {}
+    for name, part in files.items():
+        if not isinstance(part, dict):
+            raise ValueError("that upload isn't a form")
+        try:
+            content = base64.b64decode(str(part.get("b64", "")), validate=True)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("the file arrived damaged: try again") from exc
+        filename = str(part.get("name") or name).replace("/", "_").replace("\\", "_")[:200]
+        out[str(name)] = (filename, content, str(part.get("type") or "application/octet-stream"))
+    return {str(k): str(v) for k, v in fields.items()}, out
+
+
 def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str = "/sync") -> FastAPI:
     """The sync endpoints. `base` is "/sync" for the Wi-Fi listener; "" when mounted at /sync on the main app."""
     app = FastAPI(title="Lingo OS sync", docs_url=None, redoc_url=None, openapi_url=None)
@@ -130,7 +151,11 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
 
     def _confirm(device: str, message: dict[str, Any]) -> dict[str, Any]:
         with engine.begin() as conn:
-            return confirm_pairing(conn, device, message.get("token", ""), str(message.get("name", "Phone")))
+            replaces = message.get("replaces") if isinstance(message.get("replaces"), str) else None
+            result = confirm_pairing(conn, device, message.get("token", ""), str(message.get("name", "Phone")), replaces)
+        if replaces:
+            forget_device(replaces)
+        return result
 
     def _push(device: str, message: dict[str, Any]) -> dict[str, Any]:
         with engine.begin() as conn:
@@ -152,6 +177,22 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
         with engine.connect() as conn:
             local = conn.execute(text("SELECT id FROM content_items WHERE gid = :g"), {"g": gid}).scalar()
         return None if local is None else f"/api/{match.group(1)}/{local}{match.group(3)}"
+
+    def _copy(device: str, message: dict[str, Any]) -> None:
+        """The phone's copy of your data (sent with a sync's first page): older pairings of it are retired."""
+        if not isinstance(message.get("copy"), str):
+            return
+        with engine.begin() as conn:
+            retired = hub.note_copy(conn, device, message["copy"])
+        for old in retired:
+            forget_device(old)
+
+    def _unpair(device: str) -> dict[str, Any]:
+        """The phone disconnected: its pairing ends here too (it pairs again with a new code)."""
+        with engine.begin() as conn:
+            hub.revoke(conn, device)
+        forget_device(device)
+        return {"unpaired": True}
 
     def _log_pull(message: dict[str, Any]) -> dict[str, Any]:
         have = message.get("have") if isinstance(message.get("have"), dict) else {}
@@ -201,6 +242,7 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
         try:
             device, key, message = await unwrap_async(request)
             activity.report(device, message.get("progress"))
+            await run_in_threadpool(_copy, device, message)
             result = await run_in_threadpool(_log_pull, message)
         except (EnvelopeError, SyncAuthError, ValueError) as exc:
             return fail(403, str(exc))
@@ -224,6 +266,15 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
             return fail(403, str(exc))
         activity.finish(device, bool(message.get("ok", True)))
         return seal(key, device, {"ok": True})
+
+    @app.post(f"{base}/unpair")
+    async def unpair(request: Request):
+        try:
+            device, key, _message = await unwrap_async(request)
+            result = await run_in_threadpool(_unpair, device)
+        except (EnvelopeError, SyncAuthError, ValueError) as exc:
+            return fail(403, str(exc))
+        return seal(key, device, result)
 
     @app.post(f"{base}/hello")
     async def hello() -> dict[str, Any]:
@@ -253,10 +304,20 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
             path = await run_in_threadpool(_by_gid, path, gid)
             if path is None:
                 return seal(key, device, {"status": 404, "json": {"detail": "not on the computer yet: sync and try again"}})
-        response = await client.request(
-            method, path, params=message.get("query") or None, json=message.get("body"),
-            headers=forward_headers(device),
-        )
+        form = message.get("form")
+        if form is not None:  # a file upload: sent on as the multipart form the API takes
+            try:
+                data, files = _multipart(form)
+            except ValueError as exc:
+                return seal(key, device, {"status": 400, "json": {"detail": str(exc)}})
+            response = await client.request(
+                method, path, params=message.get("query") or None, data=data, files=files, headers=forward_headers(device),
+            )
+        else:
+            response = await client.request(
+                method, path, params=message.get("query") or None, json=message.get("body"),
+                headers=forward_headers(device),
+            )
         kind = response.headers.get("content-type", "")
         if kind.startswith("application/json"):
             out: dict[str, Any] = {"status": response.status_code, "json": response.json()}

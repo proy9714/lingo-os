@@ -4,7 +4,7 @@ import { useImportHistory, useImportHistoryList, useSetBaseline, useSetExam, use
 import type { StartingPoint } from "../api/types";
 import type { HistoryImportReport } from "../api/types";
 import { formatDay, localDayOf } from "../lib/format";
-import { isNativeApp } from "../sync/remote";
+import { usedAlone } from "../sync/remote";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "./ui";
 
 const CEFR: [string, string, string][] = [
@@ -117,8 +117,9 @@ function ImportReport({ report }: { report: HistoryImportReport }) {
 export function HistoryUpload({ lang, compact = false }: { lang: string; compact?: boolean }) {
   const upload = useImportHistory();
   const input = useRef<HTMLInputElement>(null);
-  if (isNativeApp()) {
-    return <p className="text-xs text-ink-3">History CSVs are imported on the laptop (Settings → Your starting point).</p>;
+  // a paired phone sends the file to its computer, which reads it (and its videos); a phone alone can't yet
+  if (usedAlone()) {
+    return <p className="text-xs text-ink-3">The phone can't import a history CSV on its own yet: a computer you pair (optional, under Settings → Sync with a computer) imports it, and it syncs here.</p>;
   }
   return (
     <div className="flex flex-col gap-2">

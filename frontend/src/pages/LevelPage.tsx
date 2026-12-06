@@ -47,14 +47,22 @@ export function LevelPage() {
               made-up words catch guessing. It gives your vocabulary size, your CEFR band and your reading level.
             </p>
             {start.isError && <p role="alert" className="mt-2 text-sm text-red-200">{start.error.message}</p>}
-            <Button
-              variant="primary"
-              className="mt-4 w-full"
-              disabled={start.isPending}
-              onClick={() => start.mutate(code, { onSuccess: (step) => setMode({ kind: "test", id: step.assessment_id, step }) })}
-            >
-              {start.isPending ? "Preparing…" : overview.data.skills.vocabulary ? "Retake the test" : "Start the test"}
-            </Button>
+            {overview.data.test_ready === false ? (
+              // a phone used on its own without the word pool (docs/PEERS.md, phase B builds it on the phone)
+              <p className="well mt-4 rounded-xl px-3 py-2.5 text-sm text-ink-2">
+                The phone can't build this test on its own yet: it needs word ranks it doesn't have yet. A computer you pair
+                (optional, under Settings) sends them once; then the phone tests you on its own.
+              </p>
+            ) : (
+              <Button
+                variant="primary"
+                className="mt-4 w-full"
+                disabled={start.isPending}
+                onClick={() => start.mutate(code, { onSuccess: (step) => setMode({ kind: "test", id: step.assessment_id, step }) })}
+              >
+                {start.isPending ? "Preparing…" : overview.data.skills.vocabulary ? "Retake the test" : "Start the test"}
+              </Button>
+            )}
           </Panel>
         </div>
       )}

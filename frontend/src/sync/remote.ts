@@ -3,6 +3,7 @@
 import { create } from "zustand";
 
 import { importKey, openEnvelope, seal, type Envelope } from "./crypto";
+import type { RpcForm } from "./upload";
 
 export interface RemoteConfig {
   hubs: string[];
@@ -10,6 +11,7 @@ export interface RemoteConfig {
   token: string;
   key: string;
   hubName: string;
+  hubCopy?: string; // the computer's copy of your data (its change-log device id); older pairings didn't say
   active?: string;
 }
 
@@ -20,6 +22,7 @@ interface PairingCode {
   token: string;
   key: string;
   name: string;
+  copy?: string;
 }
 
 const CONFIG = "lingo.remote";
@@ -104,7 +107,22 @@ export function usedAlone(): boolean {
   }
 }
 
+/** This is a phone (the app, a paired phone's browser, or one used on its own), not the computer's own page. */
+export function onPhone(): boolean {
+  return isNativeApp() || Boolean(remoteConfig()) || usedAlone();
+}
+
+/** Stop syncing with the computer. The phone carries on alone with its own copy (pairing only ever shared it), and
+ * pairing again later syncs what changed meanwhile. */
 export const disconnect = () => {
+  // the computer ends this pairing too, when it's in reach (else it does when this copy pairs again)
+  const cfg = remoteConfig();
+  if (cfg) void hubCall("/sync/unpair", {}, 4_000, cfg).catch(() => undefined);
+  try {
+    if (window.localStorage.getItem("lingo.local.off") !== "1") window.localStorage.setItem("lingo.local.standalone", "1");
+  } catch {
+    // storage unavailable: the first screen offers using the phone alone again
+  }
   saveConfig(null);
   forgetLaptopAnswers();
 };
@@ -312,6 +330,10 @@ export interface RpcResult {
 export const rpc = (method: string, path: string, query: Record<string, string> | null, body: unknown, timeoutMs = 30_000, contentGid: string | null = null) =>
   hubCall<RpcResult>("/sync/rpc", { method, path, query, body, ...(contentGid ? { content_gid: contentGid } : {}) }, timeoutMs);
 
+/** An upload (a form the computer's API takes as multipart) carried inside one encrypted call, like every other. */
+export const rpcForm = (path: string, form: RpcForm, timeoutMs = 180_000) =>
+  hubCall<RpcResult>("/sync/rpc", { method: "POST", path, query: null, body: null, form }, timeoutMs);
+
 /** Finish pairing with the text of the QR code shown in the laptop's Settings. */
 /** Ask the laptop for its current addresses (home Wi-Fi, Tailscale, your own) and remember any new ones. */
 export async function refreshHubs(): Promise<void> {
@@ -338,12 +360,18 @@ export async function pairWith(code: string, name: string): Promise<RemoteConfig
   if (parsed.v !== 1 || !parsed.device || !parsed.token || !parsed.key || !Array.isArray(parsed.hub)) {
     throw new HubError(0, "That isn't a Lingo OS pairing code.");
   }
-  const cfg: RemoteConfig = { hubs: parsed.hub, device: parsed.device, token: parsed.token, key: parsed.key, hubName: parsed.name };
-  await hubCall("/sync/pair", { name }, 15_000, cfg);
+  const cfg: RemoteConfig = {
+    hubs: parsed.hub, device: parsed.device, token: parsed.token, key: parsed.key, hubName: parsed.name,
+    ...(parsed.copy ? { hubCopy: parsed.copy } : {}),
+  };
   const before = remoteConfig();
+  // the pairing this one replaces ends on the computer (it's unknown there when this is another computer)
+  await hubCall("/sync/pair", { name, ...(before ? { replaces: before.device } : {}) }, 15_000, cfg);
   if (!before || before.device !== cfg.device) forgetLaptopAnswers();
-  // another computer: the phone's own copy starts clean too (a copy used alone before any pairing is kept and joins)
-  if (before && before.device !== cfg.device) await import("../local/phone").then((m) => m.forget()).catch(() => undefined);
+  // another computer: the phone's own copy starts clean too (a copy used alone before any pairing is kept and joins).
+  // The same computer paired again keeps it, with whatever wasn't synced yet.
+  const another = before && (before.hubCopy && cfg.hubCopy ? before.hubCopy !== cfg.hubCopy : before.device !== cfg.device);
+  if (another) await import("../local/phone").then((m) => m.forget()).catch(() => undefined);
   saveConfig({ ...cfg, active: before?.active ?? cfg.hubs[0] });
   return cfg;
 }

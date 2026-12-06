@@ -15,6 +15,7 @@ export interface CatalogEntry {
   divisor: number;
   available: boolean;
   variants: { id: string; label: string; locale: string }[];
+  dictionary: { file: string; url: string; size_mb: number };
 }
 
 export const LANGUAGE_CATALOG: CatalogEntry[] = [
@@ -44,7 +45,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Traditional (Taiwan)",
     "locale": "zh-TW"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-zh-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/zh/en/wty-zh-en.zip",
+   "size_mb": 21
+  }
  },
  {
   "code": "hi",
@@ -67,7 +73,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "India",
     "locale": "hi-IN"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-hi-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/hi/en/wty-hi-en.zip",
+   "size_mb": 5
+  }
  },
  {
   "code": "es",
@@ -95,7 +106,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Mexico",
     "locale": "es-MX"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-es-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/es/en/wty-es-en.zip",
+   "size_mb": 21
+  }
  },
  {
   "code": "ar",
@@ -123,7 +139,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Egyptian Arabic",
     "locale": "ar-EG"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-ar-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/ar/en/wty-ar-en.zip",
+   "size_mb": 13
+  }
  },
  {
   "code": "fr",
@@ -151,7 +172,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Canada",
     "locale": "fr-CA"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-fr-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/fr/en/wty-fr-en.zip",
+   "size_mb": 11
+  }
  },
  {
   "code": "bn",
@@ -179,7 +205,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "India (West Bengal)",
     "locale": "bn-IN"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-bn-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/bn/en/wty-bn-en.zip",
+   "size_mb": 1
+  }
  },
  {
   "code": "pt",
@@ -207,7 +238,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Portugal",
     "locale": "pt-PT"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-pt-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/pt/en/wty-pt-en.zip",
+   "size_mb": 11
+  }
  },
  {
   "code": "ru",
@@ -230,7 +266,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Russia",
     "locale": "ru-RU"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-ru-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/ru/en/wty-ru-en.zip",
+   "size_mb": 26
+  }
  },
  {
   "code": "de",
@@ -263,7 +304,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Switzerland",
     "locale": "de-CH"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-de-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/de/en/wty-de-en.zip",
+   "size_mb": 17
+  }
  },
  {
   "code": "ja",
@@ -286,7 +332,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Japan",
     "locale": "ja-JP"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "jitendex-yomitan.zip",
+   "url": "https://github.com/stephenmk/stephenmk.github.io/releases/latest/download/jitendex-yomitan.zip",
+   "size_mb": 39
+  }
  },
  {
   "code": "ko",
@@ -309,7 +360,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "South Korea",
     "locale": "ko-KR"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-ko-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/ko/en/wty-ko-en.zip",
+   "size_mb": 7
+  }
  },
  {
   "code": "it",
@@ -332,7 +388,12 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Italy",
     "locale": "it-IT"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-it-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/it/en/wty-it-en.zip",
+   "size_mb": 17
+  }
  },
  {
   "code": "ro",
@@ -355,6 +416,11 @@ export const LANGUAGE_CATALOG: CatalogEntry[] = [
     "label": "Romania",
     "locale": "ro-RO"
    }
-  ]
+  ],
+  "dictionary": {
+   "file": "wty-ro-en.zip",
+   "url": "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/ro/en/wty-ro-en.zip",
+   "size_mb": 12
+  }
  }
 ];

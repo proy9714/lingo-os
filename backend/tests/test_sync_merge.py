@@ -319,3 +319,102 @@ def test_a_text_added_on_one_device_arrives_with_its_paragraphs_and_is_analysed_
     assert json.loads(payload) == {"item_id": there}
     sync_all(devices)
     assert_same(devices, tmp_path)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The same thing found on two devices apart (docs/PEERS.md, "Risks"): a show followed on both, or two shows that number
+# their episodes alike, end up as they would on one device.
+# ---------------------------------------------------------------------------------------------------------------
+
+def feed(title: str, host: str, guids: list[str]) -> str:
+    items = "".join(
+        f"<item><title>{title} {g}</title><guid>{g}</guid>"
+        f'<enclosure url="https://{host}/{g}.mp3" type="audio/mpeg"/><itunes:duration>10:00</itunes:duration></item>'
+        for g in guids
+    )
+    return (
+        '<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>'
+        f"<title>{title}</title><language>de</language>{items}</channel></rss>"
+    )
+
+
+def follow(device: Device, url: str, page: str) -> None:
+    from app.services import podcasts
+
+    with device.tx() as conn:
+        podcasts.subscribe(conn, "de", url, fetch={url: page}.__getitem__)
+
+
+def shows(device: Device) -> dict[str, list[tuple]]:
+    """Each followed show's feed, with its episodes (their guid in the feed, progress), as this device has them."""
+    with device.engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT c.source_url, c.id, i.external_id, i.progress FROM collections c "
+                "LEFT JOIN content_items i ON i.collection_id = c.id WHERE c.kind = 'podcast' ORDER BY c.source_url, c.id, i.external_id"
+            )
+        ).all()
+    out: dict[str, list[tuple]] = {}
+    for url, cid, guid, progress in rows:
+        out.setdefault(f"{url}#{cid}", []).extend([(guid.rsplit("#", 1)[-1], progress)] if guid else [])
+    return out
+
+
+def sync_checked(a: Device, b: Device) -> None:
+    """A sync that must merge every entry (sync_pair reports what it couldn't)."""
+    with a.tx() as ca, b.tx() as cb:
+        result = changelog.sync_pair(ca, cb, limit=7)
+    assert result["errors"] == [], result["errors"][:3]
+
+
+@pytest.mark.parametrize("phone_first", [False, True])
+def test_a_show_followed_on_two_devices_is_one_show(devices: list[Device], tmp_path: Path, phone_first: bool) -> None:
+    laptop, phone_, tablet = devices
+    url = "https://example.org/feed.xml"
+    first, second = (phone_, laptop) if phone_first else (laptop, phone_)
+    follow(first, url, feed("Langsam", "example.org", ["ep-1", "ep-2"]))
+    follow(second, url, feed("Langsam", "example.org", ["ep-1", "ep-2", "ep-3"]))  # a new episode out meanwhile
+    with phone_.tx() as conn:  # listened to half of the first episode on the phone
+        conn.execute(text("UPDATE content_items SET progress = 0.5, position_ref = 't:300' WHERE external_id LIKE '%#ep-1'"))
+    sync_checked(laptop, phone_)
+    sync_checked(tablet, laptop)
+    for device in (laptop, phone_, tablet):
+        found = shows(device)
+        assert len(found) == 1, (device.name, found)
+        assert next(iter(found.values())) == [("ep-1", 0.5), ("ep-2", 0), ("ep-3", 0)], device.name
+    assert_same(devices, tmp_path)
+    # and following it again, or checking it for new episodes, keeps it one show
+    follow(phone_, url, feed("Langsam", "example.org", ["ep-1", "ep-2", "ep-3", "ep-4"]))
+    sync_checked(phone_, laptop)
+    assert [len(eps) for eps in shows(laptop).values()] == [4]
+
+
+def test_two_shows_numbering_episodes_alike_stay_apart_across_devices(devices: list[Device], tmp_path: Path) -> None:
+    """Feeds that use "1", "2"… as guids: each show stores them under its own feed's name, so two devices that followed
+    them in a different order still agree on which episode is whose."""
+    laptop, phone_, _ = devices
+    a, b = "https://a.example/feed.xml", "https://b.example/feed.xml"
+    follow(laptop, a, feed("Show A", "a.example", ["1", "2"]))
+    follow(laptop, b, feed("Show B", "b.example", ["1", "2"]))
+    follow(phone_, b, feed("Show B", "b.example", ["1", "2"]))
+    follow(phone_, a, feed("Show A", "a.example", ["1", "2"]))
+    sync_checked(laptop, phone_)
+    for device in (laptop, phone_):
+        with device.engine.connect() as conn:
+            by_show = conn.execute(
+                text(
+                    "SELECT c.title, COUNT(i.id), COUNT(DISTINCT i.metadata_json) FROM collections c "
+                    "JOIN content_items i ON i.collection_id = c.id GROUP BY c.id ORDER BY c.title"
+                )
+            ).all()
+        assert [tuple(r) for r in by_show] == [("Show A", 2, 2), ("Show B", 2, 2)], device.name
+        with device.engine.connect() as conn:  # every episode still plays its own show's audio
+            wrong = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM content_items i JOIN collections c ON c.id = i.collection_id "
+                    "WHERE json_extract(i.metadata_json, '$.enclosure_url') NOT LIKE '%' || "
+                    "CASE c.title WHEN 'Show A' THEN 'a.example' ELSE 'b.example' END || '%'"
+                )
+            ).scalar()
+        assert wrong == 0, device.name
+    assert_same(devices[:2], tmp_path)

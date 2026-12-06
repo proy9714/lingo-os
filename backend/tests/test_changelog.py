@@ -220,3 +220,17 @@ def test_a_json_column_changed_by_a_json_function_is_recorded_as_text(client, tm
     update = [e for e in _log(engine, "content_items") if e["op"] == "update"][-1]
     assert update["data"] == {"metadata_json": '{"opinion":"like"}'}
     _replays_identically(engine, tmp_path)
+
+
+def test_a_change_that_cant_be_merged_is_shown_until_cleared(client) -> None:
+    """It stays in the log for other devices, and the sync screens (and `lingo changes status`) say so."""
+    entry = {"hlc": "0000000000001-0000-OTHER", "device": "OTHER", "entity": "from_a_newer_app", "key": ["x"],
+             "op": "insert", "data": {"a": 1}}
+    with client.app.state.engine.begin() as conn:
+        assert changelog.receive(conn, [entry])["errors"]
+        assert changelog.summary(conn)["merge_errors"]["count"] == 1
+    problems = client.get("/api/sync/problems").json()
+    assert problems["count"] == 1 and problems["recent"][0]["hlc"] == entry["hlc"] and problems["last_at"]
+    assert client.delete("/api/sync/problems").json() == {"count": 0, "last_at": None, "recent": []}
+    with client.app.state.engine.connect() as conn:  # kept in the log all the same
+        assert conn.execute(text("SELECT COUNT(*) FROM change_log WHERE hlc = :h"), {"h": entry["hlc"]}).scalar() == 1

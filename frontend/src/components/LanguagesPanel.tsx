@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { useActiveLanguage, useLanguageCatalog, useRemoveLanguage, useSetLanguageVariant } from "../api/hooks";
+import { useActiveLanguage, useAddLanguage, useLanguageCatalog, useRemoveLanguage, useSetLanguageVariant } from "../api/hooks";
+import { onPhone } from "../sync/remote";
 import { useUi } from "../state/ui";
 import { LanguagePicker } from "./LanguagePicker";
 import { Button, Chip, Panel, PanelTitle } from "./ui";
@@ -10,6 +11,9 @@ export function LanguagesPanel() {
   const { languages, code } = useActiveLanguage();
   const catalog = useLanguageCatalog().data ?? [];
   const remove = useRemoveLanguage();
+  const add = useAddLanguage();
+  // a phone keeps its dictionaries itself (Settings → Dictionaries on this phone)
+  const phone = onPhone();
   const setVariant = useSetLanguageVariant();
   const showToast = useUi((s) => s.showToast);
   const [adding, setAdding] = useState(false);
@@ -24,6 +28,7 @@ export function LanguagesPanel() {
       <ul className="flex flex-col gap-2">
         {languages.map((lang) => {
           const variants = variantsOf(lang.code);
+          const entry = catalog.find((c) => c.code === lang.code);
           return (
             <li key={lang.code} className="well flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5">
               <span aria-hidden="true" className="size-3 rounded-full" style={{ background: lang.accent_color }} />
@@ -52,6 +57,16 @@ export function LanguagesPanel() {
                 </label>
               ) : (
                 <span className="text-sm text-ink-3">{lang.variant_label}</span>
+              )}
+              {!phone && entry && !entry.has_dictionary && !entry.installing && (
+                <Button
+                  className="min-h-9 px-3"
+                  disabled={add.isPending}
+                  title="Its dictionary isn't on this computer (the download didn't finish)"
+                  onClick={() => add.mutate({ code: lang.code, variant: lang.variant })}
+                >
+                  Get its dictionary · {entry.download_mb} MB
+                </Button>
               )}
               <Button
                 variant="ghost"

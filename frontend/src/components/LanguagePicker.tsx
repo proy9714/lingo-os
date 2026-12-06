@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api/client";
 import { useAddLanguage, useLanguageCatalog } from "../api/hooks";
-import { isNativeApp } from "../sync/remote";
+import { isNativeApp, usedAlone } from "../sync/remote";
 import { CsvFormatHelp, LevelChips } from "./StartingPoint";
 import type { CatalogLanguage } from "../api/types";
 import { Button, ProgressBar, Skeleton, cx } from "./ui";
@@ -138,7 +138,8 @@ function LanguageCard({ lang, open, onOpen }: { lang: CatalogLanguage; open: boo
               className="min-h-9 w-24 rounded-lg border border-white/14 bg-surface px-2 text-right text-sm tabular-nums text-ink"
             />
           </label>
-          {!isNativeApp() && (
+          {/* the import goes through a computer: not on a phone (docs/PEERS.md, phase B brings a picker there) */}
+          {!isNativeApp() && !usedAlone() && (
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-2">
                 History CSV (optional)

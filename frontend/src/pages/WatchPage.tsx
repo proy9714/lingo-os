@@ -2,17 +2,18 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
 import { api } from "../api/client";
-import { useActiveLanguage, useContentMutation, useEvidence, useLibrary, useMarkWatched, usePool, useSavedPlaylists } from "../api/hooks";
+import { useActiveLanguage, useContentMutation, useEvidence, useFeed, useLibrary, useMarkWatched, usePool, useSavedPlaylists } from "../api/hooks";
 import type { ContentItem } from "../api/types";
 import { DifficultyRating } from "../components/DifficultyRating";
 import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { LaterList } from "../components/Later";
 import { FavouritePlaylists, playlistIdFrom } from "../components/Playlists";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
-import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs } from "../components/ui";
+import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs, Thumb, tapOrClick } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
 import { displayTitle, useTabParam } from "../lib/nav";
 import { useUi } from "../state/ui";
+import { onPhone, usedAlone } from "../sync/remote";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { ListFooter } from "../components/ListFooter";
 
@@ -24,6 +25,8 @@ export function WatchPage() {
   const [adding, setAdding] = useState(false);
   const searching = useSearchShown(code);
   const pool = usePool(code).data;
+  // the tab shows the same total as the list under it (the pool counts only what's near your level)
+  const forYou = useFeed(code, "watch").data?.pages[0]?.total ?? pool?.pools.watch ?? null;
   const watched = useLibrary(code, "watch", "watched", "").data?.pages[0]?.total;
   const laterVideos = useLibrary(code, "watch", "later", "").data?.pages[0]?.total;
   const laterPlaylists = useSavedPlaylists(code, "later").data?.playlists.length ?? 0;
@@ -36,8 +39,8 @@ export function WatchPage() {
         <div>
           <h1 className="text-[28px] font-bold tracking-tight">Watch &amp; listen</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            {language?.name} videos picked for your level, each with a clickable transcript: click a word and the video pauses
-            while you look it up. Watching time counts only while a video actually plays.
+            {language?.name} videos picked for your level, each with a transcript to look words up in: {tapOrClick()} a word and the
+            video pauses while you look it up. Watching time counts only while a video actually plays.
           </p>
         </div>
         <Button variant={adding ? "secondary" : "primary"} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
@@ -60,7 +63,7 @@ export function WatchPage() {
             value={tab}
             onChange={setTab}
             items={[
-              { value: "for-you", label: "For you", count: pool?.pools.watch ?? null },
+              { value: "for-you", label: "For you", count: forYou },
               { value: "later", label: "Watch later", count: later || null },
               { value: "favourites", label: "Favourites", count: favourites || null },
               { value: "watched", label: "Watched", count: watched ?? null },
@@ -85,13 +88,30 @@ export function WatchPage() {
 }
 
 function AddVideoPanel({ lang }: { lang: string }) {
+  // a video's transcript is fetched and analysed on a computer for now (docs/PEERS.md)
+  if (usedAlone()) {
+    return (
+      <Panel aria-labelledby="t-add">
+        <PanelTitle id="t-add">Adding videos</PanelTitle>
+        <p className="text-sm text-ink-2">
+          The phone can't add videos on its own yet: fetching a video's transcript and working out its level runs on a computer.
+          A computer you pair (optional, under Settings) can add them, and they sync here. Texts, articles and podcasts you can add
+          on the phone.
+        </p>
+      </Panel>
+    );
+  }
+  return <AddVideoForm lang={lang} />;
+}
+
+function AddVideoForm({ lang }: { lang: string }) {
   const [url, setUrl] = useState("");
   const playlistId = playlistIdFrom(url);
   const navigate = useNavigate();
   const add = useContentMutation((link: string) => api.addYouTube(lang, link));
   const scan = useContentMutation(() => api.scanMedia());
   return (
-    <Panel aria-labelledby="t-add" className="grid gap-6 md:grid-cols-2">
+    <Panel aria-labelledby="t-add" className={onPhone() ? undefined : "grid gap-6 md:grid-cols-2"}>
       <div>
         <PanelTitle id="t-add">Add a YouTube video or playlist</PanelTitle>
         <form
@@ -137,23 +157,26 @@ function AddVideoPanel({ lang }: { lang: string }) {
           )}
         </form>
       </div>
-      <div>
-        <PanelTitle>Your own files</PanelTitle>
-        <p className="text-sm text-ink-2">
-          Put video or audio files in <code className="rounded bg-black/40 px-1">data\library\media\{lang}\</code>, with a same-named{" "}
-          <code className="rounded bg-black/40 px-1">.srt</code> or <code className="rounded bg-black/40 px-1">.vtt</code> file for the
-          transcript.
-        </p>
-        <Button className="mt-3" disabled={scan.isPending} onClick={() => scan.mutate(undefined)}>
-          {scan.isPending ? "Scanning…" : "Scan the media folder"}
-        </Button>
-        {scan.data && (
-          <p className="mt-2 text-sm text-ink-2">
-            {scan.data.added.length} new file(s), {scan.data.with_subtitles} with subtitles.
-            {scan.data.problems.length > 0 && ` Problems: ${scan.data.problems.join("; ")}`}
+      {/* the media folder is on the computer: added there, the files sync to a paired phone */}
+      {!onPhone() && (
+        <div>
+          <PanelTitle>Your own files</PanelTitle>
+          <p className="text-sm text-ink-2">
+            Put video or audio files in <code className="rounded bg-black/40 px-1">data\library\media\{lang}\</code>, with a same-named{" "}
+            <code className="rounded bg-black/40 px-1">.srt</code> or <code className="rounded bg-black/40 px-1">.vtt</code> file for the
+            transcript.
           </p>
-        )}
-      </div>
+          <Button className="mt-3" disabled={scan.isPending} onClick={() => scan.mutate(undefined)}>
+            {scan.isPending ? "Scanning…" : "Scan the media folder"}
+          </Button>
+          {scan.data && (
+            <p className="mt-2 text-sm text-ink-2">
+              {scan.data.added.length} new file(s), {scan.data.with_subtitles} with subtitles.
+              {scan.data.problems.length > 0 && ` Problems: ${scan.data.problems.join("; ")}`}
+            </p>
+          )}
+        </div>
+      )}
     </Panel>
   );
 }
@@ -221,11 +244,11 @@ function VideoCard({ item, index }: { item: ContentItem; index: number }) {
         className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] transition hover:border-white/20 hover:bg-white/[0.08]"
       >
         <div className="relative aspect-video bg-black/40">
-          {thumb ? (
-            <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-ink-3">{item.type === "audio" ? "Audio" : "Local video"}</div>
-          )}
+          <Thumb
+            src={thumb}
+            className="h-full w-full object-cover"
+            fallback={<div className="flex h-full items-center justify-center text-sm text-ink-3">{item.type === "audio" ? "Audio" : item.source === "youtube" ? "Video" : "Local video"}</div>}
+          />
           {minutes !== null && <span className="absolute right-2 bottom-2 rounded-md bg-black/75 px-1.5 py-0.5 text-xs">{minutes} min</span>}
           {item.progress > 0.02 && item.progress < 0.9 && (
             <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">

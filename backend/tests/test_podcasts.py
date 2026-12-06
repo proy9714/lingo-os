@@ -47,6 +47,9 @@ VTT = "WEBVTT\n\n" + "\n\n".join(
 )
 
 
+EP1, EP2 = (podcasts.episode_id("https://example.org/feed.xml", g) for g in ("ep-1", "ep-2"))  # short guids carry the feed
+
+
 def fake_fetch(url: str) -> str:
     return {"https://example.org/feed.xml": FEED, "https://example.org/ep2.vtt": VTT}[url]
 
@@ -72,14 +75,14 @@ def test_following_a_show_adds_its_episodes_measured_or_estimated(client) -> Non
             )
         ).all()
         # episode 2 came with a transcript: measured; episode 1 is estimated until it has one
-        assert [(r[0], r[1], r[2]) for r in rows] == [("ep-1", "library", 1), ("ep-2", "library", 0)]
+        assert [(r[0], r[1], r[2]) for r in rows] == [(EP1, "library", 1), (EP2, "library", 0)]
         assert rows[1][3].startswith("2026-11-24") and rows[0][4] == 1.0
         again = podcasts.subscribe(conn, "de", "https://example.org/feed.xml", fetch=fake_fetch)
         assert again["added"] == 0  # nothing twice
     shows = client.get("/api/podcasts", params={"lang": "de"}).json()["shows"]
     assert [(s["title"], s["episodes"], s["image"]) for s in shows] == [("Langsam gesprochen", 2, "https://example.org/show.jpg")]
     episodes = client.get(f"/api/podcasts/{shows[0]['id']}/episodes").json()
-    assert [e["external_id"] for e in episodes["items"]] == ["ep-2", "ep-1"]  # newest first
+    assert [e["external_id"] for e in episodes["items"]] == [EP2, EP1]  # newest first
     assert episodes["items"][0]["metadata"]["enclosure_url"] == "https://example.org/ep2.mp3"
 
 
@@ -97,7 +100,7 @@ def test_episodes_are_suggested_on_the_listen_shelf_not_with_videos(client) -> N
 def test_unfollowing_keeps_what_you_listened_to(client) -> None:
     with client.app.state.engine.begin() as conn:
         show = podcasts.subscribe(conn, "de", "https://example.org/feed.xml", fetch=fake_fetch)["collection_id"]
-        heard = conn.execute(text("SELECT id FROM content_items WHERE external_id = 'ep-1'")).scalar()
+        heard = conn.execute(text("SELECT id FROM content_items WHERE external_id = :e"), {"e": EP1}).scalar()
         conn.execute(
             text("INSERT INTO activity_sessions (language_code, activity, modality, tracking, content_item_id, started_at, active_seconds) "
                  "VALUES ('de', 'podcast', 'listening', 'auto', :i, '2026-11-25T08:00:00.000Z', 300)"),
@@ -106,7 +109,7 @@ def test_unfollowing_keeps_what_you_listened_to(client) -> None:
     assert client.delete(f"/api/podcasts/{show}").json() == {"unsubscribed": True}
     assert client.get("/api/podcasts", params={"lang": "de"}).json()["shows"] == []
     with client.app.state.engine.connect() as conn:
-        assert conn.execute(text("SELECT external_id FROM content_items WHERE type = 'podcast_episode'")).scalars().all() == ["ep-1"]
+        assert conn.execute(text("SELECT external_id FROM content_items WHERE type = 'podcast_episode'")).scalars().all() == [EP1]
 
 
 class FakeStream:
@@ -135,7 +138,7 @@ class FakeHttp:
 def test_episode_audio_is_downloaded_once_and_served_from_here(client, cfg) -> None:
     with client.app.state.engine.begin() as conn:
         podcasts.subscribe(conn, "de", "https://example.org/feed.xml", fetch=fake_fetch)
-        item = conn.execute(text("SELECT id FROM content_items WHERE external_id = 'ep-1'")).scalar()
+        item = conn.execute(text("SELECT id FROM content_items WHERE external_id = :e"), {"e": EP1}).scalar()
     first = client.get(f"/api/content/{item}/media", follow_redirects=False)
     assert first.status_code == 302 and first.headers["location"] == "https://example.org/ep1.mp3"  # not here yet: the publisher
     with client.app.state.engine.begin() as conn:

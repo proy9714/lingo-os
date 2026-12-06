@@ -860,7 +860,8 @@ CREATE TABLE devices (
   last_seen_at     TEXT,
   last_pulled_seq  INTEGER NOT NULL DEFAULT 0,           -- highest sync_log.seq this device has received
   paired_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  revoked_at       TEXT
+  revoked_at       TEXT,
+  copy_id          TEXT                                  -- the phone's own change-log device id (0011): its copy of your data
 );
 
 -- Every change other devices must see, in hub order. The phone's outbox is
@@ -920,3 +921,12 @@ CREATE TABLE change_log (
 );
 CREATE INDEX ix_change_log_entity ON change_log(entity, entity_key);
 CREATE INDEX ix_change_log_device ON change_log(device_id, hlc);
+
+-- Rows that moved to their natural global id (migration 0010): a collection found on two devices apart is one
+-- collection everywhere. The old ids it had are kept here, on this device only, so entries naming them still land.
+CREATE TABLE sync_aliases (
+  entity  TEXT NOT NULL,                                 -- table name
+  alias   TEXT NOT NULL,                                 -- an old gid of the row
+  gid     TEXT NOT NULL,                                 -- the gid it has now
+  PRIMARY KEY (entity, alias)
+);

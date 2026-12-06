@@ -1,0 +1,1298 @@
+{
+ "dictionaries": {
+  "de": {
+   "index": {
+    "title": "Test Wiktionary [2026-01-01]",
+    "format": 3,
+    "revision": "1",
+    "sourceLanguage": "de",
+    "attribution": "CC BY-SA"
+   },
+   "banks": [
+    [
+     [
+      "müssen",
+      "",
+      "v",
+      "v",
+      10,
+      [
+       "vt to have to, must",
+       "lit to be obliged"
+      ],
+      1,
+      ""
+     ],
+     [
+      "muss",
+      "",
+      "",
+      "",
+      5,
+      [
+       [
+        "müssen",
+        [
+         "1st person singular present"
+        ]
+       ]
+      ],
+      2,
+      ""
+     ],
+     [
+      "Hund",
+      "",
+      "n",
+      "",
+      9,
+      [
+       {
+        "type": "structured-content",
+        "content": [
+         {
+          "tag": "ul",
+          "data": {
+           "content": "glossary"
+          },
+          "content": [
+           {
+            "tag": "li",
+            "content": [
+             "dog ",
+             {
+              "tag": "span",
+              "data": {
+               "content": "tags"
+              },
+              "content": [
+               {
+                "tag": "span",
+                "title": "zoology",
+                "content": "zool"
+               },
+               {
+                "tag": "span",
+                "data": {
+                 "category": "partOfSpeech"
+                },
+                "content": "n"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "tag": "li",
+            "content": "hound"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      3,
+      ""
+     ],
+     [
+      "Hunde",
+      "",
+      "",
+      "",
+      1,
+      [
+       [
+        "Hund",
+        [
+         "plural"
+        ]
+       ],
+       [
+        "Hund",
+        [
+         "dative singular",
+         "dated"
+        ]
+       ]
+      ],
+      4,
+      ""
+     ],
+     [
+      "Weg",
+      "",
+      "n",
+      "",
+      8,
+      [
+       "path",
+       "way"
+      ],
+      5,
+      ""
+     ],
+     [
+      "weg",
+      "",
+      "adv",
+      "",
+      7,
+      [
+       "away",
+       "gone"
+      ],
+      6,
+      ""
+     ]
+    ],
+    [
+     [
+      "Weihnacht",
+      "",
+      "n",
+      "",
+      3,
+      [
+       "Christmas"
+      ],
+      7,
+      ""
+     ],
+     [
+      "Markt",
+      "",
+      "n",
+      "",
+      6,
+      [
+       "market"
+      ],
+      8,
+      ""
+     ],
+     [
+      "Besucher",
+      "",
+      "n",
+      "",
+      4,
+      [
+       "visitor"
+      ],
+      9,
+      ""
+     ],
+     [
+      "Hütte",
+      "",
+      "n",
+      "",
+      2,
+      [
+       "hut, cabin"
+      ],
+      10,
+      ""
+     ],
+     [
+      "leer",
+      "",
+      "",
+      "",
+      0,
+      [
+       {
+        "type": "structured-content",
+        "content": [
+         {
+          "tag": "div",
+          "data": {
+           "content": "example-sentence"
+          },
+          "content": "nur ein Beispiel"
+         }
+        ]
+       }
+      ],
+      11,
+      ""
+     ],
+     [
+      "ohne",
+      "",
+      "★ prep",
+      "",
+      0,
+      [
+       {
+        "type": "text",
+        "text": "  without \n  "
+       }
+      ],
+      12,
+      ""
+     ],
+     [
+      "lang",
+      "",
+      "adj",
+      "",
+      0,
+      [
+       "obs. a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; "
+      ],
+      13,
+      ""
+     ]
+    ]
+   ]
+  },
+  "ja": {
+   "index": {
+    "title": "Test Jitendex",
+    "format": 3,
+    "revision": "2",
+    "sourceLanguage": "ja"
+   },
+   "banks": [
+    [
+     [
+      "日本",
+      "にほん",
+      "n",
+      "",
+      5,
+      [
+       {
+        "type": "structured-content",
+        "content": [
+         {
+          "tag": "div",
+          "data": {
+           "content": "part-of-speech-info"
+          },
+          "content": "noun"
+         },
+         {
+          "tag": "ul",
+          "data": {
+           "content": "glosses"
+          },
+          "content": [
+           {
+            "tag": "li",
+            "content": "Japan"
+           }
+          ]
+         },
+         {
+          "tag": "details",
+          "data": {
+           "content": "details-entry-Grammar"
+          },
+          "content": [
+           {
+            "tag": "div",
+            "data": {
+             "content": "Grammar-content"
+            },
+            "content": "a proper noun"
+           }
+          ]
+         },
+         {
+          "tag": "div",
+          "data": {
+           "content": "example-sentence"
+          },
+          "content": "日本に行く"
+         }
+        ]
+       }
+      ],
+      1,
+      ""
+     ],
+     [
+      "日本",
+      "にっぽん",
+      "n",
+      "",
+      4,
+      [
+       {
+        "type": "structured-content",
+        "content": [
+         {
+          "tag": "ruby",
+          "content": [
+           "日",
+           {
+            "tag": "rt",
+            "content": "に"
+           }
+          ]
+         },
+         " Japan (formal)"
+        ]
+       }
+      ],
+      2,
+      ""
+     ],
+     [
+      "食べる",
+      "たべる",
+      "v1",
+      "v1",
+      6,
+      [
+       "to eat"
+      ],
+      3,
+      ""
+     ],
+     [
+      "食べた",
+      "たべた",
+      "",
+      "",
+      1,
+      [
+       [
+        "食べる",
+        [
+         "past"
+        ]
+       ]
+      ],
+      4,
+      ""
+     ]
+    ]
+   ]
+  }
+ },
+ "compact": [
+  {
+   "tags": "v",
+   "glossary": [
+    "vt to have to, must",
+    "lit to be obliged"
+   ],
+   "result": {
+    "g": [
+     "vt to have to, must",
+     "lit to be obliged"
+    ],
+    "p": [
+     "v"
+    ]
+   }
+  },
+  {
+   "tags": "",
+   "glossary": [
+    [
+     "müssen",
+     [
+      "1st person singular present"
+     ]
+    ]
+   ],
+   "result": {
+    "g": [],
+    "f": [
+     {
+      "lemma": "müssen",
+      "rules": [
+       "1st person singular present"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    {
+     "type": "structured-content",
+     "content": [
+      {
+       "tag": "ul",
+       "data": {
+        "content": "glossary"
+       },
+       "content": [
+        {
+         "tag": "li",
+         "content": [
+          "dog ",
+          {
+           "tag": "span",
+           "data": {
+            "content": "tags"
+           },
+           "content": [
+            {
+             "tag": "span",
+             "title": "zoology",
+             "content": "zool"
+            },
+            {
+             "tag": "span",
+             "data": {
+              "category": "partOfSpeech"
+             },
+             "content": "n"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "li",
+         "content": "hound"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "result": {
+    "g": [
+     "dog (zoology)",
+     "hound"
+    ],
+    "p": [
+     "n"
+    ]
+   }
+  },
+  {
+   "tags": "",
+   "glossary": [
+    [
+     "Hund",
+     [
+      "plural"
+     ]
+    ],
+    [
+     "Hund",
+     [
+      "dative singular",
+      "dated"
+     ]
+    ]
+   ],
+   "result": {
+    "g": [],
+    "f": [
+     {
+      "lemma": "Hund",
+      "rules": [
+       "plural"
+      ]
+     },
+     {
+      "lemma": "Hund",
+      "rules": [
+       "dative singular",
+       "dated"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    "path",
+    "way"
+   ],
+   "result": {
+    "g": [
+     "path",
+     "way"
+    ],
+    "p": [
+     "n"
+    ]
+   }
+  },
+  {
+   "tags": "adv",
+   "glossary": [
+    "away",
+    "gone"
+   ],
+   "result": {
+    "g": [
+     "away",
+     "gone"
+    ],
+    "p": [
+     "adv"
+    ]
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    "Christmas"
+   ],
+   "result": {
+    "g": [
+     "Christmas"
+    ],
+    "p": [
+     "n"
+    ]
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    "market"
+   ],
+   "result": {
+    "g": [
+     "market"
+    ],
+    "p": [
+     "n"
+    ]
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    "visitor"
+   ],
+   "result": {
+    "g": [
+     "visitor"
+    ],
+    "p": [
+     "n"
+    ]
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    "hut, cabin"
+   ],
+   "result": {
+    "g": [
+     "hut, cabin"
+    ],
+    "p": [
+     "n"
+    ]
+   }
+  },
+  {
+   "tags": "",
+   "glossary": [
+    {
+     "type": "structured-content",
+     "content": [
+      {
+       "tag": "div",
+       "data": {
+        "content": "example-sentence"
+       },
+       "content": "nur ein Beispiel"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "g": []
+   }
+  },
+  {
+   "tags": "★ prep",
+   "glossary": [
+    {
+     "type": "text",
+     "text": "  without \n  "
+    }
+   ],
+   "result": {
+    "g": [
+     "without"
+    ],
+    "p": [
+     "prep"
+    ]
+   }
+  },
+  {
+   "tags": "adj",
+   "glossary": [
+    "obs. a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; "
+   ],
+   "result": {
+    "g": [
+     "obs. a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more wo"
+    ],
+    "p": [
+     "adj"
+    ]
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    {
+     "type": "structured-content",
+     "content": [
+      {
+       "tag": "div",
+       "data": {
+        "content": "part-of-speech-info"
+       },
+       "content": "noun"
+      },
+      {
+       "tag": "ul",
+       "data": {
+        "content": "glosses"
+       },
+       "content": [
+        {
+         "tag": "li",
+         "content": "Japan"
+        }
+       ]
+      },
+      {
+       "tag": "details",
+       "data": {
+        "content": "details-entry-Grammar"
+       },
+       "content": [
+        {
+         "tag": "div",
+         "data": {
+          "content": "Grammar-content"
+         },
+         "content": "a proper noun"
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "data": {
+        "content": "example-sentence"
+       },
+       "content": "日本に行く"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "g": [
+     "Japan"
+    ],
+    "p": [
+     "noun",
+     "n"
+    ],
+    "n": "a proper noun"
+   }
+  },
+  {
+   "tags": "n",
+   "glossary": [
+    {
+     "type": "structured-content",
+     "content": [
+      {
+       "tag": "ruby",
+       "content": [
+        "日",
+        {
+         "tag": "rt",
+         "content": "に"
+        }
+       ]
+      },
+      " Japan (formal)"
+     ]
+    }
+   ],
+   "result": {
+    "g": [
+     "日 Japan (formal)"
+    ],
+    "p": [
+     "n"
+    ]
+   }
+  },
+  {
+   "tags": "v1",
+   "glossary": [
+    "to eat"
+   ],
+   "result": {
+    "g": [
+     "to eat"
+    ],
+    "p": [
+     "v1"
+    ]
+   }
+  },
+  {
+   "tags": "",
+   "glossary": [
+    [
+     "食べる",
+     [
+      "past"
+     ]
+    ]
+   ],
+   "result": {
+    "g": [],
+    "f": [
+     {
+      "lemma": "食べる",
+      "rules": [
+       "past"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "imports": [
+  {
+   "dictionary": "Test Wiktionary",
+   "language": "de",
+   "entries": 12,
+   "inflected_forms": 2,
+   "skipped": 1
+  },
+  {
+   "dictionary": "Test Jitendex",
+   "language": "ja",
+   "entries": 4,
+   "inflected_forms": 1,
+   "skipped": 0
+  }
+ ],
+ "lookups": [
+  {
+   "lang": "de",
+   "forms": [
+    "muss"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "müssen",
+      "reading": "",
+      "pos": [
+       "v"
+      ],
+      "glosses": [
+       "to have to, must",
+       "to be obliged"
+      ],
+      "note": null,
+      "via_inflection": true
+     }
+    ],
+    "inflections": [
+     {
+      "form": "muss",
+      "lemma": "müssen",
+      "rules": [
+       "1st person singular present"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "müssen",
+    "muss"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "müssen",
+      "reading": "",
+      "pos": [
+       "v"
+      ],
+      "glosses": [
+       "to have to, must",
+       "to be obliged"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": [
+     {
+      "form": "muss",
+      "lemma": "müssen",
+      "rules": [
+       "1st person singular present"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "hund"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "Hund",
+      "reading": "",
+      "pos": [
+       "n"
+      ],
+      "glosses": [
+       "dog (zoology)",
+       "hound"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "Hunde"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "Hund",
+      "reading": "",
+      "pos": [
+       "n"
+      ],
+      "glosses": [
+       "dog (zoology)",
+       "hound"
+      ],
+      "note": null,
+      "via_inflection": true
+     }
+    ],
+    "inflections": [
+     {
+      "form": "Hunde",
+      "lemma": "Hund",
+      "rules": [
+       "dative singular",
+       "dated"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "weg"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "Weg",
+      "reading": "",
+      "pos": [
+       "n"
+      ],
+      "glosses": [
+       "path",
+       "way"
+      ],
+      "note": null,
+      "via_inflection": false
+     },
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "weg",
+      "reading": "",
+      "pos": [
+       "adv"
+      ],
+      "glosses": [
+       "away",
+       "gone"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "Weg"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "Weg",
+      "reading": "",
+      "pos": [
+       "n"
+      ],
+      "glosses": [
+       "path",
+       "way"
+      ],
+      "note": null,
+      "via_inflection": false
+     },
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "weg",
+      "reading": "",
+      "pos": [
+       "adv"
+      ],
+      "glosses": [
+       "away",
+       "gone"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "Weihnachtsmarktbesucher"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [],
+    "inflections": [],
+    "compound": [
+     {
+      "part": "Weihnacht",
+      "gloss": "Christmas",
+      "term": "Weihnacht"
+     },
+     {
+      "part": "Markt",
+      "gloss": "market",
+      "term": "Markt"
+     },
+     {
+      "part": "Besucher",
+      "gloss": "visitor",
+      "term": "Besucher"
+     }
+    ]
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "Hundehütte"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [],
+    "inflections": [],
+    "compound": [
+     {
+      "part": "Hund",
+      "gloss": "dog (zoology)",
+      "term": "Hund"
+     },
+     {
+      "part": "Hütte",
+      "gloss": "hut, cabin",
+      "term": "Hütte"
+     }
+    ]
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "xyz"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "ohne"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "ohne",
+      "reading": "",
+      "pos": [
+       "prep"
+      ],
+      "glosses": [
+       "without"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "de",
+   "forms": [
+    "lang"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Wiktionary",
+      "term": "lang",
+      "reading": "",
+      "pos": [
+       "adj"
+      ],
+      "glosses": [
+       "a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more words; a very long meaning, with commas, and more wo"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "fr",
+   "forms": [
+    "chat"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [],
+    "inflections": [],
+    "missing_dictionary": true
+   }
+  },
+  {
+   "lang": "ja",
+   "forms": [
+    "日本"
+   ],
+   "reading": "にっぽん",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Jitendex",
+      "term": "日本",
+      "reading": "にっぽん",
+      "pos": [
+       "n"
+      ],
+      "glosses": [
+       "日 Japan (formal)"
+      ],
+      "note": null,
+      "via_inflection": false
+     },
+     {
+      "dictionary": "Test Jitendex",
+      "term": "日本",
+      "reading": "にほん",
+      "pos": [
+       "noun",
+       "n"
+      ],
+      "glosses": [
+       "Japan"
+      ],
+      "note": "a proper noun",
+      "via_inflection": false
+     }
+    ],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "ja",
+   "forms": [
+    "日本"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Jitendex",
+      "term": "日本",
+      "reading": "にほん",
+      "pos": [
+       "noun",
+       "n"
+      ],
+      "glosses": [
+       "Japan"
+      ],
+      "note": "a proper noun",
+      "via_inflection": false
+     },
+     {
+      "dictionary": "Test Jitendex",
+      "term": "日本",
+      "reading": "にっぽん",
+      "pos": [
+       "n"
+      ],
+      "glosses": [
+       "日 Japan (formal)"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": []
+   }
+  },
+  {
+   "lang": "ja",
+   "forms": [
+    "食べた"
+   ],
+   "reading": "たべた",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Jitendex",
+      "term": "食べる",
+      "reading": "たべる",
+      "pos": [
+       "v1"
+      ],
+      "glosses": [
+       "to eat"
+      ],
+      "note": null,
+      "via_inflection": true
+     }
+    ],
+    "inflections": [
+     {
+      "form": "食べた",
+      "lemma": "食べる",
+      "rules": [
+       "past"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "lang": "ja",
+   "forms": [
+    "食べる",
+    "食べた"
+   ],
+   "reading": "",
+   "result": {
+    "entries": [
+     {
+      "dictionary": "Test Jitendex",
+      "term": "食べる",
+      "reading": "たべる",
+      "pos": [
+       "v1"
+      ],
+      "glosses": [
+       "to eat"
+      ],
+      "note": null,
+      "via_inflection": false
+     }
+    ],
+    "inflections": [
+     {
+      "form": "食べた",
+      "lemma": "食べる",
+      "rules": [
+       "past"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "display_gloss": [
+  {
+   "gloss": "vt to make use of something, in a way that is careful; and then some more words to cut",
+   "limit": 0,
+   "result": "to make use of something, in a way that is careful; and then some more words to cut"
+  },
+  {
+   "gloss": "vt to make use of something, in a way that is careful; and then some more words to cut",
+   "limit": 20,
+   "result": "to make use of somet…"
+  },
+  {
+   "gloss": "vt to make use of something, in a way that is careful; and then some more words to cut",
+   "limit": 40,
+   "result": "to make use of something"
+  },
+  {
+   "gloss": "vt to make use of something, in a way that is careful; and then some more words to cut",
+   "limit": 60,
+   "result": "to make use of something, in a way that is careful"
+  },
+  {
+   "gloss": "vt to make use of something, in a way that is careful; and then some more words to cut",
+   "limit": 100,
+   "result": "to make use of something, in a way that is careful; and then some more words to cut"
+  }
+ ]
+}

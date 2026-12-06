@@ -91,7 +91,8 @@ export function Pairing({
           </h1>
           <p className="mt-1.5 text-sm text-ink-2">
             Open Lingo OS on your computer, go to Settings → Phone, turn on syncing and press <strong>Pair a phone</strong>.
-            The computer needs the same Wi-Fi as the phone (or Tailscale on both).
+            The computer needs the same Wi-Fi as the phone (or Tailscale on both). It's optional: the phone works on its own,
+            and pairing only shares your study between the two.
           </p>
         </header>
       )}

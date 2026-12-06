@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import type { TodayStats } from "../api/types";
 import { cx } from "./ui";
@@ -79,16 +79,36 @@ function describe(parts: { label: string; seconds: number }[], total: number): s
   return `Today: ${parts.map((p) => `${p.label} ${mins(p.seconds)} minutes`).join(", ")}`;
 }
 
+const CARD_WIDTH = 290;
+
 /**
  * Wraps the immersion time: hovering it (or focusing it, or tapping it on a phone) shows the pie in a small card below.
  * `align`: which edge of the time the card lines up with.
  */
 export function ImmersionHover({ today, children, align = "left", className }: { today: TodayStats | undefined; children: ReactNode; align?: "left" | "right"; className?: string }) {
   const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  // the preferred edge, unless the card would then run off the screen (on a phone the time can sit at either side)
+  const [side, setSide] = useState(align);
+  const place = () => {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box) return;
+    const width = Math.min(CARD_WIDTH, window.innerWidth - 32);
+    if (align === "right") setSide(box.right - width < 8 ? "left" : "right");
+    else setSide(box.left + width > window.innerWidth - 8 ? "right" : "left");
+  };
   const split = today?.today_split;
   if (!split) return <div className={className}>{children}</div>;
   return (
-    <div tabIndex={0} className={cx("group relative outline-none", className)} aria-describedby={id}>
+    <div
+      ref={ref}
+      tabIndex={0}
+      className={cx("group relative outline-none", className)}
+      aria-describedby={id}
+      onMouseEnter={place}
+      onFocus={place}
+      onTouchStart={place}
+    >
       {children}
       <div
         id={id}
@@ -96,7 +116,7 @@ export function ImmersionHover({ today, children, align = "left", className }: {
         className={cx(
           "pointer-events-none invisible absolute top-full z-40 mt-2 w-[290px] max-w-[calc(100vw-2rem)] translate-y-1 rounded-2xl border border-white/12 bg-[#111726] p-3.5 opacity-0 shadow-xl shadow-black/50 transition duration-150",
           "group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100",
-          align === "right" ? "right-0" : "left-0",
+          side === "right" ? "right-0" : "left-0",
         )}
       >
         <p className="mb-2.5 text-xs font-semibold text-ink-2">Today's immersion</p>
