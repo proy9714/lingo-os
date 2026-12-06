@@ -117,6 +117,11 @@ def models():
         ("pt", "pt_core_news_sm", "Fizeram-no ontem.", {"Fizeram-no": "fazer"}),
         ("ro", "ro_core_news_sm", "Copiii s-au jucat în parc.", {"jucat": "juca"}),
         ("ko", "ko_core_news_sm", "우리는 밥을 먹었습니다.", {"먹었습니다": "먹다", "밥을": "밥"}),
+        # words the model leaves whole or tags as nouns
+        ("ko", "ko_core_news_sm", "친구가 집에 왔어요. 커피를 마셨어요. 영화를 봤습니다. 어제 한국어를 공부했어요.",
+         {"왔어요": "오다", "마셨어요": "마시다", "봤습니다": "보다", "공부했어요": "공부하다", "친구가": "친구"}),
+        ("ko", "ko_core_news_sm", "날씨가 좋았고 저는 행복합니다. 그는 학생이었다.",
+         {"좋았고": "좋다", "행복합니다": "행복하다", "학생이었다": "학생"}),
     ],
 )
 def test_word_splitters(models, lang, model, text, expected) -> None:
@@ -126,6 +131,49 @@ def test_word_splitters(models, lang, model, text, expected) -> None:
     lemmas = {t.text: t.lemma for t in tokens}
     for word, lemma in expected.items():
         assert lemmas[word] == lemma
+
+
+@pytest.mark.parametrize(
+    ("text", "lemma", "tag", "pos", "best", "also"),
+    [
+        ("갔어요", "갔어요", "pvg+ep+ef", "VERB", "가다", ()),  # left whole: the past tense undone
+        ("공부했어요", "공부했어요", "ncpa+xsv+ef", "VERB", "공부하다", ()),
+        ("봤습니다", "+봤+습니다", "pvg+ep+ef", "VERB", "보다", ()),
+        ("됐어요", "되+었+어+요", "pvg+ep+ef", "VERB", "되다", ()),
+        ("행복합니다", "행복+하+ㅂ니다", "ncps+xsm+ef", "VERB", "행복하다", ()),
+        ("따뜻해졌어요", "따뜻해졌어요", "paa+ep+ef", "VERB", "따뜻해지다", ()),
+        ("좋았고", "좋았+고", "paa+ecs", "SCONJ", "좋다", ()),
+        ("학생이었다", "학생+이+었+다", "ncn+jp+ep+ef", "VERB", "학생", ()),
+        ("밥을", "밥+을", "ncn+jco", "NOUN", "밥", ()),
+        # the model left these whole: the best guess stays the word, and the dictionary picks from the rest
+        ("공원에", "공원에", "ncn", "NOUN", "공원에", ("공원",)),
+        ("선생님께서", "선생님께+서", "ncpa+ncn+jcs", "NOUN", "선생님께서", ("선생님",)),
+        ("산책하러", "산책하+러", "ncn+jcs", "NOUN", "산책하", ("산책하다",)),
+        ("아이", "아이", "ncn", "NOUN", "아이", ()),
+    ],
+)
+def test_korean_dictionary_forms(text, lemma, tag, pos, best, also) -> None:
+    from app.languages.ko import lemma_and_forms
+
+    guess, others = lemma_and_forms(text, lemma, tag, pos)
+    assert guess == best
+    for form in also:
+        assert form in others
+
+
+def test_korean_hangul_words_are_not_turned_into_hanja(tmp_path) -> None:
+    """Wiktionary lists 공원 as the hangul spelling of 公園: the lemma stays 공원."""
+    from sqlalchemy import create_engine, text as sql
+
+    from app.dictionary.lookup import lemma_resolver
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'd.db'}")
+    with engine.begin() as conn:
+        conn.execute(sql("CREATE TABLE dictionaries (id INTEGER PRIMARY KEY, name TEXT, language_code TEXT, priority INTEGER, enabled INTEGER)"))
+        conn.execute(sql("CREATE TABLE dict_terms (id INTEGER PRIMARY KEY, dictionary_id INTEGER, term TEXT, reading TEXT, score INTEGER, glossary_json TEXT)"))
+        conn.execute(sql("INSERT INTO dictionaries VALUES (1, 'wty-ko-en', 'ko', 1, 1)"))
+        conn.execute(sql("INSERT INTO dict_terms VALUES (1, 1, '공원', '', 0, :g)"), {"g": json.dumps({"g": ["park"], "f": [{"lemma": "公園"}]})})
+    assert lemma_resolver(engine)("ko", "공원에", "공원에", ("공원",)) == "공원"
 
 
 def test_chinese_words_get_pinyin(models) -> None:

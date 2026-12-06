@@ -208,8 +208,8 @@ export function StartingPointPanel({ lang, languageName }: { lang: string; langu
       <PanelTitle id="t-start" aside={<Chip tone={data.measured ? "good" : "neutral"}>{data.measured ? "level measured" : "starting estimate"}</Chip>}>
         Your starting point · {languageName}
       </PanelTitle>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
           <div>
             <h3 className="mb-1 text-sm font-semibold">Your level today</h3>
             <p className="mb-2 text-xs text-ink-3">
@@ -260,7 +260,7 @@ export function StartingPointPanel({ lang, languageName }: { lang: string; langu
             </p>
           </form>
         </div>
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div>
             <h3 className="mb-1 text-sm font-semibold">Import what you've watched</h3>
             <p className="mb-2 text-xs text-ink-3">
@@ -284,7 +284,9 @@ function ExamPicker({ lang, data }: { lang: string; data: StartingPoint }) {
   const [passedOn, setPassedOn] = useState(data.exam?.passed_on ?? "");
   const exams = data.exams ?? [];
   const options = exams.find((e) => e.id === exam)?.levels ?? [];
-  const field = "min-h-10 rounded-lg border border-white/14 bg-surface px-2 text-sm text-ink";
+  // max-w-full: a select is as wide as its longest option, and some exam names are long (Romanian's ECL) — on a phone
+  // it would push the whole page sideways
+  const field = "min-h-10 max-w-full min-w-0 rounded-lg border border-white/14 bg-surface px-2 text-sm text-ink";
   return (
     <div>
       <h3 className="mb-1 text-sm font-semibold">Passed an exam?</h3>

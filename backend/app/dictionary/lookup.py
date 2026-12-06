@@ -8,6 +8,8 @@ from typing import Any
 
 from sqlalchemy import Connection, bindparam, text
 
+HANJA = re.compile(r"[㐀-鿿豈-﫿]")
+
 # Leading usage labels in Wiktionary glosses ('vt to make use of', 'lit to call on').
 _LABEL_PREFIX = re.compile(r"^(?:(?:v[itr]+|vrvt|lit|fig|rare|obs|dated|archaic|colloq|informal|formal|slang)\b\.?\s+)+", re.I)
 
@@ -131,7 +133,8 @@ def lemma_resolver(engine):  # noqa: ANN001, ANN201 - an Engine on dictionaries.
                 if row[2].lower() != candidate:
                     continue
                 for form in json.loads(row[5]).get("f", []):
-                    if form.get("lemma"):
+                    if form.get("lemma") and not (lang == "ko" and HANJA.search(form["lemma"])):
+                        # (Korean: 공원 is listed as the hangul spelling of 公園, but learners read and look up 공원)
                         return form["lemma"].lower()
             if candidate in headwords and candidate != surface:
                 return candidate

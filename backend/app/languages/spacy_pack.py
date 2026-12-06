@@ -3,7 +3,7 @@
 SpacyPack   French, Italian, Portuguese, Romanian, Russian: lemmas and parts of speech from the model, pronouns attached
             with a hyphen or apostrophe looked up through the word they hang on (Portuguese "fizeram-no" → fazer).
 KoreanPack  spaCy's Korean model writes lemmas as morphemes ("먹+었+습니다"): a verb or adjective becomes its
-            dictionary form (먹다), a noun loses its particle (밥을 → 밥).
+            dictionary form (먹다), a noun loses its particle (밥을 → 밥); ko.py fills in where the model gives nothing.
 ChinesePack Chinese has no inflection: the word is its own lemma, and the reading is its pinyin.
 """
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from app.languages import ko as korean
 from app.languages.base import LEARNABLE_POS, Sentence, Token
 
 # Models live in <data>/models; set at startup (main.bootstrap), else found from the config.
@@ -105,14 +106,14 @@ class KoreanPack:
                 continue
             is_word = bool(HANGUL.search(tok.text)) or any(ch.isalpha() for ch in tok.text)
             pos = tok.pos_
-            parts = [p for p in (tok.lemma_ or tok.text).split("+") if p]
-            stem = parts[0] if parts else tok.text
             if not is_word:
-                lemma = ""
-            elif pos in PREDICATES and len(parts) > 1 and HANGUL.search(stem):
-                lemma = stem + "다"  # 먹+었+습니다 → 먹다
+                lemma, others = "", ()
+            elif HANGUL.search(tok.text):
+                lemma, others = korean.lemma_and_forms(tok.text, tok.lemma_, tok.tag_, pos)  # 먹었습니다 → 먹다, 밥을 → 밥
             else:
-                lemma = stem  # 밥+을 → 밥
+                lemma, others = tok.text, ()
+            if pos not in PREDICATES and is_word and korean.is_predicate([t for t in tok.tag_.split("+") if t], pos):
+                pos = "ADJ" if tok.tag_.startswith("pa") else "VERB"  # 좋았고 is tagged SCONJ, 공부했어요's stem a noun
             tokens.append(
                 Token(
                     text=tok.text,
@@ -122,7 +123,7 @@ class KoreanPack:
                     lemma=lemma,
                     pos=pos,
                     learnable=is_word and pos in LEARNABLE_POS,
-                    lookup_forms=tuple(dict.fromkeys((lemma, stem, tok.text))) if is_word else (),
+                    lookup_forms=tuple(dict.fromkeys((lemma, *others, tok.text))) if is_word else (),
                 )
             )
         return tokens, [Sentence(s.start_char, s.end_char) for s in doc.sents]

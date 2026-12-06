@@ -140,7 +140,7 @@ CATALOG: tuple[LanguageSpec, ...] = (
     LanguageSpec(
         "ko", "Korean", "한국어", 82, "#f472b6", "#2c0618", "hangul", 3.0, "ko",
         (Variant("kr", "South Korea", "ko-KR"),), _wty("ko", 7), Model("ko_core_news_sm", "3.8.0", 15), cased=False,
-        wiki_page="Korean",
+        wiki_page="Korean", dictionary_lemmas=True,
         names=("korean", "한국어", "koreanisch", "coreano", "coréen", "coreen", "корейский", "韓国語", "韩语", "hangul"),
     ),
     LanguageSpec(

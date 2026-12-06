@@ -9,7 +9,7 @@ from sqlalchemy import text
 from app.engine import memory
 from app.services import vocab, word_progress
 from app.sync.hlc import HybridClock
-from app.timeutil import to_iso, utc_now
+from app.timeutil import local_noon_utc, local_today, to_iso, utc_now
 from test_word_progress import _ago, _met, _status, _word
 
 
@@ -31,7 +31,9 @@ def test_meeting_a_word_on_spaced_days_beats_meeting_it_often_on_one_day(client)
         spaced = _word(conn, "Brücke", "learning", 20)
         _met(conn, spaced, [12, 7, 2], times=2)
         massed = _word(conn, "Mauer", "learning", 20)
-        _met(conn, massed, [2, 2.01, 2.02], times=2)  # three sessions the same day
+        # three sessions on one day: around noon two days ago, so they never straddle midnight
+        noon = (utc_now() - local_noon_utc(local_today() - timedelta(days=2))).total_seconds() / 86400
+        _met(conn, massed, [noon, noon + 0.01, noon + 0.02], times=2)
         state = memory.word_state(conn, "de", [spaced, massed])
     assert state[spaced].stability > 2 * state[massed].stability
     assert len(set(state[massed].evidence_days)) == 1
