@@ -198,7 +198,8 @@ function Suggestions({ lang }: { lang: string }) {
           <h2 id="t-upnext" className="sr-only">
             Up next
           </h2>
-          <FeaturedCard pick={picks[0]} />
+          {/* keyed: a new first pick must get a fresh card, not the faded-out one that was just hidden */}
+          <FeaturedCard key={picks[0].id} pick={picks[0]} />
           <div className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between gap-2 px-1">
               <h3 className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">Also up next</h3>

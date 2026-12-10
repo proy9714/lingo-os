@@ -617,7 +617,9 @@ const TOPICS: Topic[] = [
             <>
               <strong className="text-ink">How hard was it?</strong> (Very easy · Easy · Comfortable · Hard · Very hard, under every
               video and at the end of every page you read): this changes <em>how hard</em> your suggestions are, not what they're
-              about. Each rating moves your "just right" level right away, separately for listening and reading. Rating a few
+              about. Each rating moves your "just right" level right away, separately for listening and reading: Easy brings
+              harder suggestions and Very easy harder still, Hard and Very hard bring easier ones, and Comfortable means "about
+              right", so suggestions centre on things like it. Rating a few
               things you've already watched (Watch → Watched) is the quickest way to tune it. Click a rating again to remove it.
             </>,
           ]}

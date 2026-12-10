@@ -2,8 +2,13 @@
 
 Every item has a measured coverage (the share of its running words you probably know). A rating says where that
 coverage sits for you: "very easy" at 96% means you can take harder things (your ideal is lower), "very hard" at 88%
-means you need easier ones (your ideal is higher). Each rating implies an ideal coverage; the estimate is their
-weighted mean, recent ratings counting more, pulled toward the default until there are a few ratings.
+means you need easier ones (your ideal is higher). "Comfortable" means about right: your ideal is near that item.
+Each rating implies an ideal coverage; the estimate is their weighted mean, recent ratings counting more, pulled
+toward the default until there are a few ratings.
+
+An easy or hard rating always moves suggestions its own way, "very" twice as far: its implied ideal is never on the
+wrong side of the level you had when you gave it (`rated_against`). Without that, "easy" on a video far easier than
+your level would point at an ideal above it, and make suggestions easier.
 Videos (listening) and reading are calibrated separately: the same coverage feels harder by ear.
 
 The level window (stretch / just right / comfortable …) used to score every item is centred on this ideal, plus the
@@ -40,17 +45,29 @@ def ratings(conn: Connection, lang: str, modality: str | None = None) -> list[di
     rows = conn.execute(
         text(
             "SELECT ci.id, ci.type, ci.title, ci.perceived_difficulty, cs.coverage, "
-            "COALESCE(json_extract(ci.metadata_json, '$.rated_at'), ci.last_opened_at, ci.added_at) "
+            "COALESCE(json_extract(ci.metadata_json, '$.rated_at'), ci.last_opened_at, ci.added_at), "
+            "json_extract(ci.metadata_json, '$.rated_against') "
             "FROM content_items ci JOIN content_scores cs ON cs.content_item_id = ci.id "
             "WHERE ci.language_code = :l AND ci.perceived_difficulty IS NOT NULL AND cs.estimated = 0"
         ),
         {"l": lang},
     ).all()
     out = [
-        {"id": r[0], "type": r[1], "title": r[2], "rating": r[3], "coverage": r[4], "rated_at": r[5], "modality": modality_of(r[1])}
+        {"id": r[0], "type": r[1], "title": r[2], "rating": r[3], "coverage": r[4], "rated_at": r[5], "rated_against": r[6], "modality": modality_of(r[1])}
         for r in rows
     ]
     return [r for r in out if modality in (None, r["modality"])]
+
+
+def implied_ideal(coverage: float, rating: int, rated_against: float | None = None) -> float:
+    """Where a rating says your ideal coverage is. An easy rating points below the level you had then (harder
+    suggestions), a hard one above it (easier), by at least its offset; "comfortable" points at the item itself."""
+    offset = IMPLIED_OFFSET[rating]
+    point = coverage + offset
+    if rated_against is None or offset == 0:
+        return point
+    anchored = float(rated_against) + offset
+    return min(point, anchored) if offset < 0 else max(point, anchored)
 
 
 def estimate_ideal(conn: Connection, lang: str, modality: str) -> dict[str, Any]:
@@ -61,7 +78,7 @@ def estimate_ideal(conn: Connection, lang: str, modality: str) -> dict[str, Any]
     for r in rated:
         age_days = max(0.0, (now - from_iso(r["rated_at"])).total_seconds() / 86400) if r["rated_at"] else 0.0
         w = 0.5 ** (age_days / HALF_LIFE_DAYS)
-        total += w * (r["coverage"] + IMPLIED_OFFSET[r["rating"]])
+        total += w * implied_ideal(r["coverage"], r["rating"], r.get("rated_against"))
         total_w += w
     ideal = min(IDEAL_RANGE[1], max(IDEAL_RANGE[0], total / total_w))
     return {"modality": modality, "ideal": round(ideal, 4), "default": DEFAULT_IDEAL[modality], "ratings": len(rated)}
@@ -152,20 +169,13 @@ def rate(conn: Connection, item_id: int, value: int | None) -> dict[str, Any]:
     lang, modality = item["language"], modality_of(item["type"])
     before = ideal(conn, lang, modality)
     conn.execute(text("UPDATE content_items SET perceived_difficulty = :v WHERE id = :i"), {"v": value, "i": item_id})
-    content.set_metadata(conn, item_id, rated_at=to_iso(utc_now()))
+    content.set_metadata(conn, item_id, rated_at=to_iso(utc_now()), rated_against=round(before, 4) if value else None)
     after = recalibrate(conn, lang)[modality]
     reband(conn, lang)
     catalog.estimate_scores(conn, lang)
     delta = after["ideal"] - before
     noun = "videos" if modality == "listening" else "reading"
-    if item["coverage"] is None:
-        message = "Saved. Ratings tune your suggestions once an item has been analysed."
-    elif abs(delta) < 0.002:
-        message = f"Saved. Your {noun} level stays where it was."
-    elif delta > 0:
-        message = f"Saved. Suggested {noun} will be a little easier."
-    else:
-        message = f"Saved. Suggested {noun} will be a little harder."
+    message = _message(value, delta, noun, analysed=item["coverage"] is not None)
     return {
         "id": item_id,
         "value": value,
@@ -176,3 +186,19 @@ def rate(conn: Connection, item_id: int, value: int | None) -> dict[str, Any]:
         "ratings": after["ratings"],
         "message": message,
     }
+
+
+def _message(value: int | None, delta: float, noun: str, analysed: bool) -> str:
+    """What a rating did, in plain words. "Comfortable" means about right, so it never reads as a push either way."""
+    if not analysed:
+        return "Saved. Ratings tune your suggestions once an item has been analysed."
+    still = abs(delta) < 0.002
+    if value == 3:
+        if still:
+            return "Saved. That's about your level, so your suggestions stay where they are."
+        closer = "a touch harder" if delta < 0 else "a touch easier"
+        return f"Saved. That's about your level, so your suggestions now centre on {noun} like it ({closer})."
+    if still:
+        return f"Saved. Your {noun} level stays where it was."
+    amount = "noticeably" if value in (1, 5) else "a little"
+    return f"Saved. Suggested {noun} will be {amount} {'easier' if delta > 0 else 'harder'}."

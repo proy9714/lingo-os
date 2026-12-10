@@ -334,3 +334,26 @@ def test_watch_later_keeps_a_list_until_it_is_watched(client) -> None:
     client.post(f"/api/content/{a}/later", json={"later": False})
     assert later_ids() == []
     assert client.post("/api/content/999999/later", json={"later": True}).status_code == 404
+
+
+def test_ratings_move_suggestions_their_own_way(client) -> None:
+    """Easy always means harder suggestions, hard always easier, "very" further; comfortable is "about right"."""
+    engine = client.app.state.engine
+    with engine.begin() as conn:
+        # far easier than the default level (92.5%): "easy" used to point at an ideal of 96% and make things easier
+        very_easy_video = _video(conn, "Kids show", "K", coverage=0.99, watched=600)
+        hard_video = _video(conn, "Lecture", "K", coverage=0.80, watched=600)
+        ok_video = _video(conn, "Vlog", "K", coverage=0.90, watched=600)
+    easy = client.put(f"/api/content/{very_easy_video}/difficulty", json={"value": 2}).json()
+    assert easy["ideal_after"] < easy["ideal_before"] and "a little harder" in easy["message"]
+    very_easy = client.put(f"/api/content/{very_easy_video}/difficulty", json={"value": 1}).json()
+    assert very_easy["ideal_after"] < easy["ideal_after"] and "noticeably harder" in very_easy["message"]
+    client.put(f"/api/content/{very_easy_video}/difficulty", json={"value": None})
+
+    hard = client.put(f"/api/content/{hard_video}/difficulty", json={"value": 4}).json()
+    assert hard["ideal_after"] > hard["ideal_before"] and "a little easier" in hard["message"]
+    client.put(f"/api/content/{hard_video}/difficulty", json={"value": None})
+
+    ok = client.put(f"/api/content/{ok_video}/difficulty", json={"value": 3}).json()
+    assert "about your level" in ok["message"] and "harder." not in ok["message"]
+    assert calibration.implied_ideal(0.90, 3, 0.95) == 0.90  # comfortable: the item itself is about right

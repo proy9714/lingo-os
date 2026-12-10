@@ -119,7 +119,7 @@ export function lengthLabel(pick: UpNextPick): string | null {
   return minutes ? `${minutes} min read` : null;
 }
 
-/** Fade a card out before it leaves the list. Returns a way to bring it back if the change fails. */
+/** Fade a card out before it leaves the list. Returns a way to undo the fade: call it once the change has settled. */
 function leave(target: EventTarget): Promise<() => void> {
   const card = (target as HTMLElement).closest("article");
   if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve(() => {});
@@ -146,10 +146,9 @@ function DismissButton({ pick, className, labelled }: { pick: UpNextPick; classN
         const restore = await leave(event.currentTarget);
         dismiss.mutate(pick.id, {
           onSuccess: () => showToast("Hidden. You won't see it again."),
-          onError: (error) => {
-            restore();
-            showToast(`Couldn't hide it: ${error.message}`);
-          },
+          onError: (error) => showToast(`Couldn't hide it: ${error.message}`),
+          // the card has left its list by now; if React reuses its element for the next item, it must not stay faded
+          onSettled: () => restore(),
         });
       }}
       disabled={dismiss.isPending}
@@ -191,10 +190,8 @@ export function WatchedButton({ pick, className, labelled }: { pick: UpNextPick;
                 { label: "Undo", run: () => mark.mutate({ id: pick.id, watched: false }) },
                 { itemId: pick.id, kind: pick.kind === "video" || pick.kind === "podcast" ? "video" : "text" },
               ),
-            onError: (error) => {
-              restore();
-              showToast(`Couldn't mark it: ${error.message}`);
-            },
+            onError: (error) => showToast(`Couldn't mark it: ${error.message}`),
+            onSettled: () => restore(), // as for "Not interested": never leave a faded element behind
           },
         );
       }}
