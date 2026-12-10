@@ -323,7 +323,8 @@ function TopBar() {
   const { code } = useActiveLanguage();
   const pool = useSearchWatcher(code);
   return (
-    <header className="glass flex flex-wrap items-center gap-2.5 rounded-[18px] p-2.5 md:gap-3 md:p-3">
+    // z-20: the blur makes the bar its own layer, so without a z-index the page below paints over its popups (#17).
+    <header className="glass relative z-20 flex flex-wrap items-center gap-2.5 rounded-[18px] p-2.5 md:gap-3 md:p-3">
       <LanguageSwitcher />
       <div className="flex-1" />
       <SearchPill pool={pool.data} />
