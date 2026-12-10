@@ -196,14 +196,14 @@ data and answers the app's requests as the computer's API does, then sends the p
 ## The light engine on the phone (phase 4)
 
 The phone works out your level and how hard a text is itself, with a TypeScript port of the computer's engine
-(`frontend/src/local/engine.ts`, `leveltest.ts`): the vocabulary model, the starting estimate from hours and the level
-you chose or the exam you passed, the profile, the difficulty window and item scores, and the Level Lab's adaptive
-test. Its settings (the hours roadmap and vocabulary bands from `config/baselines.yaml`, the exams, the test's
-constants) come from the computer through `lingo phone export`, which also writes
+(`frontend/src/local/engine.ts`): the vocabulary model, the starting estimate from hours and the level
+you chose or the exam you passed, the profile, and the difficulty window and item scores. The Level Lab test itself
+runs on the computer only (it needs the AI that marks it); its results reach the phone with sync. The engine's settings
+(the hours roadmap and vocabulary bands from `config/baselines.yaml`, the exams) come from the computer through `lingo phone export`, which also writes
 `frontend/tests/fixtures/engine-cases.json`: the computer's own answers for a set of cases, which the phone's port must
 give too (`npm test` in `frontend/`). Level estimates stay ranges with a confidence value.
 
-Three things the phone can't make itself come from the computer as **packs**, fetched after each sync
+Two things the phone can't make itself come from the computer as **packs**, fetched after each sync
 (`POST /sync/phone/packs`, `app/sync/phone_packs.py`), or carried by the computer's sync files and its
 `packs.lingosync` in a shared folder when the two never meet (phase 6), and kept in a table of their own on the phone (not synced), each
 with a version so an unchanged one isn't sent again:
@@ -211,12 +211,10 @@ with a version so an unchanged one isn't sent again:
 | Pack | What | Used for |
 |---|---|---|
 | `ranks` | the frequency list (50,000 words) | a word's rank and how likely you know it, in lookups |
-| `level` | about 240 test words with their right meaning and three wrong ones, and made-up words, built from the computer's dictionary (kept in `data/cache/level-pack-*.json`) | the Level Lab on the phone |
 | `suggestions` | every item's level score, the first 300 suggestions of each shelf and Up next, as the computer ranked and presented them | the library shows each item's level; suggestions when the computer is out of reach |
 
 **Which answers where.** Your overview, the Level Lab overview and your starting point always come from the phone.
-The Level Lab test runs on the phone once it has the language's word pool (otherwise on the computer); a test started
-on one device is finished there. Setting your starting point and the suggestions go to the computer when it's in
+The Level Lab test runs on the computer only. Setting your starting point and the suggestions go to the computer when it's in
 reach (it weighs what you watched there and ranks with your taste) and come from the phone when it isn't, or when the
 phone is used alone: then the suggestions are the computer's last ranking, without what you've since watched,
 finished, dismissed or disliked, and with the texts the phone scored itself placed by score.
@@ -261,8 +259,8 @@ AES-256-GCM under a key PBKDF2-SHA256 (210,000 rounds) makes from the passphrase
 [`backend/app/sync/bundle.py`](../backend/app/sync/bundle.py); the phone writes and reads the same files
 (`frontend/src/local/bundle.ts`). Each file also says what its writer's log holds, so the device that reads it can
 write a reply with only what the writer lacks. A computer's file also carries the phone's packs for every language
-you learn (`"packs"`, about 0.3 MB a language), so a phone that only ever syncs through files has its word ranks,
-Level Lab pool and suggestions too; the phone keeps those whose version is new to it, and a computer ignores them.
+you learn (`"packs"`, about 0.3 MB a language), so a phone that only ever syncs through files has its word ranks
+and suggestions too; the phone keeps those whose version is new to it, and a computer ignores them.
 
 ```
 lingo changes export D:/to-phone.lingosync [--passphrase ...]   # everything (or --to <device>: what it lacks)

@@ -78,10 +78,11 @@ def _entries_file(folder: Path, name: str, items: list[dict[str, Any]]) -> str:
 
 def _normalise(value: Any) -> Any:
     """Leave out what legitimately differs: dictionary ranks (the computer's frequency lists) and word row numbers
-    (each device numbers its words itself), and the tracker file's path (on the computer)."""
+    (each device numbers its words itself), the tracker file's path (on the computer), and whether this device can run
+    the Level Lab test (only the computer can)."""
     if isinstance(value, dict):
         return {
-            k: _normalise(v) for k, v in value.items() if k != "tracker_path" and (k not in {"rank", "lexeme_id", "id"} or not isinstance(v, (int, type(None))))
+            k: _normalise(v) for k, v in value.items() if k not in {"tracker_path", "test"} and (k not in {"rank", "lexeme_id", "id"} or not isinstance(v, (int, type(None))))
         }
     if isinstance(value, list):
         return [_normalise(v) for v in value]
@@ -240,7 +241,7 @@ def test_the_phone_gets_its_packs_only_when_they_changed(client) -> None:
     with client.app.state.engine.connect() as conn, client.app.state.dict_engine.connect() as dict_conn:
         first = phone_packs.packs(cfg, conn, dict_conn, "de", {})
         assert first["suggestions"]["version"] and first["suggestions"]["body"]["columns"][0] == "gid"
-        assert first["level"] == {"version": None, "body": None}  # no dictionary here: the computer runs the test
+        assert "level" not in first  # the Level Lab test runs on the computer only: the phone gets no word pool
         again = phone_packs.packs(cfg, conn, dict_conn, "de", {n: (p or {}).get("version") for n, p in first.items()})
         assert again["suggestions"] is None
 

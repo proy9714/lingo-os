@@ -1,13 +1,15 @@
 // Packs from the computer for the phone's light engine (docs/SYNC.md, phase 4; backend/app/sync/phone_packs.py):
-// the frequency list, the Level Lab's word pool and the computer's latest suggestions. They're kept in the phone's
+// the frequency list and the computer's latest suggestions. They're kept in the phone's
 // database in a table of their own (phone_packs), which isn't synced: each device has its own.
 import type { LocalDb } from "./db.ts";
 
-export const PACK_NAMES = ["ranks", "level", "suggestions"] as const;
+export const PACK_NAMES = ["ranks", "suggestions"] as const;
 export type PackName = (typeof PACK_NAMES)[number];
 
 export function preparePacks(db: LocalDb): void {
   db.exec("CREATE TABLE IF NOT EXISTS phone_packs (name TEXT PRIMARY KEY, version TEXT NOT NULL, body TEXT NOT NULL)");
+  // the Level Lab's word pool, from when the phone ran the test itself: the test is the computer's alone now
+  db.run("DELETE FROM phone_packs WHERE name LIKE 'level.%'");
 }
 
 const parsed = new WeakMap<LocalDb, Map<string, { version: string; value: unknown }>>();

@@ -36,6 +36,8 @@ If asked for a mode that is not ready, say which phase delivers it and offer wha
 Useful read-only commands for any mode: `uv run --project backend lingo dict list --json` (installed dictionaries),
 `lingo level show --json` (recent Level Lab tests with every answer). `lingo level rescore` scores an older vocabulary
 test again with the current model as a dry run; add `--apply` only after the user says yes (docs/LEVEL_LAB.md).
+`lingo level simulate` measures the test's accuracy on simulated learners (no user data; read-only).
+The Level Lab test runs on the computer only, and only once the chosen AI passed its marking check in Settings → AI.
 `lingo changes status --json` and `lingo changes verify --json` show the change log every device keeps of the
 user's data and check that replaying it rebuilds the same data (docs/SYNC.md). Both are read-only.
 `lingo changes import` and `lingo changes folder` merge another device's changes into the user's data: run them only

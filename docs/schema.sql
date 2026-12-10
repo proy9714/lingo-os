@@ -136,7 +136,8 @@ CREATE TABLE assessment_items (
   seq              INTEGER NOT NULL,
   item_type        TEXT NOT NULL CHECK (item_type IN
                    ('yes_no','pseudo_word','meaning_choice','reading_input','dictation',
-                    'c_gap','comprehension_choice','imitation','grammar_choice')),
+                    'c_gap','comprehension_choice','imitation','grammar_choice',
+                    'meaning_typed','sentence_translation')),       -- 0012: the Level Lab test, version 3
   lexeme_id        INTEGER REFERENCES lexemes(id) ON DELETE SET NULL,
   difficulty       REAL,                                 -- IRT b-parameter (rank, speed, length ...)
   prompt_json      TEXT NOT NULL CHECK (json_valid(prompt_json)),

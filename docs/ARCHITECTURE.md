@@ -427,7 +427,7 @@ Hours alone are a weak signal. The first estimate is built in four layers, and e
 
    Learner channels often show on-screen subtitles and translations, so this layer is treated as an upper bound.
 3. **Bayesian combination.** The hours prior and the content evidence are combined into `(r50, k)` with a confidence value, weighted by how much evidence each language has. German has about 160 tracked videos, Spanish 13, and Japanese none, so Japanese relies on hours only.
-4. **Level Lab tests (§6.12).** Short adaptive tests replace guesses with measurements. Japanese needs them most, because it has no content evidence.
+4. **Level Lab tests (§6.12).** An adaptive test replaces guesses with measurements. Japanese needs them most, because it has no content evidence.
 
 Layers 1–3 produce a starting range, and layer 4 measures it. After that, how you use the app keeps the estimate current: lookups, finished and abandoned items, tutor turns, and the weekly `evolve` recalibration. Every estimate is shown as a range with a confidence value.
 
@@ -476,7 +476,7 @@ elicited-imitation checks of earlier versions were removed on 2026-12-03.
 
 | Test | What you do | Time | Why it is accurate |
 |---|---|---|---|
-| Test (vocabulary) | Adaptive test over the frequency list: pick each word's meaning from 4 options or say "I don't know", one tap per word. Cognates, transparent compounds and names are left out, so a word's rank really is its difficulty. Made-up words measure guessing; answer time separates recognised words from worked-out ones. It also gives the CEFR (or JLPT) band and the reading band. Details: [LEVEL_LAB.md](LEVEL_LAB.md). | 3–5 min | Each next word is the one with the most expected information about your (r50, k). The likelihood allows for slips, guesses and inference. The test stops when the 90% range is narrow enough. |
+| Test (vocabulary) | Adaptive test over the frequency list, easy words first, in three parts: pick each word's meaning from 4 options or say "I don't know"; type what words mean; translate short sentences built around test words. No grammar questions. Cognates, transparent compounds and names are left out, so a word's rank really is its difficulty. Made-up words measure guessing; answer time separates recognised words from worked-out ones. An AI that passed the marking check marks typed answers and translations. It also gives the CEFR (or JLPT) band. Runs on the computer only. Details: [LEVEL_LAB.md](LEVEL_LAB.md). | about 15 min | Each next word is the one that most narrows the vocabulary range. Typed and sentence answers can't be guessed; the marker's measured error is part of the model. The test stops when the 90% range is within ×1.5 and the band is settled, or at 100 questions. |
 
 **The model behind it**
 - Each skill has a latent ability **θ with a standard error** (`skill_estimates`).
@@ -491,7 +491,7 @@ elicited-imitation checks of earlier versions were removed on 2026-12-03.
 
 **What the app reports:** vocabulary size with an interval (for example *"≈ 4,300 words, 90% likely 3,800–4,900"*) and the band it suggests (*"B1, likely A2–B1"*). It never reports a single unexplained label.
 
-**Measured precision (simulations, version 2 of the vocabulary test).** A test of 33–50 words plus 7 made-up words recovers a simulated learner's vocabulary with a median error of about 10%, from beginners to 15,000 words and with guessing rates up to 60%, even when it starts from a badly wrong profile. Its 90% range is about ×1.9–2.4 wide (for example 1,400–3,100 around 2,100) and held the true value in 92–100% of runs. The range narrows with every retest, with lookup and reading evidence in the app, and with each official exam you add. The app always shows the range, not just the point estimate.
+**Measured precision (simulations, version 3 of the test).** See the table in [LEVEL_LAB.md](LEVEL_LAB.md#how-accurate-it-is): on simulated learners from beginners to 15,000 words, with guessing up to 60%, markers wrong up to 10% of the time and starting estimates off by up to ×4, the median error is about 10% (version 2: about 17%), the 90th-percentile error about 31% (version 2: 61%), and the 90% range, about ×1.6 wide, holds the true size about 90% of the time. The range narrows with every retest, with lookup and reading evidence in the app, and with each official exam you add. The app always shows the range, not just the point estimate.
 
 ---
 

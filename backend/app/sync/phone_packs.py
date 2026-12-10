@@ -1,12 +1,10 @@
 """What the phone's light engine needs from the computer besides the change log (docs/SYNC.md, phase 4).
 
 The phone works out your level, your starting estimate, how well you know a word and how hard a text is itself
-(frontend/src/local/engine.ts). Three things it can't make on its own come from the computer as packs, fetched while
+(frontend/src/local/engine.ts). Two things it can't make on its own come from the computer as packs, fetched while
 syncing and kept on the phone, each with a version so an unchanged one isn't sent again:
 
 * ``ranks.<lang>``        the frequency list (the 50,000 commonest words, commonest first): a word's rank;
-* ``level.<lang>``        a pool of Level Lab test words with their four meanings, and made-up words: the phone runs
-                          the adaptive vocabulary test from it (it has no dictionary to build the questions);
 * ``suggestions.<lang>``  the computer's latest ranking of each shelf and of Up next, and every item's level score:
                           the phone shows them when the computer is out of reach, and its library shows each item's
                           level as on the computer.
@@ -16,8 +14,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
-import random
 from functools import lru_cache
 from typing import Any
 
@@ -25,11 +21,8 @@ from sqlalchemy import Connection, text
 
 from app.config import AppConfig
 
-LEVEL_PACK_VERSION = 1
-LEVEL_POOL = 240  # test words, spread evenly over log rank from 20 to 30,000
-LEVEL_PSEUDO = 16  # made-up words
 FEED_DEPTH = 300  # suggestions kept per shelf
-NAMES = ("ranks", "level", "suggestions")
+NAMES = ("ranks", "suggestions")  # no Level Lab pack: the test runs only on the computer (docs/LEVEL_LAB.md)
 
 
 def _version(body: Any) -> str:
@@ -42,64 +35,6 @@ def ranks(lang: str) -> dict[str, Any]:
 
     words = list(top_words(lang))
     return {"version": _version(words), "body": {"words": words}}
-
-
-def _has_dictionary(dict_conn: Connection, lang: str) -> bool:
-    return bool(dict_conn.execute(text("SELECT 1 FROM dictionaries WHERE language_code = :l AND enabled = 1"), {"l": lang}).first())
-
-
-def build_level_pool(dict_conn: Connection, lang: str, seed: int = 1) -> dict[str, Any]:
-    """Test words at ranks spread over the whole frequency list, each with its right meaning and three wrong ones,
-    chosen the way the computer's own test chooses them (app/level/items.py)."""
-    from app.level import items as source
-    from app.level.vocab_test import OPTIONS
-
-    rng = random.Random(seed)
-    used: set[str] = set()
-    words: list[dict[str, Any]] = []
-    low, high = math.log(20), math.log(30_000)
-    for i in range(LEVEL_POOL):
-        target = int(math.exp(low + (high - low) * i / (LEVEL_POOL - 1)))
-        candidate = source.candidate_near(dict_conn, lang, target, used, max_scan=120)
-        if candidate is None:
-            continue
-        used.add(candidate.word.lower())
-        wrong = source.distractors(dict_conn, lang, candidate, used, rng)
-        if len(wrong) != OPTIONS - 1:
-            continue
-        options = [candidate.gloss, *wrong]
-        rng.shuffle(options)
-        words.append({"word": candidate.word, "reading": candidate.reading, "rank": candidate.rank, "gloss": candidate.gloss,
-                      "pos": candidate.pos, "options": options, "correct": options.index(candidate.gloss)})
-    pseudo: list[dict[str, Any]] = []
-    for _ in range(LEVEL_PSEUDO * 3):
-        if len(pseudo) >= LEVEL_PSEUDO:
-            break
-        fake = source.pseudo_word(dict_conn, lang, rng)
-        if not fake or fake.lower() in used:
-            continue
-        options = source.pseudo_options(dict_conn, lang, fake, used, rng)
-        if len(options) == OPTIONS:
-            used.add(fake.lower())
-            pseudo.append({"word": fake, "rank": None, "pseudo": True, "options": options, "correct": -1})
-    return {"pack": LEVEL_PACK_VERSION, "language": lang, "words": words, "pseudo": pseudo}
-
-
-def level(cfg: AppConfig, dict_conn: Connection, lang: str) -> dict[str, Any] | None:
-    """The Level Lab pool for a language (None without a dictionary). Building it takes a while, so it's kept in
-    the data folder; delete data/cache/level-pack-*.json to build it again."""
-    if not _has_dictionary(dict_conn, lang):
-        return None
-    path = cfg.data_dir / "cache" / f"level-pack-{lang}-v{LEVEL_PACK_VERSION}.json"
-    if path.exists():
-        body = json.loads(path.read_text(encoding="utf-8"))
-    else:
-        body = build_level_pool(dict_conn, lang)
-        if len(body["words"]) < 60:
-            return None  # too few usable words: the phone asks the computer instead
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
-    return {"version": _version(body), "body": body}
 
 
 SCORE_COLUMNS = ("coverage", "expected_unknown", "unknown_density", "i1_score", "band", "estimated", "profile_version")
@@ -144,7 +79,6 @@ def packs(cfg: AppConfig, conn: Connection, dict_conn: Connection, lang: str, ha
     out: dict[str, Any] = {}
     makers = {
         "ranks": lambda: ranks(lang),
-        "level": lambda: level(cfg, dict_conn, lang),
         "suggestions": lambda: suggestions(conn, lang),
     }
     for name, make in makers.items():

@@ -27,6 +27,8 @@ from app.ai.providers import LLMRequest, LLMResponse, ProviderError, make_provid
 from app.db import settings_store
 
 CHOICE_KEY = "ai.choice"  # app_settings: {"provider": "auto" | name, "models": {name: {tier: model}}}
+CUSTOM = "custom"  # the provider set up in Settings: any OpenAI-compatible API, its address and model chosen there
+CUSTOM_KEY = "ai.custom"  # app_settings: {"base_url": ..., "model": ...}
 TIERS = ("fast", "smart")
 
 PROMPTS = Path(__file__).parent / "prompts"
@@ -89,7 +91,45 @@ class Gateway:
     def __init__(self, cfg: AIConfig, engine: Engine, transport: httpx.BaseTransport | None = None) -> None:
         self.cfg = cfg
         self.engine = engine
+        self._transport = transport
         self.providers = {name: make_provider(p, transport) for name, p in cfg.providers.items()}
+        self._apply_custom(self.custom())
+
+    # ------------------------------------------------------------------ the provider set up in Settings
+
+    def custom(self) -> dict[str, str]:
+        """The custom provider's address and model, as saved in Settings ({} when not set up)."""
+        if CUSTOM not in self.cfg.providers:
+            return {}
+        try:
+            with self.engine.connect() as conn:
+                saved = settings_store.get(conn, CUSTOM_KEY, {}) or {}
+        except Exception:  # noqa: BLE001 - no settings table (a bare test database)
+            saved = {}
+        return {k: str(saved[k]) for k in ("base_url", "model") if saved.get(k)}
+
+    def set_custom(self, base_url: str, model: str) -> dict[str, str]:
+        """Save the custom provider's address and model; it works at once."""
+        if CUSTOM not in self.cfg.providers:
+            raise ValueError("this setup has no custom provider (config/llm.yaml)")
+        base_url, model = base_url.strip().rstrip("/"), model.strip()
+        if base_url and not base_url.startswith(("http://", "https://")):
+            raise ValueError("The address should start with http:// or https://, for example http://localhost:11434/v1")
+        value = {"base_url": base_url[:300], "model": model[:120]}
+        with self.engine.begin() as conn:
+            settings_store.put(conn, CUSTOM_KEY, value)
+        self._apply_custom({k: v for k, v in value.items() if v})
+        return self.custom()
+
+    def _apply_custom(self, saved: dict[str, str]) -> None:
+        base = self.cfg.providers.get(CUSTOM)
+        if base is None:
+            return
+        model = saved.get("model")
+        provider = replace(base, base_url=saved.get("base_url") or None, default_model=model or None,
+                           models={"fast": model, "smart": model} if model else {})
+        self.cfg.providers[CUSTOM] = provider
+        self.providers[CUSTOM] = make_provider(provider, self._transport)
 
     # ------------------------------------------------------------------ status
 
@@ -99,6 +139,10 @@ class Gateway:
             return None, f"provider '{name}' is not configured in config/llm.yaml"
         if self.cfg.local_only and not provider.is_local:
             return None, f"local-only mode is on and '{name}' is a cloud provider"
+        if name == CUSTOM and not provider.base_url:
+            return None, "the custom provider has no address yet (Settings → AI)"
+        if name == CUSTOM and not provider.default_model:
+            return None, "the custom provider has no model yet (Settings → AI)"
         reason = provider.unavailable_reason()
         return (None, reason) if reason else (provider, None)
 

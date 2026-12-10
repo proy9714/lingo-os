@@ -552,3 +552,25 @@ def pseudo_word(dict_conn: Connection, lang: str, rng: random.Random) -> str | N
         if low <= len(word) <= high and not _is_real(dict_conn, lang, word):
             return word.capitalize() if lang == "de" and rng.random() < 0.5 else word
     return None
+
+
+# ------------------------------------------------------------------ every meaning, for marking a typed answer
+
+
+def meanings(dict_conn: Connection, lang: str, word: str, reading: str = "") -> list[str]:
+    """Every everyday and specialised meaning the dictionary gives this word, as short English pieces ('page',
+    'side', 'to write'): a typed answer that matches one of them is right without asking the AI. Rare, archaic and
+    vulgar senses are left out, so an answer that only fits one of those goes to the AI."""
+    found = _lookup_terms(dict_conn, lang, _variants(lang, [word]), reading, 6)
+    out: list[str] = []
+    for entry in found["entries"]:
+        if entry["via_inflection"] or entry["term"].lower() != word.lower():
+            continue
+        for raw in entry["glosses"]:
+            if raw.lower().lstrip().startswith(POINTERS):
+                continue
+            for part in PAREN.sub("", raw).replace("…", "").split(";"):
+                part, tier = _strip_tags(part.strip(" ;,."))
+                if tier < 2:
+                    out.extend(_synonyms(part))
+    return list(dict.fromkeys(out))

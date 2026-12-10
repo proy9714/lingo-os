@@ -1,14 +1,15 @@
+import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import { useActiveLanguage, useLevelMutation, useLevelOverview } from "../api/hooks";
-import type { LevelOverview, VocabBand, VocabResult, VocabStep, VocabTestWord } from "../api/types";
+import type { LevelOverview, VocabBand, VocabItem, VocabResult, VocabStep, VocabTestWord } from "../api/types";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
 
 type Mode = { kind: "overview" } | { kind: "test"; id: number; step: VocabStep };
 
-/** The Level Lab: one short adaptive test (the vocabulary test), and what it says about your level. */
+/** The Level Lab: one adaptive test, on the computer, and what it says about your level. */
 export function LevelPage() {
   const { code, language } = useActiveLanguage();
   const overview = useLevelOverview(code);
@@ -26,7 +27,7 @@ export function LevelPage() {
       <header className="px-1 pt-1">
         <h1 className="text-[28px] font-bold tracking-tight">Level Lab · {language?.name}</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-          One short adaptive test replaces the hours-only guess. Every result is a range, never an exact number.
+          One adaptive test replaces the hours-only guess. Every result is a range, never an exact number.
         </p>
       </header>
       {overview.isPending ? (
@@ -37,23 +38,18 @@ export function LevelPage() {
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))]">
           <SummaryCard data={overview.data} />
           <Panel aria-labelledby="t-test">
-            <PanelTitle id="t-test" aside={<Chip>about 4 minutes</Chip>}>
+            <PanelTitle id="t-test" aside={<Chip>about 15 minutes</Chip>}>
               Test
             </PanelTitle>
             <VocabSummary data={overview.data} />
             <p className="mt-3 text-sm leading-relaxed text-ink-2">
-              Pick the meaning of each word, or say you don't know it: one tap per word. Each next word is the one that tells
-              the most about your level, so it settles in about 40 words. Cognates and easy compounds are left out, and a few
-              made-up words catch guessing. It gives your vocabulary size, your CEFR band and your reading level.
+              Three parts, easy words first: pick the meaning of each word, then type what words mean, then translate a few
+              short sentences. Each next word is the one that narrows your result the most, and the test goes on until the
+              range is narrow or it reaches 100 questions. Cognates and easy compounds are left out, and a few made-up words
+              catch guessing. An AI you choose in Settings marks the typed answers and translations.
             </p>
             {start.isError && <p role="alert" className="mt-2 text-sm text-red-200">{start.error.message}</p>}
-            {overview.data.test_ready === false ? (
-              // a phone used on its own without the word pool (docs/PEERS.md, phase B builds it on the phone)
-              <p className="well mt-4 rounded-xl px-3 py-2.5 text-sm text-ink-2">
-                The phone can't build this test on its own yet: it needs word ranks it doesn't have yet. A computer you pair
-                (optional, under Settings) sends them once; then the phone tests you on its own.
-              </p>
-            ) : (
+            {overview.data.test.ready ? (
               <Button
                 variant="primary"
                 className="mt-4 w-full"
@@ -62,6 +58,15 @@ export function LevelPage() {
               >
                 {start.isPending ? "Preparing…" : overview.data.skills.vocabulary ? "Retake the test" : "Start the test"}
               </Button>
+            ) : (
+              <div className="well mt-4 rounded-xl px-3 py-2.5 text-sm text-ink-2" role="status">
+                <p>{overview.data.test.reason}</p>
+                {overview.data.test.where === "computer" && (
+                  <Link to="/settings" hash="ai" className="mt-1.5 inline-block font-semibold text-accent hover:underline">
+                    Open Settings → AI
+                  </Link>
+                )}
+              </div>
             )}
           </Panel>
         </div>
@@ -167,8 +172,9 @@ function ReadingFromVocabulary({ data }: { data: LevelOverview }) {
 
 function TestRunner({ lang, id, initial, onExit }: { lang: string; id: number; initial: VocabStep; onExit: () => void }) {
   const [step, setStep] = useState<VocabStep>(initial);
-  const answer = useLevelMutation((v: { itemId: number; choice: number | null; ms: number | null }) =>
-    api.vocabTestAnswer(id, v.itemId, v.choice, v.ms),
+  const [text, setText] = useState("");
+  const answer = useLevelMutation((v: { itemId: number; choice?: number | null; text?: string | null; ms: number | null }) =>
+    api.vocabTestAnswer(id, v.itemId, { choice: v.choice, text: v.text }, v.ms),
   );
   const finish = useLevelMutation(() => api.vocabTestFinish(id));
   const busy = answer.isPending || finish.isPending;
@@ -176,10 +182,13 @@ function TestRunner({ lang, id, initial, onExit }: { lang: string; id: number; i
   // How long each answer takes: a word you know is recognised at once, one you work out takes longer.
   const shownAt = useRef(0);
   const untimed = useRef(false);
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 
   useEffect(() => {
     shownAt.current = performance.now();
     untimed.current = document.visibilityState !== "visible";
+    setText("");
+    field.current?.focus();
   }, [item?.id]);
 
   useEffect(() => {
@@ -190,26 +199,28 @@ function TestRunner({ lang, id, initial, onExit }: { lang: string; id: number; i
     return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
 
-  const choose = useCallback(
-    (choice: number | null) => {
+  const send = useCallback(
+    (value: { choice?: number | null; text?: string | null }) => {
       if (!item || busy) return;
       const ms = untimed.current ? null : Math.round(performance.now() - shownAt.current);
-      answer.mutate({ itemId: item.id, choice, ms }, { onSuccess: setStep });
+      answer.mutate({ itemId: item.id, ...value, ms }, { onSuccess: setStep });
     },
     [item, busy, answer],
   );
 
   useEffect(() => {
-    if (!item) return;
+    if (!item || item.kind !== "choice") return;
+    const options = item.options ?? [];
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const n = Number(event.key);
-      if (n >= 1 && n <= item.options.length) choose(n - 1);
-      else if (event.key === "0" || event.key.toLowerCase() === "n" || event.key === "?") choose(null);
+      if (n >= 1 && n <= options.length) send({ choice: n - 1 });
+      else if (event.key === "0" || event.key.toLowerCase() === "n" || event.key === "?") send({ choice: null });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [item, choose]);
+  }, [item, send]);
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -226,36 +237,115 @@ function TestRunner({ lang, id, initial, onExit }: { lang: string; id: number; i
         item && (
           <Panel className="glass-strong flex flex-col items-center gap-6 py-10 text-center">
             <div className="w-full max-w-sm">
-              <ProgressBar value={Math.min(1, item.answered / item.typical_length)} label="Test progress" />
+              <p className="mb-2 text-xs font-semibold text-ink-2">
+                {item.stage.extra ? "Narrowing it down" : `Part ${item.stage.number} of ${item.stage.of}`} · {item.stage.name}
+              </p>
+              <ProgressBar value={progress(item)} label="Test progress" />
               <p className="mt-2 text-xs text-ink-3">
-                {item.answered} words answered · usually {item.typical_length - 10}–{item.typical_length + 5}
+                {item.answered} answered · at most {item.max}
+                {item.precision && ` · range ×${item.precision.ratio.toFixed(1)} wide, stops at ×${item.precision.target}`}
               </p>
             </div>
-            <div lang={lang} className="text-5xl font-bold tracking-tight" aria-live="polite">
-              {item.word}
-            </div>
-            <p className="text-sm text-ink-2">What does it mean?</p>
-            <div className="grid w-full max-w-lg gap-2 sm:grid-cols-2" role="group" aria-label="Meanings">
-              {item.options.map((option, index) => (
-                <button
-                  key={`${item.id}-${index}`}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => choose(index)}
-                  className="flex min-h-12 items-center rounded-xl border border-white/16 bg-white/6 px-3 py-2 text-left text-sm text-ink transition hover:bg-white/12 disabled:opacity-50"
-                >
-                  <kbd className="mr-2.5 font-sans text-xs text-ink-3">{index + 1}</kbd>
-                  {option}
-                </button>
-              ))}
-            </div>
-            <Button variant="secondary" className="w-full max-w-lg" disabled={busy} onClick={() => choose(null)}>
-              I don't know this word <kbd className="ml-2 font-sans text-xs text-ink-3">0</kbd>
-            </Button>
-            <p className="max-w-md text-xs leading-relaxed text-ink-3">
-              Only pick a meaning you recognise: a lucky guess makes the result less accurate, and a few made-up words are mixed
-              in to see how often you guess. How quickly you answer counts a little too.
-            </p>
+
+            {item.kind === "sentence" ? (
+              <div lang={lang} className="max-w-xl text-2xl font-semibold leading-snug" aria-live="polite">
+                {item.sentence}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-1" aria-live="polite">
+                <div lang={lang} className="text-5xl font-bold tracking-tight">
+                  {item.word}
+                </div>
+                {item.reading && (
+                  <div lang={lang} className="text-sm text-ink-3">
+                    {item.reading}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {item.kind === "choice" ? (
+              <>
+                <p className="text-sm text-ink-2">What does it mean?</p>
+                <div className="grid w-full max-w-lg gap-2 sm:grid-cols-2" role="group" aria-label="Meanings">
+                  {(item.options ?? []).map((option, index) => (
+                    <button
+                      key={`${item.id}-${index}`}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => send({ choice: index })}
+                      className="flex min-h-12 items-center rounded-xl border border-white/16 bg-white/6 px-3 py-2 text-left text-sm text-ink transition hover:bg-white/12 disabled:opacity-50"
+                    >
+                      <kbd className="mr-2.5 font-sans text-xs text-ink-3">{index + 1}</kbd>
+                      {option}
+                    </button>
+                  ))}
+                </div>
+                <Button variant="secondary" className="w-full max-w-lg" disabled={busy} onClick={() => send({ choice: null })}>
+                  I don't know this word <kbd className="ml-2 font-sans text-xs text-ink-3">0</kbd>
+                </Button>
+                <p className="max-w-md text-xs leading-relaxed text-ink-3">
+                  Only pick a meaning you recognise: a lucky guess makes the result less accurate, and a few made-up words are
+                  mixed in to see how often you guess. How quickly you answer counts a little too.
+                </p>
+              </>
+            ) : (
+              <form
+                className="flex w-full max-w-lg flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (text.trim()) send({ text: text.trim() });
+                }}
+              >
+                <label className="text-sm text-ink-2" htmlFor="level-answer">
+                  {item.kind === "typed" ? "What does it mean? Type it in English." : "What does it say? Translate it into English."}
+                </label>
+                {item.kind === "typed" ? (
+                  <input
+                    id="level-answer"
+                    ref={field}
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={200}
+                    value={text}
+                    disabled={busy}
+                    onChange={(e) => setText(e.target.value)}
+                    className="min-h-12 rounded-xl border border-white/16 bg-black/30 px-3 text-center text-lg text-ink outline-none focus:border-accent/60"
+                  />
+                ) : (
+                  <textarea
+                    id="level-answer"
+                    ref={field}
+                    rows={3}
+                    maxLength={600}
+                    value={text}
+                    disabled={busy}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (text.trim()) send({ text: text.trim() });
+                      }
+                    }}
+                    className="rounded-xl border border-white/16 bg-black/30 px-3 py-2 text-ink outline-none focus:border-accent/60"
+                  />
+                )}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Button type="submit" variant="primary" disabled={busy || !text.trim()}>
+                    {answer.isPending ? "Marking…" : "Send"}
+                  </Button>
+                  <Button type="button" variant="secondary" disabled={busy} onClick={() => send({ text: null })}>
+                    {item.kind === "typed" ? "I don't know this word" : "I can't translate it"}
+                  </Button>
+                </div>
+                <p className="text-xs leading-relaxed text-ink-3">
+                  {item.kind === "typed"
+                    ? "Any meaning in your own words counts; spelling doesn't matter. Your AI marks it."
+                    : "Rough is fine: what counts is whether the meaning of each word comes across. Your AI marks it."}
+                </p>
+              </form>
+            )}
+
             {answer.isError && (
               <p role="alert" className="text-sm text-red-200">
                 {answer.error.message}
@@ -268,7 +358,7 @@ function TestRunner({ lang, id, initial, onExit }: { lang: string; id: number; i
                 onClick={() => finish.mutate(undefined, { onSuccess: setStep })}
                 className="text-xs text-ink-3 underline hover:text-ink-2"
               >
-                Finish now with a wider range
+                Finish now (the result is kept, but it is less precise)
               </button>
             )}
           </Panel>
@@ -276,6 +366,15 @@ function TestRunner({ lang, id, initial, onExit }: { lang: string; id: number; i
       )}
     </div>
   );
+}
+
+/** How far along the test is: the planned parts, then how close the range is to narrow enough (or the cap). */
+function progress(item: VocabItem): number {
+  const byCount = item.answered / item.max;
+  if (!item.precision) return Math.min(1, byCount);
+  const { ratio, target } = item.precision;
+  const byWidth = ratio <= target ? 1 : Math.max(0, 1 - Math.log(ratio / target) / Math.log(8));
+  return Math.min(1, Math.max(byCount, byWidth * 0.95));
 }
 
 const BAND_LABEL = (from: number, to: number) => (from <= 1 ? `top ${to / 1000}k` : `${(from - 1) / 1000}k–${to / 1000}k`);
@@ -314,10 +413,12 @@ function KnowledgeCurve({ curve, compact = false }: { curve: VocabBand[]; compac
 }
 
 const OUTCOMES: { key: VocabTestWord["outcome"][]; title: string }[] = [
-  { key: ["knew"], title: "Words you knew" },
-  { key: ["worked out"], title: "Right, but slowly (worked out or half-known)" },
+  { key: ["knew", "understood"], title: "Words you knew" },
+  { key: ["worked out", "partly"], title: "Half-known (right but slowly, or partly right)" },
   { key: ["missed", "didn't know"], title: "Words to look out for" },
 ];
+
+const KIND_LABEL: Record<string, string> = { choice: "Picked the meaning", typed: "Typed the meaning", sentence: "In sentences" };
 
 function VocabResultCard({ step, onExit }: { step: Extract<VocabStep, { done: true }>; onExit: () => void }) {
   if (step.abandoned || !step.result) {
@@ -340,7 +441,24 @@ function VocabResultCard({ step, onExit }: { step: Extract<VocabStep, { done: tr
           90% likely between {r.low.toLocaleString("en")} and {r.high.toLocaleString("en")} known words (dictionary forms)
         </p>
         <BandLine band={r.band} low={r.band_low} high={r.band_high} jlpt={r.jlpt} jlptLow={r.jlpt_low} jlptHigh={r.jlpt_high} />
-        <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
+        {r.band_probability != null && r.band && (
+          <p className="mt-1 text-xs text-ink-3">{Math.round(r.band_probability * 100)}% likely to be {r.band}.</p>
+        )}
+        {r.precision && <PrecisionNote precision={r.precision} />}
+        {r.by_kind && (
+          <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
+            {(["choice", "typed", "sentence"] as const).map((kind) => {
+              const tally = r.by_kind?.[kind];
+              return (
+                <div key={kind} className="well rounded-xl p-3">
+                  <dt className="text-xs text-ink-3">{KIND_LABEL[kind]}</dt>
+                  <dd className="mt-1 font-semibold">{tally ? `${tally.right} of ${tally.asked}` : "–"}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        )}
+        <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
           <div className="well rounded-xl p-3">
             <dt className="text-xs text-ink-3">Words answered</dt>
             <dd className="mt-1 font-semibold">{r.words_answered}</dd>
@@ -388,9 +506,13 @@ function VocabResultCard({ step, onExit }: { step: Extract<VocabStep, { done: tr
                   </summary>
                   <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
                     {words.map((w) => (
-                      <li key={w.word} className="flex gap-2">
-                        <span className="font-semibold">{w.word}</span>
-                        <span className="truncate text-ink-2">{w.meaning}</span>
+                      <li key={`${w.kind}-${w.word}`} className="flex min-w-0 flex-col" title={w.sentence ?? undefined}>
+                        <span className="flex gap-2">
+                          <span className="font-semibold">{w.word}</span>
+                          <span className="truncate text-ink-2">{w.meaning}</span>
+                        </span>
+                        {w.answer && w.kind === "typed" && <span className="truncate text-xs text-ink-3">you wrote “{w.answer}”</span>}
+                        {w.kind === "sentence" && <span className="text-xs text-ink-3">in a sentence</span>}
                       </li>
                     ))}
                   </ul>
@@ -399,14 +521,31 @@ function VocabResultCard({ step, onExit }: { step: Extract<VocabStep, { done: tr
             })}
           </div>
           <p className="mt-3 text-xs leading-relaxed text-ink-3">
-            Words you recognised at once are now marked known, ones you got right slowly familiar; the rest come back in
-            what you read and watch. Retake the test in a few weeks.
+            Words you recognised at once or explained right are now marked known, half-known ones familiar; the rest come back
+            in what you read and watch. Retake the test in a few weeks.
           </p>
         </Panel>
       )}
 
       <Button onClick={onExit}>Back to Level Lab</Button>
     </div>
+  );
+}
+
+/** How precise the range came out, and why the test stopped. */
+function PrecisionNote({ precision }: { precision: NonNullable<VocabResult["precision"]> }) {
+  const why =
+    precision.stop === "precise"
+      ? "The test stopped once the range was this narrow and your band was settled."
+      : precision.stop === "cap"
+        ? "The test reached its 100 questions: your answers vary more than usual, so the range stays a little wider."
+        : precision.stop === "early"
+          ? "You ended the test early, so this range is wider than a full test would give."
+          : "The test asked everything it planned.";
+  return (
+    <p className={cx("mt-2 text-xs", precision.stop === "early" ? "text-warn" : "text-ink-3")}>
+      Range ×{precision.ratio.toFixed(2)} wide (high ÷ low). {why}
+    </p>
   );
 }
 

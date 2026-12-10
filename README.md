@@ -61,7 +61,8 @@ seconds later, so you see how hard a video or article is before you open it.
   native voice reading it aloud. Save it with the sentence you met it in.
 - **Words move up on their own**: a word you keep meeting without looking it up goes from learning to familiar to known,
   and you can move it back.
-- **Level Lab**: short tests (vocabulary, reading, listening, speaking) that give your level as a range.
+- **Level Lab**: an adaptive test (multiple choice, typed meanings, sentence translation; marked by the AI you choose) that
+  gives your vocabulary size and CEFR/JLPT band as a range. It runs on the computer.
 - **Speak**: an AI tutor that talks at your level (optional: Gemini, Claude or ChatGPT), and shadowing practice.
 - **Player extras**: an A–B loop, English under each line (YouTube's captions or your AI provider's translation),
   furigana for Japanese, and **Whisper** transcripts made on your computer for videos without captions.
@@ -115,7 +116,8 @@ stop it. Next time, `npm run start` is all you need.
    what it needs for it, a language model and a dictionary (about 10 to 70 MB), in the background. Add more languages
    any time in **Settings → Languages**, or with the **+** next to the language buttons at the top.
 2. Tell it where you're starting from: a level you choose, the hours you've already spent on the language, your
-   Immersion Tracker history, or nothing at all. For a measured start, take the 5-minute vocabulary test in **Level**.
+   Immersion Tracker history, or nothing at all. For a measured start, take the test in **Level** (about 15 minutes; it needs
+   an AI set up in **Settings → AI**).
    Set your daily goal in **Settings**.
 3. Go to **Today** or **Watch**. Suggestions are found in the background in your first minutes; they appear as they're
    found.

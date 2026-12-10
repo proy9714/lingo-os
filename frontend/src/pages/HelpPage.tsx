@@ -286,7 +286,8 @@ const TOPICS: Topic[] = [
               Everything (suggestions, words, time, level) is kept separately for each language, and the colours change with it.
             </>,
             <>
-              <strong className="text-ink">Take the test</strong> (optional, about 4 minutes): <Go to="/level">Level</Go> → Test.
+              <strong className="text-ink">Take the test</strong> (optional, about 15 minutes, on the computer with an AI set up):{" "}
+              <Go to="/level">Level</Go> → Test.
               Without it the app guesses your level from your hours, which is rougher.
             </>,
             <>
@@ -926,13 +927,15 @@ const TOPICS: Topic[] = [
       <>
         <p>
           Before you take the test, your level is estimated from your hours, which is a rough guide. <Go to="/level">Level</Go> (the Level
-          Lab) has one short test you take yourself, in about 4 minutes:
+          Lab) has one test you take yourself on the computer, in about 15 minutes. It needs an AI to mark your answers: choose one in
+          Settings → AI and run its check for the Level Lab first.
         </p>
         <Bullets>
           {[
-            "Pick the meaning of each word, or say you don't know it. Each next word is the one that tells the most about your level.",
+            "Three parts, easy words first: pick the meaning of each word, type what words mean, then translate a few short sentences. No grammar questions.",
+            "Each next word is the one that narrows your result the most. It stops once the range is narrow and your band is settled, or at 100 questions.",
             "A few made-up words are mixed in to see how often you guess, and how quickly you answer counts a little.",
-            "It gives your vocabulary size, your CEFR band (and JLPT for Japanese) and your reading level.",
+            "It gives your vocabulary size, your CEFR band (and JLPT for Japanese) and how well you read words in context.",
           ]}
         </Bullets>
         <p>
@@ -1131,7 +1134,8 @@ const TOPICS: Topic[] = [
           {[
             "Finding new videos and articles at your level, ranking them, and working out a podcast episode's level: a paired computer does it, or add your own texts.",
             "Saving podcast episodes to listen offline: a computer saves them for now.",
-            "Word ranks and the vocabulary test: they come from a computer, once, until the phone gets its own.",
+            "Word ranks: they come from a computer, once, until the phone gets its own.",
+            "The Level Lab test: it runs on the computer, with the AI that marks it. Its result reaches the phone with the next sync.",
             "AI explanations and the tutor: they use the AI set up on a computer.",
             "Shadowing: your recordings are kept and scored on a computer for now.",
             "Adding videos, books and PDFs, and manga: a computer adds them. Texts, web articles, .txt files and podcasts the phone adds itself.",

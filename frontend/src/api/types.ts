@@ -525,7 +525,17 @@ export interface VocabResult {
   /** How much of each frequency band you know: an estimate with its 90% range, and what you answered there. */
   curve?: VocabBand[];
   words?: VocabTestWord[];
+  /** Version 3 on: how sure the likeliest band is, how precise the range came out, and how each kind of question went. */
+  band_probability?: number;
+  precision?: { ratio: number; target: number; stop: "precise" | "cap" | "done" | "early" | null; precise: boolean };
+  by_kind?: Partial<Record<QuestionKind, { asked: number; right: number }>>;
+  /** Share of the words in translated sentences whose meaning came across. */
+  in_context?: number | null;
+  marker?: { provider: string; label: string; model: string } | null;
+  marker_error?: number;
 }
+
+export type QuestionKind = "choice" | "typed" | "sentence";
 
 export interface VocabBand {
   from: number;
@@ -541,7 +551,11 @@ export interface VocabTestWord {
   word: string;
   rank: number;
   meaning: string | null;
-  outcome: "knew" | "worked out" | "missed" | "didn't know";
+  outcome: "knew" | "worked out" | "missed" | "didn't know" | "partly" | "understood";
+  kind?: QuestionKind;
+  /** What you typed (a meaning or a translation). */
+  answer?: string;
+  sentence?: string;
 }
 
 export interface SkillEstimate {
@@ -558,18 +572,54 @@ export interface LevelOverview {
   hours_estimate: HoursEstimate;
   skills: Record<string, SkillEstimate>;
   history: { id: number; skill: string; method: string; result: Record<string, unknown>; finished_at: string }[];
-  /** Set (false) only on a phone used on its own with no word pool for the language yet (the computer always can). */
-  test_ready?: false;
+  /** Whether the test can start here: only on the computer, with an AI that passed the marking check. */
+  test: LevelTestLock;
+}
+
+export interface LevelCheck {
+  provider: string;
+  label: string;
+  model: string;
+  passed: boolean;
+  agreement: number;
+  verdicts: number;
+  misses: number;
+  sentence_ok: boolean;
+  sample_sentence: string | null;
+  missed: { kind: QuestionKind; word: string; answer: string; expected: string; got: string }[];
+  checked_at: string;
+}
+
+export interface LevelTestLock {
+  ready: boolean;
+  reason?: string | null;
+  where: "computer" | "phone";
+  marker?: { provider: string; label: string; model: string } | null;
+  check?: LevelCheck | null;
+}
+
+export interface LevelChecks {
+  marker: { provider: string; label: string; model: string } | null;
+  pass_at: number;
+  languages: (LevelTestLock & { language: string })[];
 }
 
 export interface VocabItem {
   id: number;
   seq: number;
-  word: string;
-  /** Four meanings; one is right (none, for a made-up word). */
-  options: string[];
+  kind: QuestionKind;
+  /** The word (multiple choice and typed meanings). */
+  word?: string;
+  reading?: string;
+  /** Four meanings; one is right (none, for a made-up word). Multiple choice only. */
+  options?: string[];
+  /** The sentence to translate. */
+  sentence?: string;
   answered: number;
-  typical_length: number;
+  max: number;
+  stage: { number: number | null; of: number; name: string; extra: boolean };
+  /** The 90% range's width so far (high / low), and the width the test stops at. */
+  precision?: { ratio: number; target: number };
 }
 
 export type VocabStep =
@@ -868,6 +918,11 @@ export interface AiProvider {
   defaults: Record<"fast" | "smart", string>;
   models: Record<"fast" | "smart", string>;
   chosen: Partial<Record<"fast" | "smart", string>>;
+  /** The provider set up in Settings: any OpenAI-compatible API, by address and model. */
+  custom?: boolean;
+  base_url?: string;
+  model?: string;
+  local?: boolean;
 }
 
 export interface AiProviders {

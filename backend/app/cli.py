@@ -1168,5 +1168,31 @@ def release_publish(
         console.print(f"[green]Published v{result['version']}[/]: {result['url']}")
 
 
+@level_app.command("simulate")
+def level_simulate(
+    learners: int = typer.Option(200, "--learners", min=10, max=5000, help="How many simulated learners."),
+    seed: int = typer.Option(1, "--seed", help="Which set of simulated learners."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+) -> None:
+    """How precise the Level Lab test is, on simulated learners: version 3 against version 2 and a typed-only variant,
+    on the same learners (read-only; nothing is asked of any AI). Takes a few minutes."""
+    import os
+
+    from app.level import model, simulate
+
+    cfg = load_config()
+    out = simulate.compare(model.PLANS, n=learners, seed=seed, baselines=cfg.baselines, workers=os.cpu_count() or 1)
+    if as_json:
+        _emit_json(out)
+        return
+    console.print(f"[bold]Level Lab test on {learners} simulated learners[/]")
+    for name, r in out["plans"].items():
+        console.print(
+            f"  {name:14} range holds the truth {100 * r['coverage']:.0f}% · error {r['median_error_pct']}% "
+            f"(1 in 10 over {r['p90_error_pct']}%) · range ×{r['median_ratio']} · band right {100 * r['band_right']:.0f}% · "
+            f"{r['median_questions']:.0f} questions, about {r['median_minutes']} min"
+        )
+
+
 if __name__ == "__main__":
     app()

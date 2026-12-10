@@ -1,5 +1,5 @@
 # AI routing (ARCHITECTURE §8). Feature code names a task, never a provider.
-# Pick the provider in Settings → AI explanations (Gemini, Claude or ChatGPT). "Auto" uses the first one below that
+# Pick the provider in Settings → AI explanations (Gemini, Claude, ChatGPT, or any OpenAI-compatible API). "Auto" uses the first one below that
 # has a key. Keys come from .env (or are pasted in Settings, which writes them there).
 # Each task asks for a "fast" model (quick look-ups) or a "smart" one (deeper work); each provider says which model
 # that is, and you can pick other models per provider in Settings.
@@ -33,6 +33,10 @@ providers:
     default_model: gpt-5-mini
     # prices:                              # optional, on any provider: USD per million tokens, for the usage estimate
     #   gpt-5-mini: { in: 0.0, out: 0.0 }   # fill in from the provider's pricing page
+  custom:
+    label: Other (OpenAI-compatible)       # any /chat/completions API: OpenRouter, Groq, Ollama, LM Studio …
+    kind: openai_compatible                # its address and model are set in Settings, not here
+    api_key_env: CUSTOM_AI_API_KEY         # not needed for a server on this computer
   # local:                                 # optional: any OpenAI-compatible server, used when the chosen one fails
   #   kind: ollama                         # or openai_compatible (OpenRouter, Groq, LM Studio…) with base_url + api_key_env
   #   base_url: http://localhost:11434/v1
@@ -47,6 +51,8 @@ tasks:
   content.tagging:       { tier: fast }
   content.translate:     { tier: fast, temperature: 0.2, thinking: "off", timeout: 60 }
   level.speaking_rubric: { tier: smart, temperature: 0 }
+  level.grade:           { tier: smart, temperature: 0, timeout: 90 }     # Level Lab: marks typed meanings and translations
+  level.sentence:        { tier: smart, temperature: 0.8, timeout: 90 }   # Level Lab: writes sentences around test words
   profile.evolve:        { tier: smart }
 
 stt:

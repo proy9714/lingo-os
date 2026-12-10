@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import math
-import random
 
 import numpy as np
 
 from app.engine.vocab_model import expected_vocabulary, p_known, solve_r50
+from app.level import model, simulate
 from app.level import vocab_test as vt
 from app.level.items import is_cognate, quiz_gloss
 
@@ -27,54 +27,50 @@ def test_solve_r50_inverts_expected_vocabulary() -> None:
 
 # ------------------------------------------------------------------ simulated learners
 
-
-def _learner_answer(rng: random.Random, rank: int, r50: float, k: float, guess: float) -> dict:
-    if rng.random() < 1 / (1 + (rank / r50) ** k):  # knows it: quick and nearly always right
-        return {"category": "right" if rng.random() < 0.95 else "wrong", "ms": rng.randint(1500, 4000)}
-    if rng.random() < guess:  # doesn't, and guesses
-        return {"category": "right" if rng.random() < 0.25 else "wrong", "ms": rng.randint(4000, 9000)}
-    return {"category": "skip", "ms": rng.randint(1000, 3000)}
-
-
-def _take_test(r50: float, k: float, guess: float, seed: int, prior: float = 800.0) -> tuple[list[dict], float]:
-    """Runs the adaptive test as the app does (same ladder, same choice of words, same stopping rule)."""
-    rng = random.Random(seed)
-    mu = math.log(min(vt.PRIOR_RANGE[1], max(vt.PRIOR_RANGE[0], prior)))
-    answers: list[dict] = []
-    seq = 0
-    while True:
-        seq += 1
-        if seq in vt.PSEUDO_AT:
-            answers.append({"pseudo": True, "rank": None, "category": "wrong" if rng.random() < guess else "skip", "ms": None})
-            continue
-        real = [a for a in answers if not a["pseudo"]]
-        if len(real) < len(vt.LADDER):
-            target = vt.LADDER[len(real)]
-        else:
-            w, g = vt.posterior(answers, mu)
-            target = float(vt.CANDIDATES[int(np.argmax(vt.information(w, g, vt.CANDIDATES)))])
-        rank = int(min(max(target * math.exp(rng.gauss(0, 0.12)), 20), 30_000))
-        answers.append({"pseudo": False, "rank": rank, **_learner_answer(rng, rank, r50, k, guess)})
-        w, _ = vt.posterior(answers, mu)
-        low, high = vt._quantiles(w, vt.sizes(), (0.05, 0.95))
-        if len(real) + 1 >= vt.MAX_REAL or (len(real) + 1 >= vt.MIN_REAL and high / low <= vt.TARGET_RATIO):
-            return answers, mu
+CEFR = model.band_table({"vocab_bands": {"cefr": [[0, "A1"], [1000, "A2"], [2000, "B1"], [3500, "B2"], [6000, "C1"],
+                                                  [10000, "C2"]]}}, None)
 
 
 def test_simulated_learners_are_measured_within_the_range() -> None:
+    """Version 3 on learners with every kind of habit and an AI marker that is sometimes wrong, from a starting
+    profile up to four times off: the 90% range holds the truth, and the middle is close."""
     hits, errors = 0, []
-    cases = [(500, 2.5, 0.1), (2_000, 2.0, 0.3), (7_000, 3.0, 0.1), (12_000, 2.5, 0.5)]
-    for r50, k, guess in cases:
-        truth = expected_vocabulary(r50, k)
-        for seed in range(3):
-            answers, mu = _take_test(r50, k, guess, seed, prior=27_500)  # even from a wildly wrong starting profile
-            w, _ = vt.posterior(answers, mu)
-            low, median, high = vt._quantiles(w, vt.sizes(), (0.05, 0.5, 0.95))
-            hits += low <= truth <= high
-            errors.append(abs(math.log(median / truth)))
-            assert sum(1 for a in answers if not a["pseudo"]) <= vt.MAX_REAL
-    assert hits >= 10, hits  # a 90% range should hold the truth nearly every time
+    people = simulate.learners(16, seed=3)
+    for n, person in enumerate(people):
+        run = simulate.take(person, model.PLAN, 1000 + n, CEFR)
+        hits += run["covered"]
+        errors.append(run["error"])
+        assert run["questions"] <= model.PLAN.max_items
+        assert run["counts"].get("typed", 0) >= 12 and run["counts"].get("sentence", 0) >= 5
+    assert hits >= 13, hits  # a 90% range should hold the truth nearly every time
     assert float(np.median(errors)) < 0.2, errors
+
+
+def test_version_3_is_more_precise_than_version_2_on_the_same_learners() -> None:
+    v3, v2 = [], []
+    for n, person in enumerate(simulate.learners(10, seed=4)):
+        v3.append(simulate.take(person, model.PLAN, 2000 + n, CEFR)["ratio"])
+        v2.append(simulate.take(person, model.VERSION_2, 2000 + n, CEFR)["ratio"])
+    assert float(np.median(v3)) < float(np.median(v2))
+
+
+def test_a_wrong_mark_from_the_ai_counts_for_less_than_a_dictionary_match() -> None:
+    p = model.p_known(4000.0)
+    by_ai = model.likelihood({"kind": "typed", "category": "right", "by": "ai"}, p, 0.2, 0.1, 7000)
+    by_dictionary = model.likelihood({"kind": "typed", "category": "right", "by": "dictionary"}, p, 0.2, 0.1, 7000)
+    # where the word is surely unknown, an AI "right" is likelier (it may be a marking error) than a dictionary match
+    unknown = model.p_known(4000.0) < 0.05
+    assert np.all(by_ai[unknown] > by_dictionary[unknown])
+
+
+def test_the_test_starts_easy() -> None:
+    state = model.State(prior_mu=math.log(2000), seed=1)
+    first = [model.next_question(state, model.PLAN)["ranks"][0]]
+    for _ in range(2):
+        state.asked.append({"kind": "choice", "pseudo": False})
+        state.answers.append({"pseudo": False, "kind": "choice", "rank": first[-1], "category": "right", "ms": 2000})
+        first.append(model.next_question(state, model.PLAN)["ranks"][0])
+    assert first[0] < 1000 and first[0] < first[2], first
 
 
 def test_guessing_on_made_up_words_raises_the_guess_rate() -> None:
@@ -85,12 +81,11 @@ def test_guessing_on_made_up_words_raises_the_guess_rate() -> None:
 
 
 def test_a_guesser_is_not_rated_higher_for_lucky_answers() -> None:
-    honest, mu = _take_test(2_000, 2.5, 0.0, seed=7)
-    guesser, _ = _take_test(2_000, 2.5, 0.8, seed=7)
-    size = lambda answers: vt._quantiles(vt.posterior(answers, mu)[0], vt.sizes(), (0.5,))[0]  # noqa: E731
     truth = expected_vocabulary(2_000, 2.5)
-    assert abs(math.log(size(guesser) / truth)) < 0.45
-    assert abs(math.log(size(honest) / truth)) < 0.3
+    honest = simulate.take(simulate.Learner(2_000, 2.5, guess=0.0), model.VERSION_2, 7, CEFR)
+    guesser = simulate.take(simulate.Learner(2_000, 2.5, guess=0.8), model.VERSION_2, 7, CEFR)
+    assert abs(math.log(guesser["median"] / truth)) < 0.45
+    assert abs(math.log(honest["median"] / truth)) < 0.3
 
 
 def test_slow_right_answers_count_for_less() -> None:

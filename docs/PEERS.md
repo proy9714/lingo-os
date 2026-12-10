@@ -52,7 +52,7 @@ The phone says so where you'd meet each of these, and a paired computer does the
 | What | Phase |
 |---|---|
 | Finding new videos and articles at your level, ranking them, and a podcast episode's level | C, D |
-| Word ranks and the Level Lab test's word pool (the test says so instead of starting) | B |
+| Word ranks | B |
 | Lemma tables for the text's own words. A word you look up or save is already kept under the dictionary's form (`lief` as `laufen`) when the dictionary knows it; the words around it are coloured by their written form until then | B |
 | AI explanations and the tutor | its own key, later |
 | Shadowing (recordings kept and scored on a computer) | later |
@@ -69,8 +69,8 @@ Three things still make the computer a hub:
 
 1. **Language tools and data live only in Python on the computer.** Word splitters and lemmatisers (spaCy, fugashi
    with UniDic, pkuseg, pymorphy), the dictionaries (`dictionaries.db`, 530 MB for German, Spanish and Japanese today)
-   and the frequency lists (wordfreq). The phone gets packs of what it needs (`app/sync/phone_packs.py`): word ranks, the
-   Level Lab pool and the computer's last ranking.
+   and the frequency lists (wordfreq). The phone gets packs of what it needs (`app/sync/phone_packs.py`): word ranks and
+   the computer's last ranking.
 2. **Discovery, ranking and the heavy work run only there.** YouTube search and subtitles go through yt-dlp, articles
    through trafilatura. Taste ranking is `ranker.py`, `taste.py` and `variety.py`. Then there's Whisper, mokuro, the AI
    keys in `.env`, and the Immersion Tracker files.
@@ -113,7 +113,6 @@ Considered and not recommended:
 | Dictionaries | Yomitan zips from public addresses (Wiktionary dictionaries on Hugging Face, Jitendex on GitHub), compacted by `dictionary/structured.py` | Download the same zip and compact it with a port of `structured.py`, checked against the Python output on the same zip. A phone edition drops what the app never shows, to fit in about 100 MB per language (to be measured) | no |
 | Word splitting and lemmas | spaCy (de, es, fr, pt, ru, it, ro), fugashi with UniDic (ja), pkuseg (zh), the dictionary's "form of" entries (hi, ar, bn and others) | Latin, Cyrillic and Indic scripts: `Intl.Segmenter`, plus a form-to-lemma table built from the dictionary's "form of" entries and spaCy's lookup tables (MIT, JSON). Japanese, Chinese and Korean: Lindera in WebAssembly (UniDic, CC-CEDICT, ko-dic). The computer uses Lindera too (Python bindings), so both give the same words | no |
 | Word ranks | wordfreq | The `ranks` pack, built in CI and published with each release instead of coming from the computer (CC BY-SA attribution) | no |
-| Level Lab pool | Built from the computer's dictionary | Built on the phone from its own dictionary and ranks (port), or published like ranks | no |
 | Articles | RSS from `config/sources.yaml`, trafilatura | RSS read natively (as podcasts are today), the source list shipped in the app, the article extractor in `documents.ts` | no |
 | Videos | yt-dlp: search, channel lists, subtitles | NewPipeExtractor (Java) in a small Capacitor plugin: search, channels and subtitle tracks. It's GPL-3.0, which can be combined with this app's AGPL-3.0. Videos keep the same id on every device (it comes from the source), so both find the same rows | no |
 | Podcast search | Apple's podcast search (`services/podcasts.py`) | The same search from the phone (built: `local/podcasts.ts`) | no |
@@ -171,7 +170,7 @@ link between devices last: syncing is optional.
 | Phase | What | Size | Status |
 |---|---|---|---|
 | A | A language store on the phone: a second SQLite database on the device's disk (OPFS), run in a worker, for dictionaries and word tables | M | done |
-| B | Language data on the phone: dictionaries downloaded and compacted there, lookups from them, lemma tables, word ranks and the Level Lab pool without a computer, Lindera for ja/zh/ko on both | L | dictionaries and lookups done |
+| B | Language data on the phone: dictionaries downloaded and compacted there, lookups from them, lemma tables and word ranks without a computer, Lindera for ja/zh/ko on both | L | dictionaries and lookups done |
 | C | Discovery on the phone: RSS articles, podcast search, the NewPipeExtractor plugin for videos and subtitles | L | podcast search done |
 | D | Ranking on the phone: port of the ranker, taste and variety, checked against the computer | M | |
 | G | The desktop app: a Tauri shell around the bundled Python engine (can run alongside any other phase) | M | |

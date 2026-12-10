@@ -10,4 +10,4 @@
 3. Add at most two observations from `monthly` and `today.last7`, e.g. a drop or rise between months, or a gap
    since the last session. State them neutrally; no guilt-tripping.
 4. If a language has no tracked sessions (only baseline hours), say that its estimate rests on hours alone and that the
-   Level Lab (Phase 1) will measure it properly.
+   Level Lab test (on the computer, once an AI is set up and checked) measures it properly.

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection
 
 from app.ai import keys
-from app.ai.gateway import TIERS, AIUnavailable, Gateway
+from app.ai.gateway import CUSTOM, TIERS, AIUnavailable, Gateway
 from app.ai.providers import ProviderError
 from app.api.deps import get_cfg, get_conn, get_dict_conn, require_language
 from app.config import AppConfig
@@ -99,6 +99,11 @@ class ChoiceRequest(BaseModel):
     models: dict[str, dict[str, str | None]] | None = None  # {provider: {"fast"|"smart": model or null for the default}}
 
 
+class CustomRequest(BaseModel):
+    base_url: str = Field(default="", max_length=300)  # e.g. http://localhost:11434/v1 or https://openrouter.ai/api/v1
+    model: str = Field(default="", max_length=120)
+
+
 class KeyRequest(BaseModel):
     provider: str = Field(min_length=1, max_length=40)
     key: str = Field(default="", max_length=400)  # empty removes the key
@@ -106,6 +111,7 @@ class KeyRequest(BaseModel):
 
 def _providers(ai: Gateway) -> dict[str, Any]:
     choice = ai.choice()
+    custom = ai.custom()
     out = []
     for name in ai.cfg.choosable:
         provider = ai.cfg.providers[name]
@@ -117,6 +123,8 @@ def _providers(ai: Gateway) -> dict[str, Any]:
                 "defaults": {tier: provider.model_for(tier) for tier in TIERS},
                 "models": {tier: ai.model_for(name, tier, choice) for tier in TIERS},
                 "chosen": choice["models"].get(name) or {},
+                **({"custom": True, "base_url": custom.get("base_url", ""), "model": custom.get("model", ""),
+                    "local": provider.is_local} if name == CUSTOM else {}),
             }
         )
     status = ai.status("lookup.context_gloss")
@@ -133,6 +141,16 @@ def providers(ai: Gateway = Depends(get_ai)) -> dict[str, Any]:
 def choose(body: ChoiceRequest, ai: Gateway = Depends(get_ai)) -> dict[str, Any]:
     try:
         ai.set_choice(body.provider, body.models)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _providers(ai)
+
+
+@router.put("/custom")
+def save_custom(body: CustomRequest, ai: Gateway = Depends(get_ai)) -> dict[str, Any]:
+    """The custom provider: any OpenAI-compatible API, by its address and the model to use."""
+    try:
+        ai.set_custom(body.base_url, body.model)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _providers(ai)

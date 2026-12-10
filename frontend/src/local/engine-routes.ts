@@ -6,10 +6,9 @@ import type { LocalDb } from "./db.ts";
 import {
   examCatalogue, examResult, getProfile, resolveExam, scoreItems, SELF_LEVEL_WORDS, selfLevel, startingEstimate, syncLanguage,
 } from "./engine.ts";
-import * as levelTest from "./leveltest.ts";
 import { pack, type Suggestions } from "./packs.ts";
 import {
-  addedCodes, hours, int, localDay, LocalApiError, NotHere, nowOf, putSetting, pyRound, requireLanguage, route, type Context,
+  addedCodes, hours, int, localDay, LocalApiError, nowOf, putSetting, pyRound, requireLanguage, route, type Context,
 } from "./router.ts";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -65,6 +64,8 @@ route("GET", /^\/api\/stats\/overview$/, (db, _m, _q, _b, ctx) => ({ languages: 
 
 // ------------------------------------------------------------------------------------------------ Level Lab
 
+const COMPUTER_ONLY = "The Level Lab test runs on the computer. Its results reach this phone with the next sync.";
+
 route("GET", /^\/api\/level\/([^/]+)\/overview$/, (db, m, _q, _b, ctx) => {
   const lang = requireLanguage(db, decodeURIComponent(m[1]));
   const skills: Record<string, Record<string, unknown>> = {};
@@ -91,48 +92,17 @@ route("GET", /^\/api\/level\/([^/]+)\/overview$/, (db, m, _q, _b, ctx) => {
     hours_estimate: startingEstimate(db, lang, today(ctx)),
     skills,
     history,
-    // only on the phone alone without the test's word pool (the computer's answer has no such field)
-    ...(ctx.alone && pool(db, lang) === null ? { test_ready: false } : {}),
+    // the Level Lab test runs only on the computer (docs/LEVEL_LAB.md); the phone shows its results
+    test: { ready: false, reason: COMPUTER_ONLY, where: "phone" },
   };
 });
 
-function pool(db: LocalDb, lang: string) {
-  return pack<levelTest.Pool>(db, "level", lang);
-}
-
-const NO_POOL =
-  "The phone can't build this test on its own yet: it needs word ranks it doesn't have yet. A computer you pair (optional, " +
-  "under Settings) sends them once; then the phone tests you on its own.";
-
-/** A test the phone runs itself when it has the computer's word pool for the language; otherwise the computer's. */
-route("POST", /^\/api\/level\/([^/]+)\/vocab\/start$/, (db, m, _q, _b, ctx) => {
-  const lang = requireLanguage(db, decodeURIComponent(m[1]));
-  const words = pool(db, lang);
-  if (!words) {
-    if (ctx.alone) throw new LocalApiError(422, NO_POOL);
-    throw new NotHere();
-  }
-  return levelTest.start(db, lang, words);
+/** The test itself is the computer's alone: the phone never starts, answers or finishes one, nor passes it on. */
+route("POST", /^\/api\/level\/([^/]+)\/vocab\/start$/, () => {
+  throw new LocalApiError(409, COMPUTER_ONLY);
 });
-
-function phoneTest(db: LocalDb, id: number) {
-  if (!levelTest.isPhoneTest(db, id)) throw new NotHere();
-  const lang = String(db.value("SELECT language_code FROM assessments WHERE id = ?", [id]));
-  return pool(db, lang) ?? { words: [], pseudo: [] };
-}
-
-route("POST", /^\/api\/level\/vocab\/(\d+)\/answer$/, (db, m, _q, body, ctx) => {
-  const id = Number(m[1]);
-  const words = phoneTest(db, id);
-  const choice = body?.choice === null || body?.choice === undefined ? null : Number(body.choice);
-  const ms = body?.ms === null || body?.ms === undefined ? null : Number(body.ms);
-  return db.tx(() => levelTest.answer(db, id, Number(body?.item_id), choice, ms, words, nowOf(ctx)));
-});
-
-route("POST", /^\/api\/level\/vocab\/(\d+)\/finish$/, (db, m, _q, _b, ctx) => {
-  const id = Number(m[1]);
-  phoneTest(db, id);
-  return db.tx(() => levelTest.finish(db, id, nowOf(ctx)));
+route("POST", /^\/api\/level\/vocab\/(\d+)\/(answer|finish)$/, () => {
+  throw new LocalApiError(409, COMPUTER_ONLY);
 });
 
 // ------------------------------------------------------------------------------------------------ starting point

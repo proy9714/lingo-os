@@ -52,7 +52,10 @@ import type {
   UpNext,
   RelatedList,
   Language,
+  LevelCheck,
+  LevelChecks,
   LevelOverview,
+  LevelTestLock,
   LookupResult,
   ManualLogInput,
   VocabStep,
@@ -408,9 +411,13 @@ export const api = {
   levelOverview: (lang: string) => request<LevelOverview>(`/api/level/${encodeURIComponent(lang)}/overview`),
   vocabTestStart: (lang: string) =>
     request<VocabStep & { assessment_id: number }>(`/api/level/${encodeURIComponent(lang)}/vocab/start`, { method: "POST" }),
-  /** One tap: the meaning chosen (null = "I don't know"), and how long it took. */
-  vocabTestAnswer: (id: number, itemId: number, choice: number | null, ms: number | null) =>
-    request<VocabStep>(`/api/level/vocab/${id}/answer`, { method: "POST", body: json({ item_id: itemId, choice, ms }) }),
+  /** One answer: the meaning chosen (null = "I don't know"), or the typed meaning or translation, and how long it took. */
+  vocabTestAnswer: (id: number, itemId: number, answer: { choice?: number | null; text?: string | null }, ms: number | null) =>
+    request<VocabStep>(`/api/level/vocab/${id}/answer`, { method: "POST", body: json({ item_id: itemId, ...answer, ms }) }),
+  levelChecks: () => request<LevelChecks>("/api/level/check"),
+  /** Check the chosen AI for the Level Lab in one language (about a minute). */
+  levelCheck: (lang: string) =>
+    request<LevelCheck & { language: string; state: LevelTestLock }>(`/api/level/${encodeURIComponent(lang)}/check`, { method: "POST" }),
   vocabTestFinish: (id: number) => request<VocabStep>(`/api/level/vocab/${id}/finish`, { method: "POST" }),
 
   // Phase 2
@@ -510,6 +517,9 @@ export const api = {
   aiChoose: (body: { provider?: string; models?: Record<string, Partial<Record<"fast" | "smart", string | null>>> }) =>
     request<AiProviders>("/api/ai/choice", { method: "PUT", body: json(body) }),
   aiSaveKey: (provider: string, key: string) => request<AiProviders>("/api/ai/keys", { method: "PUT", body: json({ provider, key }) }),
+  /** The custom provider: any OpenAI-compatible API, by its address and model. */
+  aiSaveCustom: (baseUrl: string, model: string) =>
+    request<AiProviders>("/api/ai/custom", { method: "PUT", body: json({ base_url: baseUrl, model }) }),
   aiModels: (provider: string) => request<{ provider: string; models: string[] }>(`/api/ai/models?provider=${encodeURIComponent(provider)}`),
   aiTest: () => request<{ ok: boolean; provider: string; model: string }>("/api/ai/test", { method: "POST" }),
   aiGloss: (body: { lang: string; sentence: string; surface: string; lemma: string; pos?: string; reading?: string }) =>

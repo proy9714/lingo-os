@@ -2,23 +2,28 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api } from "../api/client";
-import { useAiModels, useAiProviders, useAiStatus, useAiUsage } from "../api/hooks";
-import type { AiProvider, AiProviders } from "../api/types";
+import { useAiModels, useAiProviders, useAiStatus, useAiUsage, useLanguages } from "../api/hooks";
+import type { AiProvider, AiProviders, LevelChecks } from "../api/types";
+import { useQuery } from "@tanstack/react-query";
 import { Button, Chip, Panel, PanelTitle, Skeleton, cx } from "./ui";
 
 const TASK_LABELS: Record<string, string> = {
   "lookup.context_gloss": "Meaning in context",
   "lookup.grammar": "Grammar breakdowns",
   "tutor.chat": "Tutor",
+  "level.grade": "Level Lab marking",
+  "level.sentence": "Level Lab sentences",
 };
 
 const BLURB: Record<string, string> = {
   gemini: "Google. Has a free tier.",
   claude: "Anthropic. Careful, natural explanations.",
   chatgpt: "OpenAI.",
+  custom: "Any OpenAI-compatible API: OpenRouter, Groq, LM Studio, Ollama, a server of your own…",
 };
 
-/** Settings: choose Gemini, Claude or ChatGPT, paste a key, pick models, test, and see what it has cost. */
+/** Settings: choose Gemini, Claude, ChatGPT or any OpenAI-compatible API, paste a key, pick models, test, check it
+ * for the Level Lab, and see what it has cost. */
 export function AiPanel() {
   const status = useAiStatus();
   const providers = useAiProviders();
@@ -35,7 +40,7 @@ export function AiPanel() {
   const data = providers.data;
 
   return (
-    <Panel aria-labelledby="t-ai">
+    <Panel id="ai" aria-labelledby="t-ai" className="scroll-mt-4">
       <PanelTitle
         id="t-ai"
         aside={context && (context.enabled ? <Chip tone="good">on · {context.provider}</Chip> : <Chip tone="warn">off · dictionary only</Chip>)}
@@ -46,6 +51,11 @@ export function AiPanel() {
         Words you look up get their meaning in that sentence, any sentence can be broken down, and the tutor talks with you. Pick
         the AI you have a key for. Only the sentence you ask about is sent, never your word list or history, and answers are
         cached, so asking again costs nothing.
+      </p>
+      <p className="mt-2 text-sm text-ink-2">
+        <strong className="text-ink">The Level Lab needs a working AI</strong> to mark typed answers and translations, and it
+        stays locked until the AI below passes the marking check for that language. Your answers (words and sentences, nothing
+        else) are sent to the provider you chose.
       </p>
 
       {!data ? (
@@ -66,7 +76,15 @@ export function AiPanel() {
                 onSelect={() => choose.mutate({ provider: p.id })}
                 title={p.label}
                 detail={BLURB[p.id] ?? ""}
-                badge={<Chip tone={p.has_key ? "good" : "neutral"} className="whitespace-nowrap">{p.has_key ? "key set" : "no key"}</Chip>}
+                badge={
+                  p.custom ? (
+                    <Chip tone={p.base_url && p.model ? "good" : "neutral"} className="whitespace-nowrap">
+                      {p.base_url && p.model ? "set up" : "not set up"}
+                    </Chip>
+                  ) : (
+                    <Chip tone={p.has_key ? "good" : "neutral"} className="whitespace-nowrap">{p.has_key ? "key set" : "no key"}</Chip>
+                  )
+                }
               />
             ))}
           </div>
@@ -93,6 +111,8 @@ export function AiPanel() {
         {test.isError && <span className="text-sm text-red-200">{test.error.message}</span>}
         {choose.isError && <span className="text-sm text-red-200">{choose.error.message}</span>}
       </div>
+
+      <LevelLabChecks />
 
       {usage.data && usage.data.calls > 0 && (
         <div className="mt-4 border-t border-white/8 pt-3">
@@ -170,6 +190,7 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
   });
   return (
     <div className="well mt-3 rounded-xl p-3 text-sm">
+      {provider.custom && <CustomProvider provider={provider} onSaved={onSaved} />}
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
@@ -180,7 +201,7 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
         {/* at least 14rem: on a phone the buttons go below, and the key field keeps room to show what's in it */}
         <label className="flex min-w-[14rem] flex-1 flex-col gap-1">
           <span className="text-xs text-ink-3">
-            {provider.label} API key{" "}
+            {provider.label} API key{provider.custom && provider.local ? " (not needed on this computer)" : ""}{" "}
             {provider.key_url && (
               <a href={provider.key_url} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
                 (create one)
@@ -213,7 +234,7 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
         Saved in <code>.env</code> on this computer ({provider.key_env}), never shown again and never sent anywhere but{" "}
         {provider.label}.
       </p>
-      {provider.has_key && <ModelPicker provider={provider} onSaved={onSaved} />}
+      {provider.has_key && !provider.custom && <ModelPicker provider={provider} onSaved={onSaved} />}
     </div>
   );
 }
@@ -267,6 +288,121 @@ function ModelPicker({ provider, onSaved }: { provider: AiProvider; onSaved: (da
       })}
       {models.isLoading && <p className="text-xs text-ink-3 sm:col-span-2">Asking {provider.label} which models your key can use…</p>}
       {models.isError && <p className="text-xs text-red-200 sm:col-span-2">{models.error.message}</p>}
+    </div>
+  );
+}
+
+/** The custom provider: the address of any OpenAI-compatible API and the model to use there. */
+function CustomProvider({ provider, onSaved }: { provider: AiProvider; onSaved: (data: AiProviders) => void }) {
+  const [url, setUrl] = useState(provider.base_url ?? "");
+  const [model, setModel] = useState(provider.model ?? "");
+  const save = useMutation({ mutationFn: () => api.aiSaveCustom(url.trim(), model.trim()), onSuccess: onSaved });
+  const changed = url.trim() !== (provider.base_url ?? "") || model.trim() !== (provider.model ?? "");
+  const field = "min-h-10 rounded-lg border border-white/12 bg-black/30 px-3 text-ink outline-none focus:border-accent/60";
+  return (
+    <form
+      className="mb-3 flex flex-col gap-2 border-b border-white/8 pb-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-ink-3">Address (ends in /v1 for most servers)</span>
+        <input
+          type="url"
+          spellCheck={false}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://openrouter.ai/api/v1 or http://localhost:11434/v1"
+          className={field}
+        />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-ink-3">Model</span>
+        <input spellCheck={false} value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5:14b" className={field} />
+      </label>
+      <div className="flex items-center gap-2">
+        <Button type="submit" variant="primary" disabled={!changed || !url.trim() || !model.trim() || save.isPending}>
+          {save.isPending ? "Saving…" : "Save address and model"}
+        </Button>
+        {save.isError && <span className="text-red-200">{save.error.message}</span>}
+      </div>
+      <p className="text-xs text-ink-3">
+        The same model answers everything. Small local models often fail the Level Lab check: it needs a careful marker.
+      </p>
+    </form>
+  );
+}
+
+/** Settings → AI: the Level Lab's marking check, one per language. Until the chosen AI passes it, the test is locked. */
+function LevelLabChecks() {
+  const qc = useQueryClient();
+  const checks = useQuery({ queryKey: ["level-checks"], queryFn: api.levelChecks });
+  const languages = useLanguages();
+  const run = useMutation({
+    mutationFn: api.levelCheck,
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["level-checks"] });
+      void qc.invalidateQueries({ queryKey: ["level"] });
+      void qc.invalidateQueries({ queryKey: ["ai-usage"] });
+    },
+  });
+  const data: LevelChecks | undefined = checks.data;
+  const name = (code: string) => languages.data?.find((l) => l.code === code)?.name ?? code;
+  return (
+    <div className="mt-4 border-t border-white/8 pt-3">
+      <h3 className="text-sm font-semibold">Check for the Level Lab</h3>
+      <p className="mt-1 text-xs leading-relaxed text-ink-3">
+        The AI marks {data ? "16" : "a few"} answers whose right mark is known, and writes a sample sentence. It must agree with at
+        least {Math.round((data?.pass_at ?? 0.9) * 100)}% of the marks. About a minute; a new provider or model needs a new check.
+      </p>
+      {checks.isError && <p className="mt-2 text-sm text-red-200">{checks.error.message}</p>}
+      {data && !data.marker && <p className="mt-2 text-sm text-warn">Choose an AI above and test the connection first.</p>}
+      {data && data.marker && (
+        <ul className="mt-2 flex flex-col gap-2">
+          {data.languages.map((lang) => {
+            const check = lang.check;
+            const busy = run.isPending && run.variables === lang.language;
+            return (
+              <li key={lang.language} className="well flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm">
+                <div className="min-w-0">
+                  <span className="font-semibold">{name(lang.language)}</span>{" "}
+                  {lang.ready ? (
+                    <Chip tone="good">passed · {Math.round((check?.agreement ?? 0) * 100)}% agreed</Chip>
+                  ) : check && check.provider === data.marker?.provider && check.model === data.marker?.model ? (
+                    <Chip tone="warn">failed · {Math.round(check.agreement * 100)}% agreed</Chip>
+                  ) : (
+                    <Chip>not checked</Chip>
+                  )}
+                  {!lang.ready && check && lang.reason && <span className="mt-0.5 block text-xs text-ink-3">{lang.reason}</span>}
+                  {check?.sample_sentence && lang.ready && (
+                    <span lang={lang.language} className="mt-0.5 block truncate text-xs text-ink-3">
+                      Sample: {check.sample_sentence}
+                    </span>
+                  )}
+                </div>
+                <Button disabled={run.isPending} onClick={() => run.mutate(lang.language)}>
+                  {busy ? "Checking…" : lang.ready ? "Check again" : "Run the check"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {run.isError && <p className="mt-2 text-sm text-red-200">{run.error.message}</p>}
+      {run.isSuccess && !run.data.passed && run.data.missed.length > 0 && (
+        <details className="mt-2 text-xs text-ink-3">
+          <summary className="cursor-pointer">Marks it got wrong ({run.data.missed.length})</summary>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {run.data.missed.map((m, i) => (
+              <li key={i}>
+                {m.word}: “{m.answer || "(blank)"}” should be {m.expected}, it said {m.got}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
