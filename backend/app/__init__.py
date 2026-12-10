@@ -1,3 +1,3 @@
 """Lingo OS backend: FastAPI app, SQLite data, language packs, Level Lab."""
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"
