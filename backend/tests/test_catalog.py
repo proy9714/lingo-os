@@ -357,3 +357,26 @@ def test_ratings_move_suggestions_their_own_way(client) -> None:
     ok = client.put(f"/api/content/{ok_video}/difficulty", json={"value": 3}).json()
     assert "about your level" in ok["message"] and "harder." not in ok["message"]
     assert calibration.implied_ideal(0.90, 3, 0.95) == 0.90  # comfortable: the item itself is about right
+
+
+def test_rating_messages_name_what_they_tune_and_why_nothing_moved(client) -> None:
+    """#19: an episode's rating talks about videos and episodes (one shared level), and a rating that moves nothing
+    says why instead of a bare "stays where it was"."""
+    from app.services.calibration import IDEAL_RANGE, _message
+
+    assert "videos and episodes" in _message(4, 0.01, "listening", analysed=True, ideal_after=0.95)
+    assert "articles and books" in _message(2, -0.01, "reading", analysed=True, ideal_after=0.88)
+    assert "already as easy as they go" in _message(5, 0.0, "listening", analysed=True, ideal_after=IDEAL_RANGE[1])
+    assert "already as hard as they go" in _message(1, 0.0, "reading", analysed=True, ideal_after=IDEAL_RANGE[0])
+    assert "earlier ratings already point this way" in _message(4, 0.001, "listening", analysed=True, ideal_after=0.93)
+    unmeasured = _message(4, 0.0, "listening", analysed=False, ideal_after=0.93)
+    assert "analysed" not in unmeasured and "counts once" in unmeasured
+    for value in (1, 2, 3, 4, 5):
+        assert "level stays" not in _message(value, 0.0, "reading", analysed=True, ideal_after=0.9)
+
+    engine = client.app.state.engine
+    with engine.begin() as conn:
+        vid = _video(conn, "Podcast", "K", coverage=0.85, watched=600)
+        conn.execute(text("UPDATE content_items SET type = 'podcast_episode' WHERE id = :i"), {"i": vid})
+    hard = client.put(f"/api/content/{vid}/difficulty", json={"value": 4}).json()
+    assert "videos and episodes" in hard["message"] and "easier" in hard["message"]

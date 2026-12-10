@@ -174,8 +174,7 @@ def rate(conn: Connection, item_id: int, value: int | None) -> dict[str, Any]:
     reband(conn, lang)
     catalog.estimate_scores(conn, lang)
     delta = after["ideal"] - before
-    noun = "videos" if modality == "listening" else "reading"
-    message = _message(value, delta, noun, analysed=item["coverage"] is not None)
+    message = _message(value, delta, modality, analysed=item["coverage"] is not None, ideal_after=after["ideal"])
     return {
         "id": item_id,
         "value": value,
@@ -188,17 +187,28 @@ def rate(conn: Connection, item_id: int, value: int | None) -> dict[str, Any]:
     }
 
 
-def _message(value: int | None, delta: float, noun: str, analysed: bool) -> str:
-    """What a rating did, in plain words. "Comfortable" means about right, so it never reads as a push either way."""
+# what a rating tunes, in the words the rating box uses: videos and podcast episodes share one level, reading another
+NOUNS = {"listening": "videos and episodes", "reading": "articles and books"}
+
+
+def _message(value: int | None, delta: float, modality: str, analysed: bool, ideal_after: float) -> str:
+    """What a rating did, in plain words, and why when nothing moved (#19).
+
+    "Comfortable" means about right, so it never reads as a push either way. An easy or hard rating that barely moves
+    anything says why: suggestions are already at the end of the range, or earlier ratings already point that way."""
+    noun = NOUNS[modality]
     if not analysed:
-        return "Saved. Ratings tune your suggestions once an item has been analysed."
-    still = abs(delta) < 0.002
+        return "Saved. This one hasn't been measured against the words you know yet; your rating counts once it has."
+    easier = delta > 0  # a higher ideal coverage means easier suggestions
+    if abs(delta) < 0.002:
+        if value == 3:
+            return "Saved. That's about your level, so your suggestions stay as they are."
+        if value in (4, 5) and ideal_after >= IDEAL_RANGE[1] - 0.001:
+            return f"Saved. Suggested {noun} are already as easy as they go."
+        if value in (1, 2) and ideal_after <= IDEAL_RANGE[0] + 0.001:
+            return f"Saved. Suggested {noun} are already as hard as they go."
+        return f"Saved. Your earlier ratings already point this way, so suggested {noun} change only slightly."
     if value == 3:
-        if still:
-            return "Saved. That's about your level, so your suggestions stay where they are."
-        closer = "a touch harder" if delta < 0 else "a touch easier"
-        return f"Saved. That's about your level, so your suggestions now centre on {noun} like it ({closer})."
-    if still:
-        return f"Saved. Your {noun} level stays where it was."
+        return f"Saved. That's about your level, so suggested {noun} shift a little {'easier' if easier else 'harder'} to match it."
     amount = "noticeably" if value in (1, 5) else "a little"
-    return f"Saved. Suggested {noun} will be {amount} {'easier' if delta > 0 else 'harder'}."
+    return f"Saved. Suggested {noun} will be {amount} {'easier' if easier else 'harder'}."
