@@ -1,0 +1,23 @@
+{
+  "skill_name": "github-issues",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "can you go through the open github issues and tell me what you'd do about each one? don't change anything yet",
+      "expected_output": "Fetches all open issues with screenshots, finds the code behind each, and presents the step-3 plan with cause, fix, size and NEEDS YOU flags. Makes no code changes, commits, pushes or issue comments.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "fix #18 - words in the Words tab should show their definitions. commit and push when it works and close the issue",
+      "expected_output": "Fetches only #18, looks at the screenshot, locates the Words page code, proposes the fix (asking only if a design choice is open), implements it with a test, runs npm test, commits with 'Fixes #18', pushes, and comments on the closed issue with the commit sha.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "clear the issue backlog, just fix whatever you can",
+      "expected_output": "Analyzes every open issue, still stops on product/design questions (e.g. the wording in #19, the notification behaviour in #20) while proceeding with confident fixes; one commit per issue, pushes, marks only fully fixed issues, reports what is left open.",
+      "files": []
+    }
+  ]
+}
