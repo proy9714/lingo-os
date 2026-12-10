@@ -341,3 +341,26 @@ h3[lang="ar"] {
   font-family: "Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", "Vrinda", sans-serif;
   line-height: 1.75;
 }
+
+/* Today's goal reached (#20, components/GoalCelebration.tsx); the reduced-motion rule above never shows it */
+.confetti-piece {
+  position: absolute;
+  top: -16px;
+  opacity: 0;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.6, 0.45, 1);
+  animation-fill-mode: forwards;
+}
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), 105vh, 0) rotate(var(--spin));
+  }
+}

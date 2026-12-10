@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useActiveLanguage, useLanguages, useSearchWatcher, useSettings, useToday, useUpdateSettings, useVoices } from "../api/hooks";
 import { onSpeechUnavailable, setSpeechEngine, setSpeechLocales } from "../lib/speech";
 import { FirstRun } from "./FirstRun";
+import { Confetti, useGoalCelebration } from "./GoalCelebration";
 import { PhoneWelcome } from "./PhoneWelcome";
 import { checkReachability, isNativeApp, remoteConfig, usedAlone, useSyncState } from "../sync/remote";
 import { useSyncProgress } from "../sync/progress";
@@ -404,6 +405,7 @@ function TimerPill() {
   const { code } = useActiveLanguage();
   const today = useToday(code).data;
   const tracker = useTrackerStore();
+  const celebrating = useGoalCelebration(today);
   const done = today ? today.today_minutes : 0;
   const goal = today?.goal_minutes ?? 60;
   const dot = tracker.active
@@ -417,6 +419,7 @@ function TimerPill() {
   const ss = String(tracker.seconds % 60).padStart(2, "0");
   return (
     <ImmersionHover today={today} align="right">
+      {celebrating && <Confetti />}
       <div
         role="status"
         aria-live="off"
