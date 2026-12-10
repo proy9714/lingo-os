@@ -7,7 +7,7 @@
 import { LANGUAGE_CATALOG } from "../generated/languages.ts";
 import { clearMergeErrors, ensureLexeme, mergeErrors } from "./changelog.ts";
 import type { LocalDb, Row } from "./db.ts";
-import type { LookupResult } from "./dictionary.ts";
+import { displayGloss, type LookupResult } from "./dictionary.ts";
 import {
   addDays, addedCodes, answer, catalog, handles, hours, int, localDay, localMidnight, LocalApiError, minutes, NotHere, nowOf,
   putSetting, pyJson, pyRound, requireLanguage, route, setting, toIso, type Context, type DictionaryState, type Where,
@@ -592,7 +592,9 @@ route("POST", /^\/api\/vocab\/status$/, (db, _m, _q, body, ctx) => {
   });
 });
 
-route("GET", /^\/api\/vocab\/words$/, (db, _m, q) => {
+const DEFINITION_CHARS = 90; // backend/app/services/vocab.py
+
+route("GET", /^\/api\/vocab\/words$/, async (db, _m, q, _body, ctx) => {
   const lang = requireLanguage(db, q.get("lang"));
   const where = ["l.language_code = :l"];
   const params: Record<string, unknown> = { l: lang };
@@ -618,14 +620,22 @@ route("GET", /^\/api\/vocab\/words$/, (db, _m, q) => {
     { ...params, limit: int(q.get("limit"), 50, 1, 200), offset: int(q.get("offset"), 0, 0, 1e9) },
   );
   const keys = ["lexeme_id", "lemma", "reading", "pos", "rank", "status", "p_known", "saved", "lookups", "user_gloss", "last_seen_at", "contexts", "latest_sentence"];
-  return {
-    total,
-    items: rows.map((r) => {
-      const item: Record<string, unknown> = Object.fromEntries(keys.map((k, i) => [k, r[i]]));
-      item.saved = Boolean(item.saved);
-      return item;
-    }),
-  };
+  const items = rows.map((r) => {
+    const item: Record<string, unknown> = Object.fromEntries(keys.map((k, i) => [k, r[i]]));
+    item.saved = Boolean(item.saved);
+    return item;
+  });
+  // each word's meaning (#18): the one you kept, else the first sense in this phone's dictionaries, on one line
+  // (backend/app/services/vocab.py add_definitions)
+  for (const item of items) {
+    let gloss = (item.user_gloss as string | null) || null;
+    if (!gloss && ctx.dictionary) {
+      const found = await ctx.dictionary(lang, [String(item.lemma)], String(item.reading ?? ""));
+      gloss = found.entries[0]?.glosses[0] ?? null;
+    }
+    item.definition = gloss ? displayGloss(gloss, DEFINITION_CHARS) : null;
+  }
+  return { total, items };
 });
 
 route("GET", /^\/api\/vocab\/summary$/, (db, _m, q) => {

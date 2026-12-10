@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection
 
-from app.api.deps import get_conn, require_language
+from app.api.deps import get_conn, get_dict_conn, require_language
 from app.languages.frequency import rank_of
 from app.services import vocab
 
@@ -62,9 +62,12 @@ def list_words(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     conn: Connection = Depends(get_conn),
+    dict_conn: Connection = Depends(get_dict_conn),
 ) -> dict[str, Any]:
     require_language(conn, lang)
-    return vocab.list_words(conn, lang, status=status, q=q, limit=limit, offset=offset)
+    words = vocab.list_words(conn, lang, status=status, q=q, limit=limit, offset=offset)
+    vocab.add_definitions(dict_conn, lang, words["items"])
+    return words
 
 
 @router.get("/summary")

@@ -74,3 +74,16 @@ def test_save_with_context_then_browse_and_edit(client) -> None:
 def test_bad_status_is_rejected(client) -> None:
     response = client.post("/api/vocab/status", json={"lang": "de", "lemma": "x", "status": "due"})
     assert response.status_code == 422
+
+
+def test_the_words_list_shows_each_words_meaning(with_dictionary) -> None:
+    """#18: the Words list carries a one-line meaning: the one you kept, else your dictionary's first sense."""
+    client = with_dictionary
+    client.post("/api/nlp/lookup", json={"lang": "de", "lemma": "Miete", "forms": ["Mieten"], "pos": "NOUN"})
+    client.post("/api/vocab/status", json={"lang": "de", "lemma": "Quatschwort", "status": "learning"})
+    items = {w["lemma"]: w for w in client.get("/api/vocab/words", params={"lang": "de"}).json()["items"]}
+    assert items["Miete"]["definition"] == "rent"
+    assert items["Quatschwort"]["definition"] is None  # not in the dictionary: nothing invented
+    client.patch(f"/api/vocab/words/{items['Miete']['lexeme_id']}", json={"gloss": "monthly rent for a flat"})
+    items = {w["lemma"]: w for w in client.get("/api/vocab/words", params={"lang": "de"}).json()["items"]}
+    assert items["Miete"]["definition"] == "monthly rent for a flat"

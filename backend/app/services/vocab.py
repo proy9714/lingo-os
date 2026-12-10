@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import Connection, bindparam, text
 
+from app.dictionary.lookup import display_gloss, first_gloss
 from app.languages.base import lexeme_key
 from app.sync.hlc import HybridClock
 from app.timeutil import to_iso, utc_now
@@ -235,6 +236,18 @@ def list_words(
         item["saved"] = bool(item["saved"])
         items.append(item)
     return {"total": total, "items": items}
+
+
+DEFINITION_CHARS = 90
+
+
+def add_definitions(dict_conn: Connection, lang: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each listed word's meaning, for the Words list (#18): the one you kept (user_gloss), else the first sense in
+    your dictionaries, shortened to one line. None when neither has one (no dictionary for the language, say)."""
+    for item in items:
+        gloss = item.get("user_gloss") or first_gloss(dict_conn, lang, [item["lemma"]], item.get("reading") or "")
+        item["definition"] = display_gloss(gloss, DEFINITION_CHARS) if gloss else None
+    return items
 
 
 def update_word(conn: Connection, lexeme_id: int, *, status: str | None = None, note: str | None = None, gloss: str | None = None) -> dict[str, Any]:

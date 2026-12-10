@@ -139,8 +139,9 @@ function WordRow({ item, lang, open, onToggle }: { item: WordListItem; lang: str
             {item.reading && item.reading !== item.lemma && <span className="text-sm text-ink-2">{item.reading}</span>}
             {item.saved && <Chip tone="accent" className="px-2 py-0.5 text-[11px]">saved</Chip>}
           </div>
+          {item.definition && <p className="mt-0.5 truncate text-sm text-ink">{item.definition}</p>}
           {item.latest_sentence && (
-            <p lang={lang} className="mt-1 truncate text-sm text-ink-2">
+            <p lang={lang} className={cx("mt-1 truncate text-sm", item.definition ? "text-ink-3" : "text-ink-2")}>
               {item.latest_sentence}
             </p>
           )}

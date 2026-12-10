@@ -481,6 +481,8 @@ export interface WordListItem {
   saved: boolean;
   lookups: number;
   user_gloss: string | null;
+  /** the meaning you kept, else the first sense in your dictionaries (one line); null without either */
+  definition: string | null;
   last_seen_at: string | null;
   contexts: number;
   latest_sentence: string | null;
