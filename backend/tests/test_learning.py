@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from app.services import discover, podcasts, ranker, recommend, taste, variety
-from test_ranker import _contains, _item, _lexeme, _session
+from test_ranker import _contains, _item, _session
 
 
 @pytest.fixture(autouse=True)

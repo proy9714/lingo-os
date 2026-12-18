@@ -247,7 +247,7 @@ def notes_with_footer(root: Path, notes: str, version: str) -> str:
         + "\n\n---\n"
         + f"**Android:** download `{APK_NAME.format(version=version)}` below, or add `{url}` to "
         + "[Obtainium](https://github.com/ImranR98/Obtainium) to get every update automatically.\n"
-        + f"**Laptop:** `git pull` (or download the source below), then `npm run setup` and `npm run start`.\n"
+        + "**Laptop:** `git pull` (or download the source below), then `npm run setup` and `npm run start`.\n"
     )
 
 

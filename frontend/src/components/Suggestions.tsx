@@ -147,7 +147,7 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
       )}
       {total > 0 && (
         <p className="-mt-1 px-1 text-xs text-ink-3">
-          {total.toLocaleString("en")} {NOUN[shelf]} for you, best first when you opened the page; new finds are added at the end
+          {total.toLocaleString("en")} {total === 1 ? NOUN[shelf].slice(0, -1) : NOUN[shelf]} for you, best first when you opened the page; new finds are added at the end
           {estimated > 0 &&
             ` · ${estimated.toLocaleString("en")} with a level estimated from their channel (marked ≈), checked in the background and when you open them`}
         </p>

@@ -353,7 +353,7 @@ def translation(request: Request, item_id: int, to: str = Query("en", pattern="^
     """English (or another language's) captions to show under the transcript; cached once fetched."""
     import json as _json
 
-    from app.ai.gateway import AIUnavailable
+    from app.ai.gateway import AIFailed, AIUnavailable
     from app.ingest.youtube import fetch_translation
     from app.services.explain import translate_with_ai
 
@@ -375,6 +375,8 @@ def translation(request: Request, item_id: int, to: str = Query("en", pattern="^
     if not found:
         try:
             found, source = translate_with_ai(request.app.state.ai, conn, item_id, item["language"]), "ai"
+        except AIFailed as exc:
+            reason = f"No English captions on YouTube, and the AI didn't answer this time ({exc}). Try again later."
         except AIUnavailable as exc:
             reason = f"No English captions on YouTube, and AI translation is off ({exc})."
     body = {"to": to, "available": bool(found), "source": source if found else None, "cues": found, "reason": reason}

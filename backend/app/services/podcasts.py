@@ -449,7 +449,7 @@ SAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
 def _audio_folder(cfg: AppConfig, item: dict[str, Any]) -> Path:
-    return content.media_root(cfg) / item["language"] / "podcasts"
+    return content.media_root(cfg) / item["language"] / content.PODCAST_AUDIO
 
 
 def local_audio(cfg: AppConfig, conn: Connection, item: dict[str, Any]) -> Path | None:  # noqa: ARG001

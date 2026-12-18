@@ -7,7 +7,7 @@ import time
 from sqlalchemy import text
 
 from app.services import calibration, discover, ranker, recommend
-from test_ranker import _contains, _item, _lexeme, _session
+from test_ranker import _item, _lexeme, _session
 
 
 def test_a_little_too_easy_costs_less_than_a_little_too_hard() -> None:

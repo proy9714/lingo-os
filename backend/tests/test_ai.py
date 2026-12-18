@@ -44,6 +44,20 @@ def test_without_a_key_everything_degrades_with_a_reason(client, monkeypatch) ->
     assert client.post("/api/ai/grammar", json={"lang": "de", "sentence": "Hallo."}).status_code == 503  # no route at all
 
 
+def test_a_provider_that_doesnt_answer_is_not_called_off(client) -> None:
+    from app.ai.providers import ProviderError
+
+    def busy(req):  # noqa: ANN001, ARG001
+        raise ProviderError("Gemini 503: This model is currently experiencing high demand")
+
+    fake_gateway(client, busy)
+    response = client.post("/api/ai/gloss", json={"lang": "de", "sentence": "Hallo Welt.", "surface": "Welt", "lemma": "Welt"})
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert "didn't answer this time" in detail and "high demand" in detail and "are off" not in detail
+    assert client.get("/api/ai/status").json()["context"]["enabled"] is True  # still on: only this answer failed
+
+
 def test_gloss_is_cached_and_logged(client) -> None:
     _, fake = fake_gateway(client, lambda req: json.dumps(GLOSS))
     body = {"lang": "de", "sentence": "Welche Nachbarn umgezogen sind.", "surface": "Nachbarn", "lemma": "Nachbar", "pos": "NOUN"}

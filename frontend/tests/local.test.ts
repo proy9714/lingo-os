@@ -153,6 +153,22 @@ test("used alone, with no frequency list, a text claims no share known and highl
   assert.ok(Object.values(statuses(ranked)).includes("likely"));
 });
 
+test("used alone, a text you add is suggested on Read and Today, with no level it can't measure", async () => {
+  const alone = phone("PHONE");
+  await call(alone, "POST", "/api/languages", { code: "de" });
+  const added = await call(alone, "POST", "/api/content/text", { lang: "de", title: "Im Wald", text: "Die Bäume sind hoch. Pilze wachsen dort." });
+  const feed = await call(alone, "GET", "/api/feed?lang=de&shelf=read");
+  const items = feed.items as Record<string, unknown>[];
+  assert.deepEqual(items.map((i) => i.id), [added.id]);
+  assert.equal(items[0].band, null);
+  assert.equal(items[0].coverage, null); // never "0% known"
+  assert.deepEqual(items[0].reasons, ["you added it", "level not measured yet"]);
+  const picks = (await call(alone, "GET", "/api/recommend?lang=de")).picks as Record<string, unknown>[];
+  assert.deepEqual(picks.map((p) => p.id), [added.id]);
+  // asked for a level, it isn't one of them
+  assert.deepEqual((await call(alone, "GET", "/api/feed?lang=de&shelf=read&level=right")).items, []);
+});
+
 test("the phone looks words up in its own dictionary; without one it leaves the lookup to the computer, uncounted", async () => {
   const db = phone("PHONE");
   addGerman(db);

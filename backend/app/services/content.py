@@ -374,6 +374,15 @@ def media_root(cfg: AppConfig) -> Path:
     return cfg.data_dir / "library" / "media"
 
 
+# podcasts.ensure_local_audio() keeps the episodes it downloads in media/<lang>/podcasts/<item id>.<ext>: they belong to
+# their episodes, so scanning the folder for your own files leaves them out
+PODCAST_AUDIO = "podcasts"
+
+
+def _downloaded_episode(folder: Path, path: Path) -> bool:
+    return path.parent == folder / PODCAST_AUDIO and path.stem.isdigit()
+
+
 def _probe_duration(path: Path) -> int | None:
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
@@ -397,7 +406,7 @@ def scan_media(conn: Connection, cfg: AppConfig) -> dict[str, Any]:
         folder.mkdir(parents=True, exist_ok=True)
         for path in sorted(folder.rglob("*")):
             suffix = path.suffix.lower()
-            if suffix not in VIDEO_EXT | AUDIO_EXT:
+            if suffix not in VIDEO_EXT | AUDIO_EXT or _downloaded_episode(folder, path):
                 continue
             rel = path.relative_to(cfg.data_dir).as_posix()
             existing = conn.execute(

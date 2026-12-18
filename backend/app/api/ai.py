@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection
 
 from app.ai import keys
-from app.ai.gateway import CUSTOM, TIERS, AIUnavailable, Gateway
+from app.ai.gateway import CUSTOM, TIERS, AIFailed, AIUnavailable, Gateway
 from app.ai.providers import ProviderError
 from app.api.deps import get_cfg, get_conn, get_dict_conn, require_language
 from app.config import AppConfig
@@ -42,6 +42,8 @@ class Ping(BaseModel):
 
 
 def _unavailable(exc: AIUnavailable) -> HTTPException:
+    if isinstance(exc, AIFailed):  # set up, but busy or timed out: not "off"
+        return HTTPException(status_code=503, detail=f"The AI didn't answer this time ({exc}). Try again in a moment.")
     return HTTPException(status_code=503, detail=f"AI explanations are off: {exc}")
 
 

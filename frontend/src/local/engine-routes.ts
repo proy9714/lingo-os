@@ -258,12 +258,13 @@ function present(card: Record<string, unknown>, row: Row) {
   return { ...card, id: row.id, status: row.status, progress: row.progress, later: Boolean(meta.saved_at), watched: row.watched };
 }
 
-/** One the phone scored itself (a text it analysed): as the computer would present it, without your taste. */
+/** One the phone scored itself (a text it analysed): as the computer would present it, without your taste. Used alone,
+ * with no frequency list, a text has no score: it comes with no level and no share known (scoreItems), and last. */
 function presentOwn(db: LocalDb, row: Row) {
   const item = db.get<Record<string, unknown>>(
     "SELECT ci.id, ci.type, ci.title, ci.creator, ci.source, ci.external_id, ci.source_url AS url, ci.duration_sec, ci.word_count, ci.status, " +
       "ci.progress, ci.origin, cs.coverage, cs.i1_score, cs.band, cs.expected_unknown, cs.estimated, ci.collection_id, ci.collection_index " +
-      "FROM content_items ci JOIN content_scores cs ON cs.content_item_id = ci.id WHERE ci.id = ?",
+      "FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id WHERE ci.id = ?",
     [row.id],
   );
   if (!item) return null;
@@ -271,7 +272,9 @@ function presentOwn(db: LocalDb, row: Row) {
   const fit = Number(item.i1_score) || 0;
   const continuing = item.status === "in_progress" && Number(item.progress || 0) < 0.9;
   const freshness = continuing ? 1.25 : 1;
-  const reasons = [`≈ ${Math.round(Number(item.coverage || 0) * 100)}% known`];
+  const added = item.type === "podcast_episode" ? "from a show you follow" : "you added it";
+  // the level of what you added can't be measured without a frequency list, which a paired computer brings
+  const reasons = item.coverage === null ? [added, "level not measured yet"] : [`≈ ${Math.round(Number(item.coverage) * 100)}% known`];
   if (continuing) reasons.push("continue where you left off");
   return {
     ...item,
@@ -301,8 +304,9 @@ function ranked(db: LocalDb, lang: string, shelf: string, level: string | null) 
     out.push(present(card, row));
     placed.add(gid);
   }
+  // without a ranking from a computer (used alone), what you added shows even unmeasured: else it was only on your shelf
   const own = [...open.entries()]
-    .filter(([gid, row]) => !placed.has(gid) && row.band !== null && !snapshot?.items[gid])
+    .filter(([gid, row]) => !placed.has(gid) && (row.band !== null || !snapshot) && !snapshot?.items[gid])
     .map(([, row]) => presentOwn(db, row))
     .filter((card): card is NonNullable<ReturnType<typeof presentOwn>> => card !== null)
     .sort((a, b) => b.score - a.score);

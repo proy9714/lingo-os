@@ -11,7 +11,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from app.config import load_config
+from app.config import AppConfig, load_config
 
 app = typer.Typer(help="Lingo OS command line.", no_args_is_help=True, add_completion=False)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
@@ -34,6 +34,19 @@ def _emit_json(data: object) -> None:
 def _fail(message: str, as_json: bool) -> NoReturn:
     typer.echo(json.dumps({"error": message}) if as_json else message)
     raise typer.Exit(1)
+
+
+def _language(cfg: AppConfig, lang: str | None, as_json: bool = False) -> str | None:
+    """--lang checked against the languages added in the app (None, meaning all of them, stays None). Without the
+    check a mistyped code wrote settings for a language that doesn't exist, and they synced to the phone."""
+    if lang is None or lang in cfg.language_codes:
+        return lang
+    from app.languages.registry import get
+
+    reason = f"'{lang}' isn't added yet: add it in Settings → Languages" if get(lang) else f"Unknown language '{lang}'"
+    message = f"{reason}. Added: {', '.join(cfg.language_codes) or 'none yet'}."
+    typer.echo(json.dumps({"error": message}) if as_json else message)
+    raise typer.Exit(2)
 
 
 @db_app.command("migrate")
@@ -123,7 +136,7 @@ app.add_typer(content_app, name="content")
 
 @content_app.command("fetch-history")
 def content_fetch_history(
-    lang: Optional[str] = typer.Option(None, "--lang", help="de, es or ja. Default: all."),
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code, e.g. de. Default: all added languages."),
     limit: Optional[int] = typer.Option(None, help="Stop after this many videos."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
@@ -135,6 +148,7 @@ def content_fetch_history(
 
     cfg = load_config()
     engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
     with engine.begin() as conn:
         todo = len(pending_videos(conn, lang, limit))
     if not as_json:
@@ -160,7 +174,7 @@ def content_fetch_history(
 
 @content_app.command("rescore")
 def content_rescore(
-    lang: Optional[str] = typer.Option(None, "--lang", help="de, es or ja. Default: all."),
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code, e.g. de. Default: all added languages."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
     """Refresh the starting estimate and re-score every analysed item against your current profile."""
@@ -171,7 +185,9 @@ def content_rescore(
 
     cfg = load_config()
     out = {}
-    with bootstrap(cfg).begin() as conn:
+    engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
+    with engine.begin() as conn:
         sync_baselines(conn, cfg)
         for code in cfg.language_codes:
             if lang not in (None, code):
@@ -208,7 +224,7 @@ def content_scan() -> None:
 
 @app.command("update-content")
 def update_content_cmd(
-    lang: Optional[str] = typer.Option(None, "--lang", help="de, es or ja. Default: all."),
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code, e.g. de. Default: all added languages."),
     limit: Optional[int] = typer.Option(None, "--limit", help="New videos to check per language (default from config/sources.yaml)."),
     dry_run: bool = typer.Option(False, "--dry-run", help="List what would be checked; write nothing."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
@@ -219,6 +235,7 @@ def update_content_cmd(
 
     cfg = load_config()
     engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
     result = update_content(
         engine, cfg, lang, per_run=limit, dry_run=dry_run,
         progress=None if as_json else (lambda fraction, message: console.print(f"  {round(fraction * 100):3d}%  {message}"[:110])),
@@ -250,7 +267,7 @@ app.add_typer(sources_app, name="sources")
 
 @sources_app.command("list")
 def sources_list(
-    lang: str = typer.Option(..., "--lang", help="de, es or ja."),
+    lang: str = typer.Option(..., "--lang", help="A language code, e.g. de."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
     """Sources known for a language, with level labels and whether they are fetched."""
@@ -258,7 +275,9 @@ def sources_list(
     from app.services.discover import list_sources
 
     cfg = load_config()
-    with bootstrap(cfg).begin() as conn:
+    engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
+    with engine.begin() as conn:
         rows = list_sources(conn, lang)
     if as_json:
         _emit_json(rows)
@@ -273,7 +292,7 @@ def sources_list(
 
 
 @sources_app.command("sync-wiki")
-def sources_sync_wiki(lang: Optional[str] = typer.Option(None, "--lang", help="de, es or ja. Default: all.")) -> None:
+def sources_sync_wiki(lang: Optional[str] = typer.Option(None, "--lang", help="A language code, e.g. de. Default: all added languages.")) -> None:
     """Read the language pages of comprehensibleinputwiki.org (at most once a week, as robots.txt allows)."""
     from app.ingest.ci_wiki import WikiError
     from app.main import bootstrap
@@ -281,6 +300,7 @@ def sources_sync_wiki(lang: Optional[str] = typer.Option(None, "--lang", help="d
 
     cfg = load_config()
     engine = bootstrap(cfg)
+    lang = _language(cfg, lang)
     for code in cfg.language_codes:
         if lang not in (None, code):
             continue
@@ -336,7 +356,7 @@ app.add_typer(brief_app, name="tutor-brief")
 
 @brief_app.command("show")
 def tutor_brief_show(
-    lang: str = typer.Option(..., "--lang", help="de, es or ja."),
+    lang: str = typer.Option(..., "--lang", help="A language code, e.g. de."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
     """The active brief the tutor follows."""
@@ -344,7 +364,9 @@ def tutor_brief_show(
     from app.services.tutor import active_instructions
 
     cfg = load_config()
-    with bootstrap(cfg).begin() as conn:
+    engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
+    with engine.begin() as conn:
         brief = active_instructions(conn, lang)
     if as_json:
         _emit_json(brief)
@@ -355,7 +377,7 @@ def tutor_brief_show(
 
 @brief_app.command("set")
 def tutor_brief_set(
-    lang: str = typer.Option(..., "--lang", help="de, es or ja."),
+    lang: str = typer.Option(..., "--lang", help="A language code, e.g. de."),
     file: Path = typer.Option(..., "--file", help="JSON: {tutor_instructions_md, focus_words, focus_grammar, style}."),
 ) -> None:
     """Replace the brief from a proposal file (validated with the same guardrails as the weekly review)."""
@@ -366,7 +388,9 @@ def tutor_brief_set(
 
     cfg = load_config()
     proposal = Proposal.model_validate(json_lib.loads(file.read_text(encoding="utf-8")))
-    with bootstrap(cfg).begin() as conn:
+    engine = bootstrap(cfg)
+    lang = _language(cfg, lang)
+    with engine.begin() as conn:
         ctx = context_for(conn, lang)
         proposal, notes = validate(proposal, ctx)
         new_id = _write_instructions(conn, lang, proposal, ctx, None)
@@ -410,7 +434,10 @@ def words_model(
     from app.engine import memory
     from app.main import bootstrap
 
-    with bootstrap(load_config()).begin() as conn:
+    cfg = load_config()
+    engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
+    with engine.begin() as conn:
         fitted = memory.fit(conn, lang, force=refit)
         prefs = memory.preferences(conn)
     out = {"language": lang, "preferences": prefs, "fitted": fitted, "defaults": memory.DEFAULTS}
@@ -437,7 +464,10 @@ def words_explain(
     from app.main import bootstrap
     from app.services import word_progress
 
-    with bootstrap(load_config()).begin() as conn:
+    cfg = load_config()
+    engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
+    with engine.begin() as conn:
         lexeme = conn.execute(
             sql("SELECT id FROM lexemes WHERE language_code = :l AND lemma = :w AND reading = :r"), {"l": lang, "w": lemma, "r": reading}
         ).scalar()
@@ -622,7 +652,7 @@ def ai_test() -> None:
     """Make one tiny call to check the key and model."""
     from pydantic import BaseModel
 
-    from app.ai.gateway import AIUnavailable
+    from app.ai.gateway import AIFailed, AIUnavailable
 
     class Ping(BaseModel):
         ok: bool
@@ -630,7 +660,7 @@ def ai_test() -> None:
     try:
         result, meta = _gateway().structured("lookup.context_gloss", "ping", {"word": "Hallo"}, Ping, cache=False)
     except AIUnavailable as exc:
-        console.print(f"[red]AI is off:[/red] {exc}")
+        console.print(f"[red]{'No answer' if isinstance(exc, AIFailed) else 'AI is off'}:[/red] {exc}")
         raise typer.Exit(1) from exc
     console.print(f"[green]OK[/green] {meta['provider']} / {meta['model']} answered: {result.ok}")
 
@@ -701,7 +731,7 @@ def doctor(as_json: bool = typer.Option(False, "--json", help="Machine-readable 
 
 @app.command()
 def status(
-    lang: Optional[str] = typer.Option(None, "--lang", help="de, es or ja. Default: all."),
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code, e.g. de. Default: all added languages."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
     """Hours, sessions and the starting level estimate per language."""
@@ -710,13 +740,11 @@ def status(
 
     cfg = load_config()
     engine = bootstrap(cfg)
+    lang = _language(cfg, lang, as_json)
     with engine.begin() as conn:
         data = stats.overview(conn, cfg)
         today = {code: stats.today_stats(conn, cfg, code) for code in cfg.language_codes}
     languages = [entry for entry in data["languages"] if lang is None or entry["language"] == lang]
-    if lang and not languages:
-        console.print(f"[red]Unknown language '{lang}'. Use one of: {', '.join(cfg.language_codes)}[/]")
-        raise typer.Exit(code=2)
     for entry in languages:
         entry["today"] = today[entry["language"]]
     if as_json:
@@ -743,7 +771,7 @@ def status(
 
 @app.command()
 def recommend(
-    lang: Optional[str] = typer.Option(None, "--lang", help="de, es or ja. Default: the active language."),
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code. Default: the active language."),
     n: int = typer.Option(12, min=1, max=50, help="How many picks."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
@@ -754,7 +782,7 @@ def recommend(
 
     cfg = load_config()
     with bootstrap(cfg).begin() as conn:
-        code = lang or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        code = _language(cfg, lang, as_json) or settings_store.get(conn, "active_language") or cfg.language_codes[0]
         result = up_next(conn, code, n)
     keep = ("id", "kind", "type", "title", "creator", "duration_sec", "word_count", "coverage", "band", "expected_unknown", "reasons")
     result["picks"] = [{k: pick[k] for k in keep} for pick in result["picks"]]
@@ -788,7 +816,7 @@ def feed(
         raise typer.Exit(code=2)
     cfg = load_config()
     with bootstrap(cfg).begin() as conn:
-        code = lang or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        code = _language(cfg, lang, as_json) or settings_store.get(conn, "active_language") or cfg.language_codes[0]
         result = ranking.feed(conn, code, shelf, 0, limit)
     keep = ("id", "kind", "title", "creator", "site", "band", "estimated", "audience", "format", "reach", "score", "reasons", "explain")
     items = [{k: item.get(k) for k in keep} for item in result["items"]]
@@ -828,7 +856,7 @@ def level_show(
 
     cfg = load_config()
     with bootstrap(cfg).connect() as conn:
-        code = lang or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        code = _language(cfg, lang, as_json) or settings_store.get(conn, "active_language") or cfg.language_codes[0]
         tests = []
         for row in conn.execute(
             sql("SELECT id, skill, method, status, result_json, started_at, finished_at FROM assessments "
@@ -883,7 +911,7 @@ def level_rescore(
 
     cfg = load_config()
     with bootstrap(cfg).begin() as conn, make_engine(cfg.dict_db_path).connect() as dict_conn:
-        code = lang or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        code = _language(cfg, lang, as_json) or settings_store.get(conn, "active_language") or cfg.language_codes[0]
         chosen = test_id or conn.execute(
             sql("SELECT id FROM assessments WHERE language_code = :l AND method = 'vocab_adaptive' AND status = 'done' "
                 "ORDER BY finished_at DESC LIMIT 1"),

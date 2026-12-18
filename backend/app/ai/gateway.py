@@ -39,6 +39,10 @@ class AIUnavailable(Exception):
     """No provider can serve this task right now. The message says why, in plain words."""
 
 
+class AIFailed(AIUnavailable):
+    """AI is set up, but no provider answered this time (busy, timed out, refused): asking again later may work."""
+
+
 @dataclass(frozen=True)
 class Prompt:
     name: str
@@ -254,7 +258,7 @@ class Gateway:
             if cache:
                 self._cache_put(key, task, used_model, result.model_dump())
             return result, {"provider": name, "model": used_model, "cached": False}
-        raise AIUnavailable("; ".join(errors) or "no provider answered")
+        raise AIFailed("; ".join(errors) or "no provider answered")
 
     def chat(
         self, task: str, system: str, history: list[tuple[str, str]], message: str
@@ -286,7 +290,7 @@ class Gateway:
                 "latency_ms": int((time.perf_counter() - started) * 1000),
             }
             return response.text.strip(), meta
-        raise AIUnavailable("; ".join(errors) or "no provider answered")
+        raise AIFailed("; ".join(errors) or "no provider answered")
 
     def chat_stream(self, task: str, system: str, history: list[tuple[str, str]], message: str):  # noqa: ANN201
         """Like `chat`, in pieces as they're written: yields text, then a final dict with the call's details.
@@ -319,7 +323,7 @@ class Gateway:
                       response=LLMResponse(reply, None, None))
             yield {"provider": name, "model": request.model, "latency_ms": int((time.perf_counter() - started) * 1000)}
             return
-        raise AIUnavailable("; ".join(errors) or "no provider answered")
+        raise AIFailed("; ".join(errors) or "no provider answered")
 
     def _ask(
         self, task: str, name: str, provider_cfg: ProviderConfig, request: LLMRequest, schema: type[T]

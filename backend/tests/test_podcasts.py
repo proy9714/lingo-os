@@ -150,6 +150,19 @@ def test_episode_audio_is_downloaded_once_and_served_from_here(client, cfg) -> N
     assert info["via"] == "computer" and info["bytes"] == path.stat().st_size
 
 
+def test_scanning_the_media_folder_leaves_downloaded_episodes_to_their_episodes(client, cfg) -> None:
+    with client.app.state.engine.begin() as conn:
+        podcasts.subscribe(conn, "de", "https://example.org/feed.xml", fetch=fake_fetch)
+        item = conn.execute(text("SELECT id FROM content_items WHERE external_id = :e"), {"e": EP1}).scalar()
+        downloaded = podcasts.ensure_local_audio(conn, cfg, item, http=FakeHttp())
+    assert downloaded.parent.name == "podcasts"
+    (downloaded.parent.parent / "meine-aufnahme.mp3").write_bytes(b"ID3" + b"\x00" * 1000)  # a file of yours, added
+    found = client.post("/api/content/scan").json()
+    assert found["added"] == ["library/media/de/meine-aufnahme.mp3"]
+    with client.app.state.engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM content_items WHERE source = 'local'")).scalar() == 1
+
+
 def test_searching_the_directory_lists_shows_with_their_feeds(monkeypatch) -> None:
     import threading
 
