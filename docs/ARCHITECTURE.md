@@ -1,8 +1,7 @@
-# Lingo OS: Architecture & Schema Plan (v1 draft)
+# Lingo OS: Architecture & Schema
 
-> **Status:** proposal waiting for your confirmation. No application code has been written yet.
-> **Companion file:** [`schema.sql`](schema.sql) has the full SQLite DDL. It is validated against SQLite 3.45, the version bundled with your Python.
-> **Languages:** German (`de`), Spanish (`es`), Japanese (`ja`). Adding another language takes one DB row and one `LanguagePack` class.
+> **Status:** describes the app as built. For the current database schema, see [`schema.sql`](schema.sql) (validated against SQLite 3.45).
+> **Languages:** Mandarin Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Russian, German, Japanese, Korean, Italian and Romanian. Adding another language takes a catalogue entry and a language pack.
 
 ---
 

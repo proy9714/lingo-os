@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
-import { useAiStatus, useSetStatus, useWordProgress } from "../api/hooks";
+import { useAiStatus, useLanguageCatalog, useSetStatus, useWordProgress } from "../api/hooks";
 import type { GrammarBreakdown, LookupResult, WordStatus } from "../api/types";
 import { canSpeak, speak } from "../lib/speech";
 import { useLookupStore } from "../state/lookup";
@@ -25,6 +25,7 @@ export function LookupPanel() {
   const [fitting, setFitting] = useState<string | null>(null);
   const lookup = useMutation({ mutationFn: api.lookup, onSuccess: setResult });
   const setStatus = useSetStatus();
+  const catalog = useLanguageCatalog().data;
 
   useEffect(() => {
     if (!selection) return;
@@ -175,7 +176,11 @@ export function LookupPanel() {
         {lookup.isError && <p role="alert" className="text-sm text-red-200">{lookup.error.message}</p>}
         {result?.missing_dictionary && (
           <p className="well rounded-xl p-3 text-sm text-ink-2">
-            No dictionary for this language here yet: download it under Settings.
+            {catalog?.find((l) => l.code === lang)?.installing
+              ? "The dictionary for this language is still downloading. It will be ready in a few minutes."
+              : usedAlone()
+                ? "No dictionary for this language on this phone yet: download it under Settings → Dictionaries."
+                : "No dictionary for this language here yet: download it under Settings → Languages."}
           </p>
         )}
         {result && !result.missing_dictionary && result.entries.length === 0 && !result.compound?.length && (

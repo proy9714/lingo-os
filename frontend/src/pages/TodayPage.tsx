@@ -498,7 +498,7 @@ function LevelCard({ data, languageName, lang }: { data: LanguageOverview | unde
         </div>
       )}
       <Link to="/level" className="mt-4 inline-block text-sm font-semibold text-accent hover:underline">
-        Measure it in Level Lab (about 5 minutes) →
+        Measure it in Level Lab (about 15 minutes) →
       </Link>
     </Panel>
   );

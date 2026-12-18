@@ -97,12 +97,12 @@ export function TasteCard({ lang }: { lang: string }) {
         <div className="well rounded-xl p-3">
           <div className="text-xs text-ink-3">"Just right" for videos</div>
           <div className="mt-1 font-semibold">≈ {Math.round(listening.ideal * 100)}% known</div>
-          <div className="text-[11px] text-ink-3">{listening.ratings ? `from ${listening.ratings} ratings` : "default: rate videos to tune"}</div>
+          <div className="text-[11px] text-ink-3">{listening.ratings ? `from ${listening.ratings} rating${listening.ratings === 1 ? "" : "s"}` : "default: rate videos to tune"}</div>
         </div>
         <div className="well rounded-xl p-3">
           <div className="text-xs text-ink-3">"Just right" for reading</div>
           <div className="mt-1 font-semibold">≈ {Math.round(reading.ideal * 100)}% known</div>
-          <div className="text-[11px] text-ink-3">{reading.ratings ? `from ${reading.ratings} ratings` : "default: rate texts to tune"}</div>
+          <div className="text-[11px] text-ink-3">{reading.ratings ? `from ${reading.ratings} rating${reading.ratings === 1 ? "" : "s"}` : "default: rate texts to tune"}</div>
         </div>
       </div>
       <Link to="/watch" className="mt-3 inline-block text-sm font-semibold text-accent hover:underline">

@@ -109,7 +109,7 @@ function CantReach({ onRetry }: { onRetry: () => void }) {
     <div className="grid min-h-dvh place-items-center bg-canvas px-6">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
         <Logo size={48} />
-        <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : "Lingo OS isn't answering"}</h1>
+        <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : "Can't reach Lingo OS"}</h1>
         <p className="text-sm text-ink-2">
           {phone
             ? "Your computer is out of reach, and this phone hasn't received your data yet. Connect both to the same Wi-Fi (or Tailscale) once: after that sync the phone works on its own, with or without the computer."

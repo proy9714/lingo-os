@@ -1200,7 +1200,7 @@ const TOPICS: Topic[] = [
     id: "privacy",
     title: "Privacy: what stays here, what goes online",
     summary: "Your data never leaves this computer, except as listed here.",
-    keywords: "privacy data local online network internet offline security",
+    keywords: "privacy data local online network internet offline security backup backups restore export import lingo file", 
     body: (
       <>
         <p>
@@ -1291,7 +1291,7 @@ const TOPICS: Topic[] = [
             offers to fetch captions if they exist.
           </p>
         </Faq>
-        <Faq q="“Lingo OS isn't answering”">
+        <Faq q="“Can't reach Lingo OS”">
           <p>
             Lingo OS isn't running on this computer. In the project folder run <Code>npm run dev</Code>, then reload the page.
           </p>

@@ -35,7 +35,7 @@ It replaces decision 7 in [ARCHITECTURE.md](ARCHITECTURE.md) ("the laptop is the
   | Language | Entries | On disk | Install |
   |---|---|---|---|
   | German | 602,286 | about 170 MB | 22–25 s |
-  | Spanish | 1,483,499 | not measured | 36–54 s |
+  | Spanish | 1,483,499 | not measured | 36–54 s (4–5 min on a slow connection) |
 
   Replacing an installed dictionary took 22 s, with lookups answered from the old file throughout.
 * **Phase C, in part: podcast search on the phone.** Apple's podcast directory, searched from the device
