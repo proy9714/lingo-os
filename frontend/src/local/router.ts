@@ -27,6 +27,8 @@ export interface Context {
   defaultGoalMinutes?: number;
   alone?: boolean; // the phone is used without a computer
   offline?: boolean; // the computer can't be reached just now
+  /** an item was saved on this phone (Downloads): what's saved is shown rather than fetched from the web */
+  saved?: (itemId: number) => Promise<boolean>;
 }
 
 export type Query = URLSearchParams;
@@ -38,8 +40,7 @@ type Handler = (db: LocalDb, match: RegExpMatchArray, query: Query, body: Body, 
  *   always   whenever its copy is ready (the everyday requests: the same answer either way);
  *   offline  when the computer is out of reach, or the phone is used alone (the computer's answer is better: its
  *            suggestions are ranked with your taste, and it has the dictionaries);
- *   alone    only when the phone is used without a computer (paired, the computer does it: adding a language there
- *            also downloads its word splitter and dictionary).
+ *   alone    only when the phone is used without a computer.
  * A handler can also decline (throw NotHere): the request then goes to the computer.
  */
 export type Mode = "always" | "offline" | "alone";

@@ -2,6 +2,7 @@
 // On the laptop itself none of this is used (no remote config is stored there).
 import { create } from "zustand";
 
+import { hasInternet, onNetworkChange } from "./network";
 import { importKey, openEnvelope, seal, type Envelope } from "./crypto";
 import type { RpcForm } from "./upload";
 
@@ -27,9 +28,16 @@ interface PairingCode {
 
 const CONFIG = "lingo.remote";
 
+/** Why something the phone can't do itself didn't work: no internet, or only the computer missing. */
+export const outOfReach = () =>
+  hasInternet()
+    ? "This part still needs your computer, which isn't in reach right now. The rest of the app works without it."
+    : "There's no internet connection right now.";
+
+/** The computer couldn't be reached (the phone itself may well be online: see network.ts). */
 export class OfflineError extends Error {
   constructor() {
-    super("You're offline: this needs your Lingo OS computer in reach.");
+    super(outOfReach());
   }
 }
 
@@ -41,7 +49,7 @@ export class HubError extends Error {
   }
 }
 
-/** Connection state shown in the app bar and the offline banner. */
+/** The link with the computer. Whether there's internet is another matter (network.ts). */
 interface SyncState {
   /** null = not known yet; false = the computer can't be reached right now */
   online: boolean | null;
@@ -248,7 +256,6 @@ function resolveHub(cfg: RemoteConfig): Promise<string | null> {
   const hubs = cfg.active ? [cfg.active, ...cfg.hubs.filter((h) => h !== cfg.active)] : cfg.hubs;
   useSyncState.getState().set({ checking: true });
   resolving = (async () => {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) return null; // no connection at all
     try {
       return await Promise.any(hubs.map(hello));
     } catch {
@@ -273,11 +280,9 @@ export async function checkReachability(): Promise<boolean> {
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("online", () => {
+  // the connection came, went or changed (Wi-Fi to mobile data): ask the computer again, whatever the phone says of it
+  onNetworkChange(() => {
     if (remoteConfig()) void checkReachability();
-  });
-  window.addEventListener("offline", () => {
-    if (remoteConfig()) markOffline();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && remoteConfig() && useSyncState.getState().online === false) {

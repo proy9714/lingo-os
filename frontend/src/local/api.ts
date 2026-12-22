@@ -73,7 +73,7 @@ route("PATCH", /^\/api\/settings$/, (db, _m, _q, body, ctx) => {
   return settings(db, ctx);
 });
 
-/** Add a language on the phone; its dictionary downloads in the background (the catalog shows how far it got). */
+/** Add a language on the phone, used alone or with its computer out of reach (which then gets it at the next sync); its dictionary downloads in the background (the catalog shows how far it got). */
 route("POST", /^\/api\/languages$/, async (db, _m, _q, body, ctx) => {
   const code = String(body?.code ?? "");
   const spec = catalog.get(code);
@@ -97,9 +97,9 @@ route("POST", /^\/api\/languages$/, async (db, _m, _q, body, ctx) => {
   const installing = Boolean(here && !here.has);
   if (installing) ctx.dictionaries!.install(code);
   return { code, added: true, installing };
-}, "alone");
+}, "offline");
 
-/** Remove a language on the phone alone: hidden, its data kept (services/languages.py remove_language). */
+/** Remove a language on the phone: hidden, its data kept (services/languages.py remove_language). */
 route("DELETE", /^\/api\/languages\/([a-z]{2,3})$/, (db, m) => {
   const code = m[1];
   const added = addedCodes(db);
@@ -110,9 +110,9 @@ route("DELETE", /^\/api\/languages\/([a-z]{2,3})$/, (db, m) => {
     if (setting(db, "active_language", "") === code) putSetting(db, "active_language", added.find((c) => c !== code));
   });
   return { code, removed: true };
-}, "alone");
+}, "offline");
 
-/** Change a language's variety on the phone alone (services/languages.py set_variant). */
+/** Change a language's variety on the phone (services/languages.py set_variant). */
 route("PATCH", /^\/api\/languages\/([a-z]{2,3})$/, (db, m, _q, body) => {
   const code = m[1];
   const spec = catalog.get(code);
@@ -121,7 +121,7 @@ route("PATCH", /^\/api\/languages\/([a-z]{2,3})$/, (db, m, _q, body) => {
   if (!spec.variants.some((v) => v.id === variant)) throw new LocalApiError(422, `${spec.name} has no variety '${variant}'.`);
   db.run("UPDATE languages SET variant = ? WHERE code = ?", [variant, code]);
   return { code, variant };
-}, "alone");
+}, "offline");
 
 /** A language's dictionary in the catalog's terms (backend/app/services/languages.py catalog). */
 function dictionaryFields(sizeMb: number, state: DictionaryState | undefined) {
@@ -139,7 +139,7 @@ function dictionaryFields(sizeMb: number, state: DictionaryState | undefined) {
   };
 }
 
-/** Every language Lingo OS teaches, for choosing one on the phone alone, with its dictionary on this phone. */
+/** Every language Lingo OS teaches, for choosing one on the phone, with its dictionary on this phone. */
 route("GET", /^\/api\/languages\/catalog$/, async (db, _m, _q, _b, ctx) => {
   const added = new Set(addedCodes(db));
   const here = ctx.dictionaries ? await ctx.dictionaries.states() : {};
@@ -151,7 +151,7 @@ route("GET", /^\/api\/languages\/catalog$/, async (db, _m, _q, _b, ctx) => {
     variants: s.variants.map((v) => ({ id: v.id, label: v.label })),
     ...dictionaryFields(s.dictionary.size_mb, here[s.code]),
   }));
-}, "alone");
+}, "offline");
 
 /** AI explanations come from a computer for now (docs/PEERS.md): on the phone alone they're off, said calmly. */
 // what merging other devices' changes couldn't apply here: each device keeps its own (changelog.mergeErrors)

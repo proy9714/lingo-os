@@ -287,7 +287,7 @@ function HeroEmpty({ lang, pool }: { lang: string; pool: PoolStatus | undefined 
       <section className="relative overflow-hidden rounded-[22px] border border-white/12 bg-gradient-to-br from-accent/[0.14] via-white/[0.03] to-transparent p-6 md:p-9">
         <h2 className="text-2xl font-bold tracking-tight md:text-3xl">Add something to read or listen to</h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-2">
-          On this phone, what you add is what you get: texts and articles you paste in, and podcasts from their feeds, each with
+          On this phone, what you add is what you get: YouTube videos and articles from their links, texts you paste in, and podcasts, each with
           every word to look up. Finding new videos and articles at your level comes with a paired computer for now.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">

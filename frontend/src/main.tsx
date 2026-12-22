@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 
 import { ApiError } from "./api/client";
 import { router } from "./router";
+import { onNetworkChange, watchNetwork } from "./sync/network";
 import { isNativeApp, onReachability } from "./sync/remote";
 
 if (isNativeApp()) {
@@ -50,6 +51,13 @@ onReachability((online) => {
   if (!online) return;
   void queryClient.invalidateQueries({ predicate: (q) => q.state.status === "error" || LIVE.has(String(q.queryKey[0])) });
 });
+// the internet is back: what couldn't be fetched from the web is asked again
+let hadInternet = true;
+onNetworkChange((internet) => {
+  if (internet && !hadInternet) void queryClient.invalidateQueries({ predicate: (q) => q.state.status === "error" });
+  hadInternet = internet;
+});
+void watchNetwork(native);
 if (native) {
   let lastRefresh = 0;
   document.addEventListener("visibilitychange", () => {

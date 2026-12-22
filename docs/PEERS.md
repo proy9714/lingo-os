@@ -43,6 +43,11 @@ It replaces decision 7 in [ARCHITECTURE.md](ARCHITECTURE.md) ("the laptop is the
   native speakers in turn, the topics changing daily) and the same test of which shows are made for learners. The
   tables come from the computer (`generated/podcasts.ts`), and `podcast-cases.json` checks the answers match. Only the
   words searched for are sent.
+* **Opening things straight from the web.** With no computer in reach (or none at all) the phone reads a suggested
+  article from its site as you open it, and asks YouTube for a video's details and subtitles itself
+  (`frontend/src/local/youtube.ts`, the player request YouTube's own apps make), so videos are added and followed on the
+  phone too. No plugin was needed for that; NewPipeExtractor is still the plan for search and channels. The phone tells
+  "no internet" (`sync/network.ts`, Android's own answer) apart from "the computer isn't in reach" (`sync/remote.ts`).
 * **Text files on the phone.** A `.txt` file is added like pasted text. Books (`.epub`) and PDFs still need a computer.
 
 ### Not on the phone yet
@@ -56,7 +61,7 @@ The phone says so where you'd meet each of these, and a paired computer does the
 | Lemma tables for the text's own words. A word you look up or save is already kept under the dictionary's form (`lief` as `laufen`) when the dictionary knows it; the words around it are coloured by their written form until then | B |
 | AI explanations and the tutor | its own key, later |
 | Shadowing (recordings kept and scored on a computer) | later |
-| Adding videos, books, PDFs and manga; saving podcast episodes for offline | C, F |
+| Adding books, PDFs and manga; saving podcast episodes for offline | C, F |
 | Importing the Immersion Tracker's CSV | B |
 
 ## Where things stand

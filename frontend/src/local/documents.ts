@@ -204,15 +204,35 @@ export function parsePodcast(xml: string): Podcast {
 
 /** A web page or feed, fetched by the app (natively in the Android app, so any site can be read). */
 export async function fetchText(url: string, timeoutMs = 20_000): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let answer: { status: number; text: string };
   try {
-    const response = await fetch(url, { signal: controller.signal, headers: { Accept: "text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8" } });
-    if (!response.ok) throw new DocumentError(`the site answered ${response.status}`);
-    return await response.text();
-  } catch (error) {
-    if (error instanceof DocumentError) throw error;
-    throw new DocumentError("could not download that page");
+    answer = await fetchWithin(url, timeoutMs, {
+      headers: { Accept: "text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8" },
+    });
+  } catch {
+    throw new DocumentError("could not download that page. Check your internet connection");
+  }
+  if (answer.status < 200 || answer.status > 299) throw new DocumentError(`the site answered ${answer.status}`);
+  return answer.text;
+}
+
+/** A request and its whole answer within `timeoutMs`, also when the platform ignores the abort signal (the Android
+ * app's native HTTP does). */
+export async function fetchWithin(url: string, timeoutMs: number, init: RequestInit = {}): Promise<{ status: number; text: string }> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("timed out"));
+    }, timeoutMs);
+  });
+  const ask = async () => {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    return { status: response.status, text: await response.text() };
+  };
+  try {
+    return await Promise.race([ask(), late]);
   } finally {
     clearTimeout(timer);
   }

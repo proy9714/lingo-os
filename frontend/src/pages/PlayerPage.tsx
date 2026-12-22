@@ -38,10 +38,12 @@ export function PlayerPage() {
   const item = useContentItem(id);
   const transcript = useTranscript(id);
   const fetchCaptions = useContentMutation(() => api.fetchCaptions(id));
-  // A suggested video whose level was only estimated: fetch its captions and measure it as soon as it's opened.
+  // A suggested video without its transcript here yet: fetch its captions (and measure its level) as soon as it's opened.
   const autoFetched = useRef<number | null>(null);
   const needsCaptions =
-    item.data?.source === "youtube" && !item.data.transcript_kind && item.data.metadata?.captions !== "none";
+    item.data?.source === "youtube" &&
+    (transcript.isError || transcript.data?.cues.length === 0) &&
+    item.data.metadata?.captions !== "none";
   useEffect(() => {
     if (needsCaptions && autoFetched.current !== id && !fetchCaptions.isPending) {
       autoFetched.current = id;

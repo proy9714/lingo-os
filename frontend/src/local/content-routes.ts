@@ -14,6 +14,7 @@ import { bestRank } from "./packs.ts";
 import { dayOrdinal, searchPodcasts } from "./podcasts.ts";
 import { int, LocalApiError, NotHere, nowOf, pyJson, pyRound, requireLanguage, route, type Context } from "./router.ts";
 import { analyze, annotate, annotateSegments } from "./words.ts";
+import { chooseTrack, fetchCues, fetchVideo, parseVideoId, YouTubeError, type Cue, type Track, type Video } from "./youtube.ts";
 
 export const PHONE_ANALYZER = "phone-1";
 const PAGE_CHARS = 2400;
@@ -153,21 +154,50 @@ function pages(db: LocalDb, itemId: number) {
   return out;
 }
 
-function hasText(db: LocalDb, itemId: number) {
-  if (db.value("SELECT 1 FROM content_chunks WHERE content_item_id = ? LIMIT 1", [itemId]) === null) throw new NotHere();
+const holdsText = (db: LocalDb, itemId: number) => db.value("SELECT 1 FROM content_chunks WHERE content_item_id = ? LIMIT 1", [itemId]) !== null;
+
+const fetching = new Map<number, Promise<void>>(); // the page and the list of pages are asked for at once: one download
+
+/** The item's text is on the phone. A suggested article's isn't at first: with no computer to ask, the phone reads it
+ * from the site itself, as you open it. (It isn't analysed here: the computer's own analysis stands.) */
+async function needText(db: LocalDb, itemId: number, ctx: Context): Promise<void> {
+  if (holdsText(db, itemId)) return;
+  const row = db.rows("SELECT type, origin, source_url FROM content_items WHERE id = ?", [itemId])[0];
+  const url = String(row?.[2] ?? "");
+  // the text of an article you added yourself comes with sync
+  if (!row || row[0] !== "article" || row[1] === "user_added" || !/^https?:\/\//.test(url)) throw new NotHere();
+  if ((!ctx.alone && !ctx.offline) || (await ctx.saved?.(itemId))) throw new NotHere();
+  let job = fetching.get(itemId);
+  if (!job) {
+    job = (async () => {
+      const doc = extractArticle(await fetchText(url), url);
+      if (holdsText(db, itemId)) return;
+      db.tx(() =>
+        doc.paragraphs.forEach((paragraph, i) =>
+          db.run("INSERT INTO content_chunks (content_item_id, seq, locator, text) VALUES (?, ?, ?, ?)", [itemId, i, `s0:p${i}`, paragraph]),
+        ),
+      );
+    })().finally(() => fetching.delete(itemId));
+    fetching.set(itemId, job);
+  }
+  try {
+    await job;
+  } catch (error) {
+    throw new LocalApiError(422, error instanceof DocumentError ? error.message : "could not read that page");
+  }
 }
 
-route("GET", /^\/api\/content\/(\d+)\/pages$/, (db, m, _q, _b, ctx) => {
+route("GET", /^\/api\/content\/(\d+)\/pages$/, async (db, m, _q, _b, ctx) => {
   const id = Number(m[1]);
-  hasText(db, id);
+  await needText(db, id, ctx);
   mine(db, id, ctx);
   const all = pages(db, id);
   return { total: all.length, pages: all.map((p) => ({ n: p.n, title: p.title })) };
 });
 
-route("GET", /^\/api\/content\/(\d+)\/page\/(\d+)$/, (db, m, q, _b, ctx) => {
+route("GET", /^\/api\/content\/(\d+)\/page\/(\d+)$/, async (db, m, q, _b, ctx) => {
   const id = Number(m[1]);
-  hasText(db, id);
+  await needText(db, id, ctx);
   mine(db, id, ctx);
   const item = getItem(db, id);
   const all = pages(db, id);
@@ -187,6 +217,109 @@ route("GET", /^\/api\/content\/(\d+)\/page\/(\d+)$/, (db, m, q, _b, ctx) => {
   }
   return { item, page: number, pages: all.length, title: bounds.title, paragraphs, summary };
 });
+
+// ------------------------------------------------------------------------------------------------ YouTube videos
+
+const cuesOf = (db: LocalDb, itemId: number) =>
+  db.all<Cue & { id: number; seq: number }>(
+    "SELECT tc.id, tc.seq, tc.start_ms, tc.end_ms, tc.text FROM transcript_cues tc JOIN transcripts t ON t.id = tc.transcript_id " +
+      "WHERE t.content_item_id = ? AND t.is_primary = 1 ORDER BY tc.seq",
+    [itemId],
+  );
+
+/** Replace the item's transcript with these lines (services/content.py save_transcript). Stays on this phone. */
+function saveTranscript(db: LocalDb, itemId: number, lang: string, track: Track, cues: Cue[]): void {
+  db.tx(() => {
+    db.run("DELETE FROM transcript_cues WHERE transcript_id IN (SELECT id FROM transcripts WHERE content_item_id = ?)", [itemId]);
+    db.run("DELETE FROM transcripts WHERE content_item_id = ?", [itemId]);
+    db.run("DELETE FROM content_chunks WHERE content_item_id = ?", [itemId]);
+    const transcriptId = db.run(
+      "INSERT INTO transcripts (content_item_id, language_code, kind, source_format, is_primary) VALUES (?, ?, ?, 'json3', 1)",
+      [itemId, lang, track.auto ? "auto_caption" : "manual"],
+    ).lastId;
+    cues.forEach((c, i) => {
+      db.run("INSERT INTO transcript_cues (transcript_id, seq, start_ms, end_ms, text) VALUES (?, ?, ?, ?, ?)", [
+        transcriptId, i, c.start_ms, Math.max(c.end_ms, c.start_ms + 300), c.text,
+      ]);
+      db.run("INSERT INTO content_chunks (content_item_id, seq, locator, text) VALUES (?, ?, ?, ?)", [itemId, i, `ms:${c.start_ms}`, c.text]);
+    });
+  });
+}
+
+async function youtube<T>(ask: Promise<T>): Promise<T> {
+  try {
+    return await ask;
+  } catch (error) {
+    throw new LocalApiError(422, error instanceof YouTubeError ? error.message : "YouTube's answer couldn't be read");
+  }
+}
+
+/** Fetch a video's subtitles in its language and keep them; false when it has none. */
+async function fetchTranscript(db: LocalDb, itemId: number, lang: string, video: Video): Promise<boolean> {
+  const track = chooseTrack(video.tracks, lang);
+  const cues = track ? await youtube(fetchCues(track)) : [];
+  if (!track || !cues.length) return false;
+  saveTranscript(db, itemId, lang, track, cues);
+  // a level the computer worked out stands; a video it hasn't measured is measured here
+  if (db.value("SELECT 1 FROM content_scores WHERE content_item_id = ?", [itemId]) === null) analyseItem(db, itemId);
+  return true;
+}
+
+/** A pasted YouTube link (services/content.py upsert_youtube). */
+route("POST", /^\/api\/content\/youtube$/, async (db, _m, _q, body, ctx) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const videoId = parseVideoId(String(body?.url ?? ""));
+  if (!videoId) throw new LocalApiError(422, "That doesn't look like a YouTube link.");
+  const video = await youtube(fetchVideo(videoId));
+  const id = db.tx(() => {
+    let channel: number | null = null;
+    if (video.channel) {
+      channel =
+        db.value<number>("SELECT id FROM collections WHERE language_code = ? AND kind = 'youtube_channel' AND title = ? LIMIT 1", [lang, video.channel]) ??
+        db.run("INSERT INTO collections (language_code, kind, title) VALUES (?, 'youtube_channel', ?)", [lang, video.channel]).lastId;
+    }
+    db.run(
+      "INSERT OR IGNORE INTO content_items (language_code, type, title, creator, collection_id, origin, source, source_url, external_id, " +
+        "duration_sec, status) VALUES (?, 'youtube', ?, ?, ?, 'user_added', 'youtube', ?, ?, ?, 'library')",
+      [lang, video.title, video.channel, channel, `https://www.youtube.com/watch?v=${videoId}`, videoId, video.duration],
+    );
+    const itemId = Number(db.value("SELECT id FROM content_items WHERE source = 'youtube' AND external_id = ?", [videoId]));
+    db.run("UPDATE content_items SET last_opened_at = ? WHERE id = ?", [nowOf(ctx).toISOString(), itemId]);
+    return itemId;
+  });
+  // added even if its subtitles don't come: opening it asks for them again
+  if (!cuesOf(db, id).length) await fetchTranscript(db, id, String(getItem(db, id).language), video).catch(() => false);
+  return getItem(db, id);
+}, "offline");
+
+route("POST", /^\/api\/content\/(\d+)\/captions$/, async (db, m) => {
+  const id = Number(m[1]);
+  const item = getItem(db, id);
+  if (item.source !== "youtube") throw new LocalApiError(422, "Captions can only be fetched for YouTube videos.");
+  const video = await youtube(fetchVideo(String(item.external_id)));
+  if (!(await fetchTranscript(db, id, String(item.language), video))) throw new LocalApiError(404, "This video has no captions in this language.");
+  return getItem(db, id);
+}, "offline");
+
+// with the computer in reach its transcript is the one shown: shadowing names a line by the computer's own number
+route("GET", /^\/api\/content\/(\d+)\/transcript$/, (db, m) => {
+  const id = Number(m[1]);
+  const cues = cuesOf(db, id);
+  if (!cues.length) throw new NotHere();
+  const item = getItem(db, id);
+  const { tokens, summary } = annotateSegments(db, String(item.language), cues.map((c) => c.text));
+  return { item, cues: cues.map((c, i) => ({ ...c, tokens: tokens[i] })), summary };
+}, "offline");
+
+/** English under each line: YouTube's own subtitles (the AI's translation, when there are none, is the computer's). */
+route("GET", /^\/api\/content\/(\d+)\/translation$/, async (db, m) => {
+  const item = getItem(db, Number(m[1]));
+  const none = (reason: string) => ({ to: "en", available: false, source: null, cues: [], reason });
+  if (item.source !== "youtube") return none("Translations come with YouTube videos only.");
+  const track = chooseTrack((await youtube(fetchVideo(String(item.external_id)))).tracks, "en");
+  const cues = track ? await youtube(fetchCues(track)) : [];
+  return cues.length ? { to: "en", available: true, source: "youtube", cues, reason: null } : none("This video has no English captions on YouTube.");
+}, "offline");
 
 // ------------------------------------------------------------------------------------------------ podcasts
 

@@ -1097,7 +1097,9 @@ const TOPICS: Topic[] = [
         <H3>What the phone does on its own</H3>
         <Bullets>
           {[
-            "Reading your texts, articles and books, and podcasts from their feeds, with every word clickable.",
+            "Reading your texts and articles, and podcasts from their feeds, with every word clickable.",
+            "Opening suggested articles and YouTube videos straight from the web, with the video's subtitles, whether or not your computer is on. Nothing has to be downloaded first; downloads are for when you have no internet.",
+            "Adding YouTube videos from their links.",
             "Finding podcasts: the podcast directory searched from the phone, shows for learners and for native speakers in turn.",
             "Looking words up in the language's full dictionary, with the dictionary form of what you clicked (ging → gehen) and the parts of German compounds.",
             "Your words and their statuses, the timer and logging time, goals, your level (a range, never exact), backups.",
@@ -1120,7 +1122,7 @@ const TOPICS: Topic[] = [
             <>
               They sync when the app opens with the computer in reach, and when you press <em>Sync now</em>. Each change is applied
               exactly once; if a word was changed on both, the later change wins. Without Wi-Fi in common, swap a sync file or use a
-              shared folder instead (the sync screen: tap the sync badge in the top bar).
+              shared folder instead (the sync screen: the link under Settings → <em>Sync with your computer</em>).
             </>,
             <>
               Paired, the phone still answers from its own copy. While the computer is in reach it also asks it for what the phone
@@ -1138,7 +1140,7 @@ const TOPICS: Topic[] = [
             "The Level Lab test: it runs on the computer, with the AI that marks it. Its result reaches the phone with the next sync.",
             "AI explanations and the tutor: they use the AI set up on a computer.",
             "Shadowing: your recordings are kept and scored on a computer for now.",
-            "Adding videos, books and PDFs, and manga: a computer adds them. Texts, web articles, .txt files and podcasts the phone adds itself.",
+            "Adding books, PDFs and manga: a computer adds them. Videos, texts, web articles, .txt files and podcasts the phone adds itself.",
           ]}
         </Bullets>
 

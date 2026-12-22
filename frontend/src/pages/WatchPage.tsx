@@ -13,7 +13,7 @@ import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs, Thumb, ta
 import { formatDay, localDayOf } from "../lib/format";
 import { displayTitle, useTabParam } from "../lib/nav";
 import { useUi } from "../state/ui";
-import { onPhone, usedAlone } from "../sync/remote";
+import { onPhone } from "../sync/remote";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { ListFooter } from "../components/ListFooter";
 
@@ -88,23 +88,6 @@ export function WatchPage() {
 }
 
 function AddVideoPanel({ lang }: { lang: string }) {
-  // a video's transcript is fetched and analysed on a computer for now (docs/PEERS.md)
-  if (usedAlone()) {
-    return (
-      <Panel aria-labelledby="t-add">
-        <PanelTitle id="t-add">Adding videos</PanelTitle>
-        <p className="text-sm text-ink-2">
-          The phone can't add videos on its own yet: fetching a video's transcript and working out its level runs on a computer.
-          A computer you pair (optional, under Settings) can add them, and they sync here. Texts, articles and podcasts you can add
-          on the phone.
-        </p>
-      </Panel>
-    );
-  }
-  return <AddVideoForm lang={lang} />;
-}
-
-function AddVideoForm({ lang }: { lang: string }) {
   const [url, setUrl] = useState("");
   const playlistId = playlistIdFrom(url);
   const navigate = useNavigate();

@@ -237,7 +237,7 @@ function FeedEnd({
       </p>
       <p className={cx("mt-1.5 max-w-2xl text-sm text-ink-2", count === 0 && "mx-auto")}>
         {usedAlone() ? (
-          "The phone can't find new ones on its own yet (a computer you pair, if you like, does it for you). Meanwhile, add your own texts, articles and podcast feeds."
+          "The phone can't find new ones on its own yet (a computer you pair, if you like, does it for you). Meanwhile, add your own videos, texts, articles and podcast feeds."
         ) : (
           <>
             {shelf === "watch"

@@ -14,7 +14,7 @@ import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 
 import { hubCall, isNativeApp, lostConnection, onReachability, remoteConfig, stillThere, useSyncState } from "../sync/remote";
 import { beginProgress, cancelProgress, endProgress, progressMessage, setProgress } from "../sync/progress";
-import { allPacks } from "../sync/packs";
+import { allPacks, getPack } from "../sync/packs";
 import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { countMissing, device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
@@ -179,6 +179,8 @@ const dictionaries = {
   install: (code: string) => void installDictionary(code),
 };
 
+const saved = async (id: number) => Boolean(await getPack(id).catch(() => null));
+
 /** Answer a request from the copy, or say it can't (undefined): the request then goes to the computer.
  * `offline`: the computer just couldn't be reached. */
 export async function localAnswer(
@@ -190,7 +192,7 @@ export async function localAnswer(
   const db = await ready(where.offline);
   if (!db) return undefined;
   try {
-    return { data: await answer(db, method, path, query, body, { dictionary, dictionaries, alone, offline: where.offline }) };
+    return { data: await answer(db, method, path, query, body, { dictionary, dictionaries, saved, alone, offline: where.offline }) };
   } catch (error) {
     if (error instanceof NotHere) return undefined;
     throw error;

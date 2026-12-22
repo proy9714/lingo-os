@@ -46,14 +46,17 @@ switching to the release APK (and the other way round).
 1. On the computer: Settings → Phone → **Pair a phone**. A QR code appears (valid for ten minutes, works once).
 2. On the phone: the app opens on **Connect to your Lingo OS**. Tap **Scan the code** (or paste its text) and connect.
    Both devices must be on the same Wi-Fi (or Tailscale on both).
-3. Already paired with another computer? Open the sync screen (tap the status badge, or go to `/connect`), press
+3. Already paired with another computer? Open the sync screen (Settings → **More: sync files, shared folder**, or `/connect`), press
    **Disconnect**, then scan.
 
 ## 4. Use it
 
 - **In reach** (the computer on the same Wi-Fi, or over Tailscale): the whole app works as on the PC, and what
   needs the computer (search, AI, the tutor) goes through it.
-- **Save texts for offline**: on the phone, open the sync screen (tap the status badge, or go to `/connect`) and
+- **The computer off or out of reach**: the phone works on its own. Suggested articles and YouTube videos (with their
+  subtitles) open straight from the web, and you can add videos, articles, podcasts and languages. "No internet
+  connection" shows only when the phone itself has none.
+- **Save texts for offline**, for when you'll have no internet at all: on the phone, open the sync screen (Settings → **More: sync files, shared folder**, or `/connect`) and
   press **Save offline** next to books, articles or texts. A saved text carries its words, your word statuses and
   the dictionary entries it needs.
 - **Away from home**: the Read shelf shows what you saved. Reading, lookups, word statuses, the timer and manual
@@ -110,7 +113,7 @@ from home** shows it, and takes other addresses, such as the laptop's Tailscale 
 
 The phone shows the Lingo OS it's paired with. If it was paired with another copy (a test install, or another data
 folder on the same laptop), it shows that copy's languages, and its saved copy of them when that copy isn't running.
-On the phone, open the sync screen (tap the status badge, or go to `/connect`) and press **Disconnect**, then pair
+On the phone, open the sync screen (Settings → **More: sync files, shared folder**, or `/connect`) and press **Disconnect**, then pair
 again from **your** Lingo OS: Settings → Phone shows the data folder a phone will sync with, and warns when it's a
 temporary test copy. A test copy can refuse phones altogether with `LINGO_PHONE_SYNC=off`.
 

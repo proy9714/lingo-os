@@ -101,7 +101,7 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
         <PanelTitle
           aside={
             sync.online === false ? (
-              <Chip tone="warn">offline</Chip>
+              <Chip>computer not in reach</Chip>
             ) : sync.online ? (
               <Chip tone="good">in reach</Chip>
             ) : null
@@ -142,7 +142,7 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
         <PanelTitle>Saved for offline</PanelTitle>
         {!packs.data || packs.data.length === 0 ? (
           <p className="text-sm text-ink-3">
-            Nothing yet. Save texts below while you're on the home Wi-Fi.
+            Nothing yet. Saving is only for when you'll have no internet: articles and videos open without it.
           </p>
         ) : (
           <ul className="flex flex-col gap-1.5">

@@ -2,7 +2,7 @@
 // manga, follow saved transcripts and play downloaded recordings, look words up in the saved dictionaries. On the phone
 // word statuses, time and progress go to the outbox and sync later. The computer's browser uses this too, for reading.
 import { enqueue, ulid } from "./outbox";
-import { remoteConfig } from "./remote";
+import { outOfReach, remoteConfig } from "./remote";
 import { allPacks, getPack, type Pack } from "./packs";
 
 const CACHE = "lingo.cache.";
@@ -163,5 +163,5 @@ export async function offlineAnswer(method: string, path: string, query: URLSear
     enqueue("progress", { content_item_id: Number(m[1]), page: body.page, total: body.total }, m[1], true);
     return { ok: true };
   }
-  throw new Error("You're offline: this needs your Lingo OS computer. What you saved in Downloads works offline.");
+  throw new Error(outOfReach());
 }

@@ -350,8 +350,9 @@ read by Python, each kind refused on the other, an exact restore, then syncing t
   entries instead, under their own name.
 * **Suggestions offline** are the computer's last ranking: your taste and the variety rules are applied on the
   computer only.
-* **Text bodies.** The copy holds every item's details, but of the texts only those you added yourself: reading a
-  book or a video's transcript needs the computer, or a copy saved offline.
+* **Text bodies.** The copy holds every item's details, but of the texts only those you added yourself. Out of the
+  computer's reach the phone fetches an article or a YouTube video's subtitles from the web itself as you open it; a
+  book, a manga volume or a file of your own needs the computer, or a copy saved offline.
 * **Words on the phone** are their written forms (no lemmatiser, no Japanese readings) until the computer analyses
   the text; the phone keeps its own analysis of a text it added. A word you look up or save there is counted under the
   dictionary's form when the dictionary knows it as an inflection of one word only ("Hause" → "Haus", "lief" →

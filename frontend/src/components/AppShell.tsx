@@ -6,7 +6,8 @@ import { onSpeechUnavailable, setSpeechEngine, setSpeechLocales } from "../lib/s
 import { FirstRun } from "./FirstRun";
 import { Confetti, useGoalCelebration } from "./GoalCelebration";
 import { PhoneWelcome } from "./PhoneWelcome";
-import { checkReachability, isNativeApp, remoteConfig, usedAlone, useSyncState } from "../sync/remote";
+import { useNetwork } from "../sync/network";
+import { checkReachability, disconnect, isNativeApp, onPhone, remoteConfig, usedAlone, useSyncState } from "../sync/remote";
 import { useSyncProgress } from "../sync/progress";
 import { usePhoneSync } from "../sync/useSync";
 import { SyncRingBadge } from "./SyncRing";
@@ -112,7 +113,7 @@ function CantReach({ onRetry }: { onRetry: () => void }) {
         <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : "Can't reach Lingo OS"}</h1>
         <p className="text-sm text-ink-2">
           {phone
-            ? "Your computer is out of reach, and this phone hasn't received your data yet. Connect both to the same Wi-Fi (or Tailscale) once: after that sync the phone works on its own, with or without the computer."
+            ? "Your computer is out of reach, and this phone hasn't received your data yet. Connect both to the same Wi-Fi (or Tailscale) once to bring it over, or start on this phone without it and pair again later."
             : "Start it with npm run start (or npm run dev) in the Lingo OS folder. This page picks up by itself once it answers."}
         </p>
         <div className="flex gap-2">
@@ -125,6 +126,17 @@ function CantReach({ onRetry }: { onRetry: () => void }) {
             </Link>
           )}
         </div>
+        {phone && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              disconnect();
+              window.location.reload();
+            }}
+          >
+            Use this phone without the computer
+          </Button>
+        )}
         {phone && (
           <Link to="/connect" className="text-sm font-semibold text-accent hover:underline">
             Sync screen: disconnect, or sync with a file or folder
@@ -151,16 +163,17 @@ function BareShell() {
   );
 }
 
-/** A thin bar while the computer is out of reach, so nothing looks like it's loading forever. */
+/** A thin bar: on a phone, only when it has no internet (its computer being off changes nothing you need to know at the
+ * top of every page); in the computer's browser, when Lingo OS itself doesn't answer. */
 function OfflineBar() {
   const online = useSyncState((s) => s.online);
-  const pending = useSyncState((s) => s.pending);
-  if (online !== false) return null;
-  const phone = Boolean(remoteConfig());
+  const internet = useNetwork((s) => s.internet);
+  const phone = onPhone();
+  if (phone ? internet : online !== false) return null;
   return (
     <div role="status" className="bg-orange-400/15 px-4 py-1.5 text-center text-xs font-medium text-warn">
       {phone
-        ? `Offline: showing what's saved on this phone.${pending ? ` ${pending} ${pending === 1 ? "change" : "changes"} will sync when you're back in reach.` : ""}`
+        ? "No internet connection. Your texts, words and downloads work; videos and new articles need it."
         : "Can't reach Lingo OS on this computer: showing what's saved in this browser. It reconnects by itself."}
     </div>
   );
@@ -439,20 +452,19 @@ function TimerPill() {
   );
 }
 
-/** On the phone only: offline, or changes waiting to sync (a sync going on shows as a ring: SyncRingBadge). */
+/** On the phone only: changes an older version left waiting to sync (a sync going on shows as a ring: SyncRingBadge). */
 function SyncBadge() {
-  const { online, pending } = useSyncState();
+  const pending = useSyncState((s) => s.pending);
   const progress = useSyncProgress((s) => s.state);
   if (!remoteConfig() || progress !== "idle") return <SyncRingBadge />; // on the computer: a phone syncing with it
-  if (online !== false && pending === 0) return null;
+  if (pending === 0) return null;
   return (
     <Link
       to="/connect"
       className="rounded-full bg-orange-400/15 px-3 py-1.5 text-xs font-semibold text-warn"
       title="Phone sync"
     >
-      {online === false ? "Offline" : "Syncing"}
-      {pending > 0 && ` · ${pending} to sync`}
+      {pending} to sync
     </Link>
   );
 }
