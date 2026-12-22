@@ -107,7 +107,11 @@ function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) 
         )}
         {clips.isPending ? (
           <Skeleton className="h-32" />
-        ) : !clips.data || clips.data.length === 0 ? (
+        ) : !clips.data ? (
+          <p role="alert" className="text-sm text-warn">
+            Your clips couldn't be loaded: {clips.error?.message ?? "no answer"}
+          </p>
+        ) : clips.data.length === 0 ? (
           <p className="text-sm text-ink-3">No clips yet.</p>
         ) : (
           <ul className="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto">

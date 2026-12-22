@@ -310,6 +310,11 @@ export function PlayerPage() {
             >
               Shadow this line
             </Button>
+            {shadow.isError && (
+              <p role="alert" className="w-full text-sm text-red-200">
+                Couldn't open this line for shadowing: {shadow.error.message}
+              </p>
+            )}
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Speed
               <select

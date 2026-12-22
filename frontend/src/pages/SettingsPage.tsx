@@ -27,7 +27,7 @@ import { WhisperPanel } from "../components/Whisper";
 
 export function SettingsPage() {
   // a phone used on its own has no computer behind it: the computer's panels (tracker folder, AI keys, voices,
-  // transcription, content sources, system checks) could only fail there, so they come with pairing
+  // transcription, system checks) could only fail there, so they come with pairing
   const alone = usedAlone();
   const phone = isNativeApp() || Boolean(remoteConfig()) || alone;
   return (
@@ -36,7 +36,7 @@ export function SettingsPage() {
         <h1 className="text-[28px] font-bold tracking-tight">Settings</h1>
         <p className="mt-1.5 text-sm text-ink-2">
           {alone
-            ? "Your languages, dictionaries, goals and backups on this phone."
+            ? "Your languages, dictionaries, goals, new content and backups on this phone."
             : "Your languages, goals, voices, your Immersion Tracker history, AI explanations, and what your computer can do."}
         </p>
       </header>
@@ -49,7 +49,7 @@ export function SettingsPage() {
         {!alone && <AiPanel />}
         {!alone && <VoicesPanel />}
         {!isNativeApp() && !alone && <WhisperPanel />}
-        {!alone && <SourcesSection />}
+        <SourcesSection />
         {!alone && <SystemPanel />}
         {remoteConfig() ? <PhoneSyncPanel /> : usedAlone() ? <PairLaterPanel /> : <PhonePanel />}
         <BackupsPanel />
@@ -233,8 +233,7 @@ function PairLaterPanel() {
         keep everything you did), or swap changes through a sync file or a shared folder.
       </p>
       <p className="mt-2 text-xs text-ink-3">
-        A paired computer also does what the phone can't yet: finding new videos and articles, AI explanations, the
-        tutor and natural voices.
+        A paired computer also does what the phone can't yet: AI explanations, the tutor, shadowing and natural voices.
       </p>
       <Link
         to="/connect"

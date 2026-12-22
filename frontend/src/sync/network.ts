@@ -7,14 +7,17 @@ import { create } from "zustand";
 
 interface NetworkState {
   internet: boolean;
+  /** the connection is mobile data (known in the Android app only): what you didn't ask for waits for Wi-Fi */
+  mobileData: boolean;
 }
 
 const fromBrowser = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
-export const useNetwork = create<NetworkState>(() => ({ internet: fromBrowser() }));
+export const useNetwork = create<NetworkState>(() => ({ internet: fromBrowser(), mobileData: false }));
 
 /** There is an internet connection, as far as this device can tell. */
 export const hasInternet = () => useNetwork.getState().internet;
+export const onMobileData = () => useNetwork.getState().mobileData;
 
 let fromAndroid = false; // what Android last said; false until it has answered
 const listeners = new Set<(internet: boolean) => void>();
@@ -42,9 +45,12 @@ export async function watchNetwork(native: boolean): Promise<void> {
     const { Network } = await import("@capacitor/network");
     await Network.addListener("networkStatusChange", (status) => {
       fromAndroid = status.connected;
+      useNetwork.setState({ mobileData: status.connectionType === "cellular" });
       update(true);
     });
-    fromAndroid = (await Network.getStatus()).connected;
+    const status = await Network.getStatus();
+    fromAndroid = status.connected;
+    useNetwork.setState({ mobileData: status.connectionType === "cellular" });
     update(false);
   } catch {
     // no answer from Android: the WebView's own is used

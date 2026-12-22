@@ -139,7 +139,7 @@ function startSummary(db: LocalDb, lang: string) {
 }
 
 /** A new starting point: the estimate again, and the texts the phone analysed itself scored again. */
-function refresh(db: LocalDb, lang: string, ctx: Context) {
+export function refresh(db: LocalDb, lang: string, ctx: Context) {
   syncLanguage(db, lang, today(ctx), nowOf(ctx));
   const own = db.rows("SELECT DISTINCT cl.content_item_id FROM content_lemmas cl JOIN content_items ci ON ci.id = cl.content_item_id WHERE ci.language_code = ?", [lang]);
   scoreItems(db, lang, own.map((r) => Number(r[0])));
@@ -224,6 +224,9 @@ interface Row {
   id: number;
   gid: string | null;
   type: string;
+  origin: string;
+  analysed: number;
+  creator: string | null;
   status: string;
   progress: number;
   metadata_json: string;
@@ -235,7 +238,8 @@ interface Row {
 function suggestible(db: LocalDb, lang: string, types: string[]): Map<string, Row & { band: string | null }> {
   const marks = types.map(() => "?").join(", ");
   const rows = db.all<Row & { band: string | null }>(
-    "SELECT ci.id, ci.gid, ci.type, ci.status, ci.progress, ci.metadata_json, cs.band, " +
+    "SELECT ci.id, ci.gid, ci.type, ci.origin, ci.creator, ci.status, ci.progress, ci.metadata_json, cs.band, " +
+      "EXISTS (SELECT 1 FROM content_analysis ca WHERE ca.content_item_id = ci.id) AS analysed, " +
       "(SELECT COUNT(*) FROM activity_sessions s WHERE s.content_item_id = ci.id AND s.is_baseline = 0) AS watched, " +
       "EXISTS (SELECT 1 FROM activity_sessions ws WHERE ws.content_item_id = ci.id AND ws.tracking = 'import') AS imported " +
       `FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id WHERE ci.language_code = ? AND ci.type IN (${marks}) ` +
@@ -272,8 +276,8 @@ function presentOwn(db: LocalDb, row: Row) {
   const fit = Number(item.i1_score) || 0;
   const continuing = item.status === "in_progress" && Number(item.progress || 0) < 0.9;
   const freshness = continuing ? 1.25 : 1;
-  const added = item.type === "podcast_episode" ? "from a show you follow" : "you added it";
-  // the level of what you added can't be measured without a frequency list, which a paired computer brings
+  const added = item.type === "podcast_episode" ? "from a show you follow" : item.origin === "scraper" ? "found for you" : "you added it";
+  // a level can't be measured without the language's frequency list
   const reasons = item.coverage === null ? [added, "level not measured yet"] : [`≈ ${Math.round(Number(item.coverage) * 100)}% known`];
   if (continuing) reasons.push("continue where you left off");
   return {
@@ -290,8 +294,22 @@ function presentOwn(db: LocalDb, row: Row) {
   };
 }
 
+const PER_CREATOR = 3; // of so many cards in a row, a channel or site has one
+
+/** Best first, but not one channel or site after another: a card waits while its creator is among the last few. */
+function spread<T>(cards: T[], creatorOf: (card: T) => string | null): T[] {
+  const waiting = [...cards];
+  const out: T[] = [];
+  while (waiting.length) {
+    const recent = out.slice(1 - PER_CREATOR).map(creatorOf);
+    const at = waiting.findIndex((card) => !creatorOf(card) || !recent.includes(creatorOf(card)));
+    out.push(...waiting.splice(Math.max(0, at), 1));
+  }
+  return out;
+}
+
 /** A shelf's suggestions: the computer's ranking from its last sync, then what the phone added and scored itself. */
-function ranked(db: LocalDb, lang: string, shelf: string, level: string | null) {
+export function ranked(db: LocalDb, lang: string, shelf: string, level: string | null) {
   const types = SHELF_TYPES[shelf];
   const open = suggestible(db, lang, types);
   const snapshot = pack<Suggestions>(db, "suggestions", lang);
@@ -306,12 +324,14 @@ function ranked(db: LocalDb, lang: string, shelf: string, level: string | null) 
   }
   // without a ranking from a computer (used alone), what you added shows even unmeasured: else it was only on your shelf
   const own = [...open.entries()]
-    .filter(([gid, row]) => !placed.has(gid) && (row.band !== null || !snapshot) && !snapshot?.items[gid])
+    // (a find nothing is known about yet, from a computer once paired, stays out)
+    .filter(([gid, row]) => !placed.has(gid) && !snapshot?.items[gid] && (row.band !== null || (!snapshot && (row.origin !== "scraper" || row.type === "podcast_episode" || row.analysed))))
     .map(([, row]) => presentOwn(db, row))
     .filter((card): card is NonNullable<ReturnType<typeof presentOwn>> => card !== null)
     .sort((a, b) => b.score - a.score);
   // the phone's own items take their place by score among the computer's
-  for (const card of own) {
+  if (!out.length) out.push(...spread(own, (card) => (card as { creator?: string | null }).creator ?? null));
+  else for (const card of own) {
     const at = out.findIndex((c) => Number(c.score) < card.score);
     out.splice(at < 0 ? out.length : at, 0, card);
   }

@@ -33,8 +33,8 @@ def _podcasts(ctx: JobContext) -> dict[str, Any]:
     out: dict[str, Any] = {"added": 0, "transcribing": 0}
     for lang in langs:
         ctx.progress(0.95, "checking your podcasts")
-        with ctx.engine.begin() as conn:
-            added = podcasts.refresh(conn, lang)["added"]
+        added = podcasts.refresh(ctx.engine, lang)["added"]
+        with ctx.engine.connect() as conn:
             size = settings_store.get(conn, whisper.SETTING) or ""
             limit = int(settings_store.get(conn, "podcasts.auto_transcribe", 2) or 0)
         out["added"] += added

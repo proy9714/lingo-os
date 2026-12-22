@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection
 
@@ -71,10 +71,10 @@ def episodes(collection_id: int, offset: int = Query(0, ge=0), limit: int = Quer
 
 
 @router.post("/refresh")
-def refresh(body: Refresh, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+def refresh(body: Refresh, request: Request, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
     """Check the shows you follow for new episodes (each at most every 12 hours unless forced)."""
     require_language(conn, body.lang)
-    result = podcasts.refresh(conn, body.lang, force=body.force)
+    result = podcasts.refresh(request.app.state.engine, body.lang, force=body.force)
     if result["added"]:
         recommend.invalidate()
     return result

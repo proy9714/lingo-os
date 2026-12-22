@@ -4,6 +4,8 @@ phone, a shared folder or a sync file.
 * A language added elsewhere: fetch its tools here.
 * A text or article added on the phone (phase 5): the phone split it into words with what it has; the computer runs its
   own language tools on it (lemmas, readings) in the background, as for a text added here.
+* An article the phone found by itself (docs/PEERS.md, phase C): its text stays on the phone, so the computer reads it
+  from its site, and it joins the suggestions here too. (A video found there is measured with this computer's own finds.)
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ def after_receive(cfg: AppConfig, engine: Engine, entries: Iterable[dict[str, An
         _download_missing(cfg, engine)
     if "content_chunks" in entities:
         out["analysing"] = analyse_arrived_texts(engine)
+    if "content_items" in entities:
+        out["reading"] = read_arrived_articles(engine)
     return out
 
 
@@ -45,3 +49,21 @@ def analyse_arrived_texts(engine: Engine) -> int:
         for item_id in ids:
             enqueue(conn, "analyze_content", {"item_id": item_id}, dedupe=False)
     return len(ids)
+
+
+FOUND_ELSEWHERE = (
+    "FROM content_items ci WHERE ci.origin = 'scraper' AND ci.type = 'article' AND ci.source = 'web' AND ci.status = 'candidate' "
+    "AND ci.analysis_status = 'pending' AND ci.source_url LIKE 'http%' AND json_extract(ci.metadata_json, '$.found_on') = 'phone' "
+    "AND NOT EXISTS (SELECT 1 FROM content_chunks c WHERE c.content_item_id = ci.id)"
+)
+
+
+def read_arrived_articles(engine: Engine) -> int:
+    """Queue one job that reads the articles a phone found (app/jobs/analysis.py)."""
+    from app.jobs.runner import enqueue
+
+    with engine.begin() as conn:
+        waiting = int(conn.execute(text(f"SELECT COUNT(*) {FOUND_ELSEWHERE}")).scalar() or 0)
+        if waiting:
+            enqueue(conn, "extract_text", {})
+    return waiting

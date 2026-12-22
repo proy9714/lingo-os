@@ -3,9 +3,9 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ApiError, api } from "../api/client";
+import { usedAlone } from "../sync/remote";
 import type { SearchProvider, SearchResult, SearchState } from "../api/types";
 import { displayTitle } from "../lib/nav";
-import { usedAlone } from "../sync/remote";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { LevelChip, readingMinutes, videoThumb } from "./cards";
 import { ListFooter } from "./ListFooter";
@@ -71,15 +71,10 @@ export function useSearchShown(lang: string): boolean {
  * in the language you're learning. The places searched answer side by side and each one's results show the moment it answers, in the order
  * they came; each result's level is then checked in the background and filled in on its card. Nothing found is left
  * out: results that suit your level are marked, and "Best for you" puts them first. Scrolling on asks every place
- * for its next page (backend services/search.py).
+ * for its next page (backend services/search.py; a phone out of its computer's reach searches itself, without the
+ * playlists: local/web-search.ts).
  */
-/** Not on a phone used on its own: searching the web and ranking what it finds runs on a computer for now
- * (docs/PEERS.md); the lists below say so. */
-export function ContentSearch(props: { lang: string; languageName: string; kind: "video" | "article" }) {
-  return usedAlone() ? null : <Search {...props} />;
-}
-
-function Search({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
+export function ContentSearch({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const shown = useShownSearch(lang);
@@ -296,7 +291,7 @@ function SearchBox({
             }
           }}
           placeholder={
-            kind === "video" ? `Search YouTube videos and playlists in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
+            kind === "video" ? `Search YouTube videos${usedAlone() ? "" : " and playlists"} in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
           }
           className="focus-in-frame min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
           enterKeyHint="search"
@@ -501,7 +496,11 @@ function Results({
               <Spinner /> checking levels… {checked} of {state.results.length}
             </span>
           ) : (
-            state.results.length > 0 && <span className="text-ink-3"> · each rated for your level</span>
+            state.results.length > 0 && (
+              <span className="text-ink-3">
+                {state.results.some((r) => r.state === "unchecked") ? " · the first ones rated for your level" : " · each rated for your level"}
+              </span>
+            )
           )}
         </p>
         <div className="flex flex-wrap items-center gap-1.5">

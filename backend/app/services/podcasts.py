@@ -24,12 +24,13 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 
 from app.config import AppConfig
 from app.ingest import feeds
 from app.ingest.subtitles import parse_srt, parse_vtt
 from app.services import calibration, content
+from app.services.pacing import writing
 from app.timeutil import from_iso, to_iso, utc_now
 
 SEARCH_URL = "https://itunes.apple.com/search"
@@ -193,6 +194,7 @@ def subscribe(conn: Connection, lang: str, feed_url: str, fetch=feeds.fetch_text
         text("SELECT id FROM collections WHERE language_code = :l AND kind = 'podcast' AND source_url = :u"), {"l": lang, "u": feed_url}
     ).scalar()
     show = feeds.parse_podcast(fetch(feed_url))
+    fetch = _transcripts_ahead(lang, show.episodes[:TRANSCRIPT_EPISODES], fetch)  # nothing is downloaded while writing
     meta = json.dumps({"image": show.image, "description": show.description, "link": show.link, "feed_language": show.language})
     if existing:
         conn.execute(text("UPDATE collections SET subscribed = 1, metadata_json = :m WHERE id = :id"), {"m": meta, "id": existing})
@@ -231,15 +233,19 @@ def _mark_fetched(conn: Connection, collection_id: int) -> None:
     )
 
 
-def refresh(conn: Connection, lang: str, *, force: bool = False, fetch=feeds.fetch_text) -> dict[str, Any]:  # noqa: ANN001
-    """Check followed shows for new episodes (each at most every 12 hours unless forced)."""
-    rows = conn.execute(
-        text(
-            "SELECT id, source_url, json_extract(metadata_json, '$.fetched_at') FROM collections "
-            "WHERE language_code = :l AND kind = 'podcast' AND subscribed = 1"
-        ),
-        {"l": lang},
-    ).all()
+def refresh(engine: Engine, lang: str, *, force: bool = False, fetch=feeds.fetch_text) -> dict[str, Any]:  # noqa: ANN001
+    """Check followed shows for new episodes (each at most every 12 hours unless forced).
+
+    Everything is downloaded before a show's episodes are stored, in one short write per show: a slow feed would
+    otherwise hold the database's write lock while the rest of the app waits for it."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT id, source_url, json_extract(metadata_json, '$.fetched_at') FROM collections "
+                "WHERE language_code = :l AND kind = 'podcast' AND subscribed = 1"
+            ),
+            {"l": lang},
+        ).all()
     added, errors = 0, []
     for collection_id, url, fetched in rows:
         if not force and fetched and (utc_now() - from_iso(fetched)).total_seconds() < REFRESH_HOURS * 3600:
@@ -249,9 +255,47 @@ def refresh(conn: Connection, lang: str, *, force: bool = False, fetch=feeds.fet
         except feeds.FeedError as exc:
             errors.append(str(exc))
             continue
-        added += _store_episodes(conn, lang, collection_id, show, origin="scraper", fetch=fetch)
-        _mark_fetched(conn, collection_id)
+        with engine.connect() as conn:
+            new = [ep for ep in show.episodes[:TRANSCRIPT_EPISODES] if _episode_key(conn, collection_id, ep.guid)]
+        ready = _transcripts_ahead(lang, new, fetch)
+        with writing(engine) as conn:
+            added += _store_episodes(conn, lang, collection_id, show, origin="scraper", fetch=ready)
+            _mark_fetched(conn, collection_id)
     return {"added": added, "errors": errors}
+
+
+def _transcripts_ahead(lang: str, episodes: list[feeds.Episode], fetch):  # noqa: ANN001, ANN202
+    """The publisher transcripts of these episodes, downloaded and analysed now; returns a `fetch` that only hands
+    them out, for use inside a write."""
+    got: dict[str, str] = {}
+    for ep in episodes:
+        for url, kind in _subtitle_urls(ep):
+            try:
+                got[url] = fetch(url)
+            except feeds.FeedError:
+                continue
+            cues = _cues(got[url], url, kind)
+            if len(cues) >= 5:
+                content.prepare_analysis(lang, [c.text for c in cues])
+                break  # the first usable one is the one stored
+
+    def ready(url: str) -> str:
+        if url not in got:
+            raise feeds.FeedError(f"not downloaded: {url}")
+        return got[url]
+
+    return ready
+
+
+def _subtitle_urls(ep: feeds.Episode) -> list[tuple[str, str]]:
+    return [
+        (url, kind) for url, kind in ep.transcripts
+        if any(k in kind or url.lower().endswith("." + k) for k in ("vtt", "srt", "subrip"))
+    ]
+
+
+def _cues(raw: str, url: str, kind: str) -> list[Any]:
+    return parse_vtt(raw) if "vtt" in kind or url.lower().endswith(".vtt") else parse_srt(raw)
 
 
 def _published(value: str | None) -> str | None:
@@ -333,14 +377,12 @@ def _store_episodes(conn: Connection, lang: str, collection_id: int, show: feeds
 
 def _publisher_transcript(conn: Connection, lang: str, item_id: int, ep: feeds.Episode, fetch) -> bool:  # noqa: ANN001
     """Use the transcript the publisher offers, when it's subtitles (VTT or SRT): the episode is then measured."""
-    for url, kind in ep.transcripts:
-        if not any(k in kind or url.lower().endswith("." + k) for k in ("vtt", "srt", "subrip")):
-            continue
+    for url, kind in _subtitle_urls(ep):
         try:
             raw = fetch(url)
         except feeds.FeedError:
             continue
-        cues = parse_vtt(raw) if "vtt" in kind or url.lower().endswith(".vtt") else parse_srt(raw)
+        cues = _cues(raw, url, kind)
         if len(cues) < 5:
             continue
         try:

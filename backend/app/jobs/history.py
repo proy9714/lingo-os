@@ -66,7 +66,8 @@ def fetch_history_captions(ctx: JobContext) -> dict[str, Any]:
 
     with ctx.engine.begin() as conn:
         sync_baselines(conn, ctx.cfg)
-        for code in ctx.cfg.language_codes:
+    for code in ctx.cfg.language_codes:  # each its own short write (scoring reads first, then saves in one go)
+        with ctx.engine.begin() as conn:
             content.rescore_language(conn, code)
     ctx.progress(1.0, "done")
     return {

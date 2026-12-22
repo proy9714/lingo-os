@@ -54,7 +54,9 @@ switching to the release APK (and the other way round).
 - **In reach** (the computer on the same Wi-Fi, or over Tailscale): the whole app works as on the PC, and what
   needs the computer (search, AI, the tutor) goes through it.
 - **The computer off or out of reach**: the phone works on its own. Suggested articles and YouTube videos (with their
-  subtitles) open straight from the web, and you can add videos, articles, podcasts and languages. "No internet
+  subtitles) open straight from the web, and you can add videos, articles, podcasts and languages. It also finds
+  new videos and articles at your level by itself, on Wi-Fi or when you press **Find more now**, and searches YouTube,
+  the news and Wikipedia. "No internet
   connection" shows only when the phone itself has none.
 - **Save texts for offline**, for when you'll have no internet at all: on the phone, open the sync screen (Settings → **More: sync files, shared folder**, or `/connect`) and
   press **Save offline** next to books, articles or texts. A saved text carries its words, your word statuses and
@@ -69,8 +71,8 @@ The app keeps its own copy of your data on the phone ([SYNC.md](SYNC.md), "The p
 full sync with the computer, your shelves, words, settings and time come from the phone itself, so they work
 with no connection at all, and changes made on either side meet up at the next sync (each side's later change wins,
 counts add up, reading progress never goes backwards). Texts and articles you add on the phone, and podcasts you
-follow there, work with no computer too, and reach the computer at the next sync. Search, deep discovery, AI and the
-tutor still need the computer.
+follow there, work with no computer too, and reach the computer at the next sync. AI and the tutor still need the
+computer.
 
 ### On the phone alone
 

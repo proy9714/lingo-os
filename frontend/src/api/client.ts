@@ -136,7 +136,7 @@ function storedFlag(key: string): string | null {
   }
 }
 /** This device keeps its own copy: a paired phone, or a phone used on its own (same rule as local/phone.ts). */
-function usesLocalCopy(): boolean {
+export function usesLocalCopy(): boolean {
   return storedFlag("lingo.local.off") !== "1" && (Boolean(remoteConfig()) || storedFlag("lingo.local.standalone") === "1");
 }
 

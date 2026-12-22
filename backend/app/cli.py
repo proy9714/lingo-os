@@ -189,9 +189,10 @@ def content_rescore(
     lang = _language(cfg, lang, as_json)
     with engine.begin() as conn:
         sync_baselines(conn, cfg)
-        for code in cfg.language_codes:
-            if lang not in (None, code):
-                continue
+    for code in cfg.language_codes:
+        if lang not in (None, code):
+            continue
+        with engine.begin() as conn:  # one short write per language, so the running app isn't kept waiting
             profile = get_profile(conn, code) or {}
             out[code] = {
                 "rescored": rescore_language(conn, code),

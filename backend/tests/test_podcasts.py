@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 import httpx
 
 from sqlalchemy import text
@@ -246,5 +248,33 @@ def test_two_shows_numbering_their_episodes_alike_both_keep_them(client) -> None
         second = podcasts.subscribe(conn, "de", "https://example.net/feed.xml", fetch=pages.__getitem__)
         assert first["added"] == 2 and second["added"] == 2
         assert podcasts.episodes(conn, second["collection_id"])["total"] == 2
-        # checking the feeds again adds nothing twice
-        assert podcasts.refresh(conn, "de", force=True, fetch=pages.__getitem__)["added"] == 0
+    # checking the feeds again adds nothing twice
+    assert podcasts.refresh(client.app.state.engine, "de", force=True, fetch=pages.__getitem__)["added"] == 0
+
+
+def test_nothing_is_downloaded_while_the_database_is_being_written(client) -> None:
+    """A slow feed or transcript must not hold the write lock the rest of the app waits for (issue 22)."""
+    engine = client.app.state.engine
+    pages = {"https://example.org/feed.xml": FEED.replace("<item>", "<!-- --><item>", 1), "https://example.org/ep2.vtt": VTT}
+    asked: list[str] = []
+
+    def fetch(url: str) -> str:
+        asked.append(url)
+        other = sqlite3.connect(engine.url.database, timeout=0.2)
+        try:
+            other.execute("BEGIN IMMEDIATE")  # raises when someone holds the lock
+            other.rollback()
+        finally:
+            other.close()
+        return pages[url]
+
+    with engine.begin() as conn:
+        assert podcasts.subscribe(conn, "de", "https://example.org/feed.xml", fetch=fetch)["added"] == 2
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM content_items WHERE source = 'podcast'"))
+    asked.clear()
+    assert podcasts.refresh(engine, "de", force=True, fetch=fetch)["added"] == 2
+    assert asked == ["https://example.org/feed.xml", "https://example.org/ep2.vtt"]
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM transcripts t JOIN content_items c ON c.id = t.content_item_id "
+                                 "WHERE c.source = 'podcast'")).scalar() == 1

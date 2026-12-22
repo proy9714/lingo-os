@@ -10,7 +10,7 @@ import { cleanTitle, type Doc, DocumentError, extractArticle, fetchText, parsePo
 import { scoreItems } from "./engine.ts";
 import { ensureLexeme } from "./changelog.ts";
 import { getItem } from "./api.ts";
-import { bestRank } from "./packs.ts";
+import { bestRank, rankOf } from "./packs.ts";
 import { dayOrdinal, searchPodcasts } from "./podcasts.ts";
 import { int, LocalApiError, NotHere, nowOf, pyJson, pyRound, requireLanguage, route, type Context } from "./router.ts";
 import { analyze, annotate, annotateSegments } from "./words.ts";
@@ -22,11 +22,12 @@ const IMAGE_MARK = "@img:";
 
 // ------------------------------------------------------------------------------------------------ analysing a text
 
-/** Count the item's words (the phone's own analysis, kept on the phone) and score it for your level. */
-export function analyseItem(db: LocalDb, itemId: number): void {
+/** Count the item's words (the phone's own analysis, kept on the phone) and score it for your level. `text`: its lines,
+ * for a video measured without keeping its subtitles (they're fetched again when you open it). */
+export function analyseItem(db: LocalDb, itemId: number, text?: string[]): void {
   const item = getItem(db, itemId);
   const lang = String(item.language);
-  const segments = db.rows("SELECT text FROM content_chunks WHERE content_item_id = ? ORDER BY seq", [itemId]).map((r) => String(r[0]));
+  const segments = text ?? db.rows("SELECT text FROM content_chunks WHERE content_item_id = ? ORDER BY seq", [itemId]).map((r) => String(r[0]));
   if (!segments.some((s) => s.trim())) return;
   const { tokens } = analyze(lang, segments.join("\n"));
   const counts = new Map<string, { lemma: string; count: number; rank: number | null }>();
@@ -60,25 +61,52 @@ export function analyseItem(db: LocalDb, itemId: number): void {
   });
 }
 
+/** The frequency list arrived: words met before it get their rank, and what couldn't be measured without it is scored. */
+export function applyRanks(db: LocalDb, lang: string): void {
+  db.tx(() => {
+    for (const [id, lemma] of db.rows("SELECT id, lemma FROM lexemes WHERE language_code = ? AND freq_rank IS NULL", [lang])) {
+      const rank = rankOf(db, lang, String(lemma));
+      if (rank !== null) db.run("UPDATE lexemes SET freq_rank = ? WHERE id = ?", [rank, id]);
+    }
+    const unscored = db.rows(
+      "SELECT ca.content_item_id FROM content_analysis ca JOIN content_items ci ON ci.id = ca.content_item_id " +
+        "WHERE ci.language_code = ? AND ca.analyzer_version = ? AND NOT EXISTS (SELECT 1 FROM content_scores cs WHERE cs.content_item_id = ci.id)",
+      [lang, PHONE_ANALYZER],
+    );
+    if (unscored.length) scoreItems(db, lang, unscored.map((r) => Number(r[0])));
+  });
+}
+
+/** Something the phone found by itself (discover.ts, web-search.ts), not you: a candidate, as the computer's finds are. */
+export interface Found {
+  creator?: string | null;
+  meta: Record<string, unknown>;
+}
+
+const mergeMeta = (db: LocalDb, itemId: number, meta: Record<string, unknown>) =>
+  db.run("UPDATE content_items SET metadata_json = json_patch(metadata_json, ?) WHERE id = ?", [pyJson(meta, false), itemId]);
+
 /** Store a document as a library item and its paragraphs (services/reading.py import_document). */
-export function importDocument(db: LocalDb, lang: string, doc: Doc, type: string, source: string, sourceUrl: string | null = null): number {
+export function importDocument(
+  db: LocalDb, lang: string, doc: Doc, type: string, source: string, sourceUrl: string | null = null, found: Found | null = null,
+): number {
   if (sourceUrl) {
     const existing = db.value<number>("SELECT id FROM content_items WHERE source = ? AND external_id = ?", [source, sourceUrl]);
     if (existing !== null) return existing;
   }
   const id = db.tx(() => {
     const itemId = db.run(
-      "INSERT INTO content_items (language_code, type, title, creator, origin, source, source_url, external_id, page_count) " +
-        "VALUES (?, ?, ?, ?, 'user_added', ?, ?, ?, 1)",
-      [lang, type, doc.title.slice(0, 300), doc.author, source, sourceUrl, sourceUrl],
+      "INSERT INTO content_items (language_code, type, title, creator, origin, status, source, source_url, external_id, page_count) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+      [lang, type, doc.title.slice(0, 300), (/^https?:\/\//.test(doc.author ?? "") ? null : doc.author) ?? found?.creator ?? null, found ? "scraper" : "user_added", found ? "candidate" : "library",
+        source, sourceUrl, sourceUrl],
     ).lastId;
     doc.paragraphs.forEach((paragraph, i) => {
       db.run("INSERT INTO content_chunks (content_item_id, seq, locator, text) VALUES (?, ?, ?, ?)", [itemId, i, `s0:p${i}`, paragraph]);
     });
     const meta = Object.fromEntries(([["image", doc.image], ["site", doc.site]] as const).filter(([, v]) => v));
-    if (Object.keys(meta).length) {
-      db.run("UPDATE content_items SET metadata_json = json_patch(metadata_json, ?) WHERE id = ?", [pyJson(meta, false), itemId]);
-    }
+    Object.assign(meta, found?.meta);
+    if (Object.keys(meta).length) mergeMeta(db, itemId, meta);
     return itemId;
   });
   analyseItem(db, id);
@@ -265,13 +293,9 @@ async function fetchTranscript(db: LocalDb, itemId: number, lang: string, video:
   return true;
 }
 
-/** A pasted YouTube link (services/content.py upsert_youtube). */
-route("POST", /^\/api\/content\/youtube$/, async (db, _m, _q, body, ctx) => {
-  const lang = requireLanguage(db, String(body?.lang ?? ""));
-  const videoId = parseVideoId(String(body?.url ?? ""));
-  if (!videoId) throw new LocalApiError(422, "That doesn't look like a YouTube link.");
-  const video = await youtube(fetchVideo(videoId));
-  const id = db.tx(() => {
+/** The video's row, added when it isn't here yet (services/content.py upsert_youtube). */
+function upsertVideo(db: LocalDb, lang: string, video: Video, origin: "user_added" | "scraper"): number {
+  return db.tx(() => {
     let channel: number | null = null;
     if (video.channel) {
       channel =
@@ -280,13 +304,33 @@ route("POST", /^\/api\/content\/youtube$/, async (db, _m, _q, body, ctx) => {
     }
     db.run(
       "INSERT OR IGNORE INTO content_items (language_code, type, title, creator, collection_id, origin, source, source_url, external_id, " +
-        "duration_sec, status) VALUES (?, 'youtube', ?, ?, ?, 'user_added', 'youtube', ?, ?, ?, 'library')",
-      [lang, video.title, video.channel, channel, `https://www.youtube.com/watch?v=${videoId}`, videoId, video.duration],
+        "duration_sec, status) VALUES (?, 'youtube', ?, ?, ?, ?, 'youtube', ?, ?, ?, ?)",
+      [lang, video.title, video.channel, channel, origin, `https://www.youtube.com/watch?v=${video.id}`, video.id, video.duration,
+        origin === "scraper" ? "candidate" : "library"],
     );
-    const itemId = Number(db.value("SELECT id FROM content_items WHERE source = 'youtube' AND external_id = ?", [videoId]));
-    db.run("UPDATE content_items SET last_opened_at = ? WHERE id = ?", [nowOf(ctx).toISOString(), itemId]);
-    return itemId;
+    return Number(db.value("SELECT id FROM content_items WHERE source = 'youtube' AND external_id = ?", [video.id]));
   });
+}
+
+/** Keep a video the phone found, measured from its subtitles. They aren't kept themselves: a video you may never open
+ * would take their room, and opening one fetches them. */
+export function storeFoundVideo(db: LocalDb, lang: string, video: Video, track: Track, cues: Cue[], found: Found): number {
+  const id = upsertVideo(db, lang, video, "scraper");
+  if (db.value("SELECT origin FROM content_items WHERE id = ?", [id]) === "scraper") {
+    mergeMeta(db, id, { ...found.meta, captions: track.auto ? "auto_caption" : "manual", caption_track: track.lang });
+  }
+  if (db.value("SELECT 1 FROM content_scores WHERE content_item_id = ?", [id]) === null) analyseItem(db, id, cues.map((c) => c.text));
+  return id;
+}
+
+/** A pasted YouTube link. */
+route("POST", /^\/api\/content\/youtube$/, async (db, _m, _q, body, ctx) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const videoId = parseVideoId(String(body?.url ?? ""));
+  if (!videoId) throw new LocalApiError(422, "That doesn't look like a YouTube link.");
+  const video = await youtube(fetchVideo(videoId));
+  const id = upsertVideo(db, lang, video, "user_added");
+  db.run("UPDATE content_items SET last_opened_at = ? WHERE id = ?", [nowOf(ctx).toISOString(), id]);
   // added even if its subtitles don't come: opening it asks for them again
   if (!cuesOf(db, id).length) await fetchTranscript(db, id, String(getItem(db, id).language), video).catch(() => false);
   return getItem(db, id);

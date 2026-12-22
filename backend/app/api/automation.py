@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection
@@ -48,10 +48,10 @@ class DailyRequest(BaseModel):
 
 
 @router.post("/discover/daily", status_code=202)
-def daily(body: DailyRequest, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+def daily(body: DailyRequest, request: Request, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
     """The app's first opening of the day: re-score to your level and taste, and look for new content (in the background)."""
     require_language(conn, body.lang)
-    return topup.daily_refresh(conn, cfg, body.lang)
+    return topup.daily_refresh(request.app.state.engine, cfg, body.lang)  # its own short writes; `conn` only read
 
 
 @router.post("/discover/run", status_code=202)

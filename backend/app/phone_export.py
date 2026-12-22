@@ -10,11 +10,16 @@ modules by `lingo phone export` (a test checks they're current):
   (config/baselines.yaml), exams, the difficulty window, the Level Lab test's constants.
 * `frontend/src/generated/podcasts.ts`: where the podcast directory is searched for each language, and the words that
   mark a show as made for learners (docs/PEERS.md, phase C).
+* `frontend/src/generated/discovery.ts`: where new videos and articles are looked for (config/sources.yaml), and what
+  tells a text's or title's language (app/languages/detect.py, services/catalog.py).
+* `frontend/public/ranks/<lang>.txt`: each language's frequency list (wordfreq, CC BY-SA 4.0: see the README there),
+  the same words as the `ranks` pack, so a phone used alone can tell a text's level too.
 
 It also writes `frontend/tests/fixtures/engine-cases.json`: answers worked out here by the computer's own engine for a
 set of cases, which the phone's port (frontend/src/local/engine.ts) must give too (`npm test`); and
 `dictionary-cases.json`, the same for its dictionaries (frontend/src/local/dictionary.ts, docs/PEERS.md phase A), and
-`podcast-cases.json` for its podcast search (frontend/src/local/podcasts.ts).
+`podcast-cases.json` for its podcast search (frontend/src/local/podcasts.ts) and `discovery-cases.json` for finding new
+videos and articles (frontend/src/local/discover.ts).
 """
 
 from __future__ import annotations
@@ -305,6 +310,138 @@ def podcast_cases() -> dict[str, Any]:
     return {"audience": audience, "searches": searches, "table": [{"term": k[0], "country": k[1], "results": v} for k, v in table.items()]}
 
 
+def discovery() -> dict[str, Any]:
+    from app.config import ROOT, load_config
+    from app.languages import detect, registry
+    from app.services import catalog, discover, topup
+
+    assert load_config().root == ROOT
+    sources = discover.load_sources(load_config())
+    keys = ("searches", "topics", "native_searches", "native_topics")
+    return {
+        "defaults": {k: sources["defaults"][k] for k in ("per_run", "articles_per_run", "per_feed", "min_minutes", "max_minutes", "prune_days", "keep_bands")},
+        "feed_rule": {"tries": discover.FEED_TRIES, "min_rate": discover.FEED_MIN_RATE, "retry_every": discover.FEED_RETRY_EVERY},
+        "cooldown_minutes": {
+            **{shelf: round(wait.total_seconds() / 60) for shelf, wait in topup.COOLDOWN.items()},
+            "at_end": round(topup.AT_END_COOLDOWN.total_seconds() / 60),
+        },
+        "languages": {
+            s.code: {
+                "locale": s.default_variant.locale,
+                **{k: [str(v) for v in (sources["languages"].get(s.code, {}).get(k) or [])] for k in keys},
+                "feeds": [
+                    {"name": f.get("name") or f["url"], "url": f["url"], "learner": bool(f.get("learner"))}
+                    for f in (sources["languages"].get(s.code, {}).get("feeds") or []) if f.get("url")
+                ],
+            }
+            for s in registry.CATALOG
+        },
+        "language_words": {code: list(words) for code, words in catalog.LANGUAGE_WORDS.items()},
+        "other_words": list(catalog.OTHER_WORDS),
+        "latin": list(detect.LATIN),
+        "same_script": {k: list(v) for k, v in detect.SAME_SCRIPT.items()},
+        "stop_words": {
+            code: sorted(detect._stop_words(code))
+            for code in sorted({*detect.LATIN, *(c for codes in detect.SAME_SCRIPT.values() for c in codes)})
+        },
+    }
+
+
+FEED_SAMPLES = (
+    """<?xml version="1.0"?><rss version="2.0"><channel><title>Die Seite</title><link>https://a.example/</link>
+<item><title><![CDATA[Der <b>Wald</b> &amp; das Meer]]></title><link>https://a.example/1?x=1&amp;y=2</link><pubDate>Tue, 24 Nov 2026 06:00:00 +0000</pubDate></item>
+<item><title>Kein Link</title></item>
+<item><title>Nur ein Verweis</title><link>/relativ</link></item>
+<item><title>JR&lt;ruby&gt;渋谷駅&lt;rt&gt;しぶやえき&lt;/rt&gt;&lt;/ruby&gt;</title><link>
+  https://a.example/2 </link></item></channel></rss>""",
+    """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Atom</title><link href="https://b.example/"/>
+<entry><title type="html">Neue &amp;amp; alte Technik</title><link rel="edit" href="https://b.example/edit"/><link rel="alternate" href="https://b.example/a"/><updated>2026-11-24T06:00:00Z</updated></entry>
+<entry><title>Zweiter</title><link href="https://b.example/b"/></entry></feed>""",
+    """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel rdf:about="https://c.example/"><title>C</title></channel>
+<item rdf:about="https://c.example/1"><title>ニュース</title><link>https://c.example/1</link><dc:date>2026-11-24</dc:date></item></rdf:RDF>""",
+)
+TEXT_SAMPLES = (
+    "Der Wald ist groß und die Bäume sind sehr alt. Wir gehen am Morgen mit den Kindern in den Wald, weil es dort ruhig ist und man viele Vögel hören kann.",
+    "The forest is large and the trees are very old. We go to the forest in the morning with the children because it is quiet there and you can hear many birds.",
+    "El bosque es grande y los árboles son muy viejos. Por la mañana vamos al bosque con los niños porque allí hay silencio y se pueden oír muchos pájaros.",
+    "A floresta é grande e as árvores são muito velhas. De manhã vamos à floresta com as crianças porque lá é calmo e podemos ouvir muitos pássaros.",
+    "La forêt est grande et les arbres sont très vieux. Le matin nous allons dans la forêt avec les enfants parce que c'est calme et qu'on entend des oiseaux.",
+    "Il bosco è grande e gli alberi sono molto vecchi. La mattina andiamo nel bosco con i bambini perché lì è tranquillo e si sentono molti uccelli.",
+    "Pădurea este mare și copacii sunt foarte bătrâni. Dimineața mergem în pădure cu copiii pentru că acolo este liniște și se aud multe păsări.",
+    "Лес большой, и деревья очень старые. Утром мы идём в лес с детьми, потому что там тихо и можно услышать много птиц.",
+    "森はとても大きくて、木は古いです。朝、子どもたちと森へ行きます。静かで、鳥の声がたくさん聞こえるからです。とても気持ちがいいです。",
+    "森林很大，树木非常古老。早上我们和孩子们一起去森林，因为那里很安静，可以听到很多鸟叫声。我们常常在那里吃午饭，然后慢慢走回家。",
+    "숲은 크고 나무들은 아주 오래되었습니다. 아침에 우리는 아이들과 함께 숲에 갑니다. 그곳은 조용하고 많은 새소리를 들을 수 있기 때문입니다.",
+    "जंगल बहुत बड़ा है और पेड़ बहुत पुराने हैं। सुबह हम बच्चों के साथ जंगल में जाते हैं क्योंकि वहाँ शांति है और बहुत से पक्षियों की आवाज़ सुनी जा सकती है।",
+    "الغابة كبيرة والأشجار قديمة جدا. في الصباح نذهب إلى الغابة مع الأطفال لأن المكان هادئ هناك ويمكن أن نسمع الكثير من الطيور في كل مكان.",
+    "জঙ্গলটি অনেক বড় এবং গাছগুলি খুব পুরানো। সকালে আমরা বাচ্চাদের সঙ্গে জঙ্গলে যাই কারণ সেখানে শান্ত এবং অনেক পাখির ডাক শোনা যায়।",
+    "Kurz.",
+)
+TITLE_SAMPLES = (
+    "Japanese Basic II", "Learn German with stories", "Ein Tag in Berlin", "Learn English fast", "Español para principiantes", "Aprender inglés",
+    "Русский язык для начинающих", "日本語の会話", "Deutsch und Französisch im Vergleich", "Geschichte der Türkei", "한국어 회화", "中文听力",
+)
+
+
+def discovery_cases() -> dict[str, Any]:
+    """Which searches a run makes, what a feed holds, and which texts and titles are in the language, as worked out here."""
+    from app.config import load_config
+    from app.ingest import feeds
+    from app.languages import detect, registry
+    from app.services import catalog, discover
+
+    languages = discover.load_sources(load_config())["languages"]
+    codes = [s.code for s in registry.CATALOG]
+    return {
+        "queries": [
+            {"lang": code, "level": level, "run": run, "count": count, "result": discover._queries(languages.get(code, {}), level, run, count)}
+            for code in codes for level, run, count in (("A2", 0, 3), ("B1", 7, 3), ("C1", 23, 2))
+        ],
+        "feeds": [{"xml": xml, "entries": [{"title": e.title, "url": e.url} for e in feeds.parse_feed(xml)]} for xml in FEED_SAMPLES],
+        "looks_like": [{"text": t, "in": [c for c in codes if detect.looks_like(c, t)]} for t in TEXT_SAMPLES],
+        "other_language": [{"title": t, "for": [c for c in codes if catalog.other_language_title(t, c)]} for t in TITLE_SAMPLES],
+        "title_keys": [{"title": t, "key": catalog.title_key(t)} for t in (*TITLE_SAMPLES, "Straße & Weg #3 – Teil ②", "हिंदी सीखें")],
+    }
+
+
+def render_discovery() -> str:
+    body = json.dumps(discovery(), ensure_ascii=False, indent=1)
+    return HEADER.format(source="config/sources.yaml, app/languages/detect.py and app/services/catalog.py") + (
+        "export interface FeedSource {\n  name: string;\n  url: string;\n  learner: boolean;\n}\n\n"
+        "export interface LanguageSources {\n  locale: string;\n  searches: string[];\n  topics: string[];\n  native_searches: string[];\n"
+        "  native_topics: string[];\n  feeds: FeedSource[];\n}\n\n"
+        "export interface Discovery {\n"
+        "  defaults: { per_run: number; articles_per_run: number; per_feed: number; min_minutes: number; max_minutes: number; prune_days: number; keep_bands: string[] };\n"
+        "  feed_rule: { tries: number; min_rate: number; retry_every: number };\n"
+        "  cooldown_minutes: { watch: number; read: number; at_end: number };\n"
+        "  languages: Record<string, LanguageSources>;\n  language_words: Record<string, string[]>;\n  other_words: string[];\n"
+        "  latin: string[];\n  same_script: Record<string, string[]>;\n  stop_words: Record<string, string[]>;\n}\n\n"
+        f"export const DISCOVERY: Discovery = {body};\n"
+    )
+
+
+RANKS_README = """# Word frequency lists
+
+The 50,000 commonest words of each language (fewer where the source has fewer), one per line, commonest first. The
+Android app reads them to estimate how much of a text you know when no computer is paired.
+
+Written by `lingo phone export` from [wordfreq](https://github.com/rspeer/wordfreq) 3 by Robyn Speer. Changes: cut to the
+commonest words and reduced to their order. wordfreq's data is licensed
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and so are these files; its sources (Wikipedia,
+OpenSubtitles through OPUS, SUBTLEX and others) are credited in wordfreq's own NOTICE.
+"""
+
+
+def rank_lists(root: Path) -> dict[Path, str]:
+    from app.languages import registry
+    from app.sync.phone_packs import ranks
+
+    folder = root / "frontend" / "public" / "ranks"
+    lists = {folder / f"{s.code}.txt": "\n".join(ranks(s.code)["body"]["words"]) + "\n" for s in registry.CATALOG}
+    return {folder / "README.md": RANKS_README, **lists}
+
+
 def render_podcasts() -> str:
     body = json.dumps(podcasts(), ensure_ascii=False, indent=1)
     return HEADER.format(source="app/services/podcasts.py and variety.py") + (
@@ -355,9 +492,12 @@ def outputs(root: Path) -> dict[Path, str]:
         folder / "languages.ts": render_languages(),
         folder / "engine.ts": render_engine(),
         folder / "podcasts.ts": render_podcasts(),
+        folder / "discovery.ts": render_discovery(),
+        **rank_lists(root),
         root / "frontend" / "tests" / "fixtures" / "engine-cases.json": json.dumps(engine_cases(), ensure_ascii=False, indent=1) + "\n",
         root / "frontend" / "tests" / "fixtures" / "dictionary-cases.json": json.dumps(dictionary_cases(), ensure_ascii=False, indent=1) + "\n",
         root / "frontend" / "tests" / "fixtures" / "podcast-cases.json": json.dumps(podcast_cases(), ensure_ascii=False, indent=1) + "\n",
+        root / "frontend" / "tests" / "fixtures" / "discovery-cases.json": json.dumps(discovery_cases(), ensure_ascii=False, indent=1) + "\n",
     }
 
 

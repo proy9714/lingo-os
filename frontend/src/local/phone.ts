@@ -15,12 +15,15 @@ import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 import { hubCall, isNativeApp, lostConnection, onReachability, remoteConfig, stillThere, useSyncState } from "../sync/remote";
 import { beginProgress, cancelProgress, endProgress, progressMessage, setProgress } from "../sync/progress";
 import { allPacks, getPack } from "../sync/packs";
+import { LANGUAGE_CATALOG } from "../generated/languages.ts";
 import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { countMissing, device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
 import type { LookupResult } from "./dictionary.ts";
 import { dictionaryStates, installDictionary, lookupHere } from "./langstore.ts";
+import { applyRanks } from "./content-routes.ts";
 import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
+import { hasInternet, onMobileData } from "../sync/network";
 import * as backups from "./backup.ts";
 import { putSetting, setting } from "./router.ts";
 import { openFolder, type FolderFile } from "../sync/folder";
@@ -29,6 +32,7 @@ import { openFolder, type FolderFile } from "../sync/folder";
 const files = import.meta.glob("../../../backend/app/db/migrations/main/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const MIGRATIONS: Migration[] = Object.entries(files).map(([path, sql]) => ({ version: path.split("/").pop()!.replace(/\.sql$/, ""), sql }));
 
+const LANGUAGE_CODES = new Set(LANGUAGE_CATALOG.map((l) => l.code));
 const IDB = "lingo-local";
 const STORE = "files";
 const FILE = "lingo.db";
@@ -179,6 +183,31 @@ const dictionaries = {
   install: (code: string) => void installDictionary(code),
 };
 
+const putting = new WeakMap<LocalDb, Map<string, Promise<void>>>(); // per copy: a restored one may lack them again
+
+/** The language's frequency list, from the app itself (public/ranks) when no computer has sent one: levels need it. */
+function ensureRanks(db: LocalDb, lang: string): Promise<void> {
+  const jobs = putting.get(db) ?? new Map<string, Promise<void>>();
+  putting.set(db, jobs);
+  let job = jobs.get(lang);
+  if (!job) {
+    job = (async () => {
+      if (packVersions(db, lang).ranks) return;
+      const response = await fetch(`${import.meta.env.BASE_URL}ranks/${lang}.txt`);
+      const text = response.ok ? await response.text() : "";
+      const words = text.split("\n").map((w) => w.trim()).filter(Boolean);
+      // (a server without the file may answer with the app's page)
+      if (words.length < 1000 || text.startsWith("<")) throw new Error("no frequency list in the app");
+      if ((await opening) !== db || packVersions(db, lang).ranks) return;
+      storePack(db, "ranks", lang, "app", { words });
+      applyRanks(db, lang);
+    })();
+    jobs.set(lang, job);
+    job.catch(() => jobs.delete(lang));
+  }
+  return job;
+}
+
 const saved = async (id: number) => Boolean(await getPack(id).catch(() => null));
 
 /** Answer a request from the copy, or say it can't (undefined): the request then goes to the computer.
@@ -191,8 +220,17 @@ export async function localAnswer(
   if (!handles(method, path, where)) return undefined;
   const db = await ready(where.offline);
   if (!db) return undefined;
+  const lang = query.get("lang") ?? body?.lang;
+  if ((alone || where.offline) && typeof lang === "string" && LANGUAGE_CODES.has(lang)) await ensureRanks(db, lang).catch(() => undefined);
   try {
-    return { data: await answer(db, method, path, query, body, { dictionary, dictionaries, saved, alone, offline: where.offline }) };
+    const current = opening;
+    return {
+      data: await answer(db, method, path, query, body, {
+        dictionary, dictionaries, saved, alone, offline: where.offline,
+        ranks: (code) => ensureRanks(db, code).catch(() => undefined), // without one: found, but with no level
+        internet: hasInternet, mobileData: onMobileData, live: () => opening === current && !restoring && wanted(),
+      }),
+    };
   } catch (error) {
     if (error instanceof NotHere) return undefined;
     throw error;

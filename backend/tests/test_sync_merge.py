@@ -321,6 +321,46 @@ def test_a_text_added_on_one_device_arrives_with_its_paragraphs_and_is_analysed_
     assert_same(devices, tmp_path)
 
 
+def test_an_article_a_phone_found_is_read_here_from_its_site(devices, monkeypatch) -> None:
+    """PEERS.md, phase C: a find's text stays on the phone, so the computer reads it itself; one that can't be read is
+    left out from then on, and what this computer found is left alone."""
+    from types import SimpleNamespace
+
+    from app.ingest import documents
+    from app.jobs.analysis import read_found_articles
+    from app.sync.arrivals import after_receive
+
+    laptop, phone_, _ = devices
+    with phone_.tx() as conn:
+        for name, meta in (("gut", '{"found_on": "phone"}'), ("weg", '{"found_on": "phone"}'), ("hier", "{}")):
+            conn.execute(text(
+                "INSERT INTO content_items (language_code, type, title, origin, source, source_url, external_id, status, metadata_json) "
+                "VALUES ('de', 'article', :n, 'scraper', 'web', :u, :u, 'candidate', :m)"
+            ), {"n": name, "u": f"https://a.example/{name}", "m": meta})
+        sent = [e for e in changelog.entries(conn)]
+    with laptop.tx() as conn:
+        assert changelog.receive(conn, sent)["errors"] == []
+    items = [e for e in sent if e["entity"] != "languages"]
+    assert after_receive(SimpleNamespace(), laptop.engine, items)["reading"] == 2
+    asked = []
+
+    def fetch(url: str):
+        asked.append(url)
+        if url.endswith("weg"):
+            raise documents.DocumentError("the site answered 404")
+        return documents.Document("Im Wald", None, None, [documents.Section(None, ["Der Wald ist sehr groß.", "Die Bäume sind alt."])])
+
+    monkeypatch.setattr(documents, "fetch_article", fetch)
+    ctx = SimpleNamespace(engine=laptop.engine, cancelled=lambda: False, progress=lambda *_: None)
+    assert read_found_articles(ctx) == {"read": 1, "failed": 1}
+    assert sorted(asked) == ["https://a.example/gut", "https://a.example/weg"]
+    with laptop.tx() as conn:
+        states = dict(conn.execute(text("SELECT title, analysis_status FROM content_items WHERE type = 'article'")).all())
+        assert states == {"gut": "done", "weg": "no_text", "hier": "pending"}
+        assert conn.execute(text("SELECT COUNT(*) FROM jobs WHERE kind = 'extract_text'")).scalar() == 1
+    assert read_found_articles(ctx) == {"read": 0, "failed": 0}
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # The same thing found on two devices apart (docs/PEERS.md, "Risks"): a show followed on both, or two shows that number
 # their episodes alike, end up as they would on one device.

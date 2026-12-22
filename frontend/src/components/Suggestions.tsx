@@ -236,17 +236,12 @@ function FeedEnd({
         {count === 0 ? `No ${noun} to suggest yet` : `That's all ${count} suggested ${noun} for now`}
       </p>
       <p className={cx("mt-1.5 max-w-2xl text-sm text-ink-2", count === 0 && "mx-auto")}>
-        {usedAlone() ? (
-          "The phone can't find new ones on its own yet (a computer you pair, if you like, does it for you). Meanwhile, add your own videos, texts, articles and podcast feeds."
-        ) : (
-          <>
-            {shelf === "watch"
-              ? "Suggestions never include videos you've watched (here or in your Immersion Tracker history). "
-              : "Articles come from the news and learner sites under Settings → New content; only those near your level are kept. "}
-            New ones are looked for automatically in the background when this list runs low
-            {pool?.last_search_at ? ` (last search ${relativeTime(pool.last_search_at)})` : ""}.
-          </>
-        )}
+        {shelf === "watch"
+          ? "Suggestions never include videos you've watched (here or in your Immersion Tracker history). "
+          : "Articles come from the news and learner sites under Settings → New content; those near your level come first. "}
+        New ones are looked for automatically in the background when this list runs low
+        {pool?.waiting_for_wifi ? ", on Wi-Fi (on mobile data only when you ask)" : ""}
+        {pool?.last_search_at ? ` (last search ${relativeTime(pool.last_search_at)})` : ""}.
       </p>
       {pool?.youtube_refused && shelf === "watch" && (
         <p className="mt-2 text-xs text-warn">
@@ -254,18 +249,16 @@ function FeedEnd({
         </p>
       )}
       <div className={cx("mt-4 flex flex-wrap items-center gap-3", count === 0 && "justify-center")}>
-        {!usedAlone() && (
-          <Button variant="primary" disabled={finding} onClick={onFind}>
-            Find more now
-          </Button>
-        )}
+        <Button variant="primary" disabled={finding} onClick={onFind}>
+          Find more now
+        </Button>
         <Link to="/help" hash="suggestions" className="text-sm font-semibold text-accent hover:underline">
           How suggestions work
         </Link>
       </div>
-      {error && (
+      {(error ?? (pool?.job?.status === "failed" ? pool.job.error : null)) && (
         <p role="alert" className="mt-3 text-sm text-warn">
-          {error}
+          {error ?? pool?.job?.error}
         </p>
       )}
     </div>

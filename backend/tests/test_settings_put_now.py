@@ -45,3 +45,23 @@ def test_put_now_stays_on_a_connection_that_is_already_writing(tmp_path):
         assert settings_store.get(conn, "k") == 2
     with engine.connect() as conn:
         assert settings_store.get(conn, "k") == 2
+
+
+def test_a_busy_database_skips_the_save_instead_of_failing_the_read(tmp_path):
+    """Issue 22: opening Today while a job was writing waited 15 seconds and then failed with "database is locked"."""
+    import time
+
+    from app.services import ranker
+
+    engine = _engine(tmp_path)
+    with engine.connect() as busy:
+        busy.execute(text("INSERT INTO app_settings VALUES ('x', '1', '')"))  # holds the write lock
+        with engine.connect() as reader:
+            began = time.monotonic()
+            weights = ranker.fit_weights(reader, "ja", [], force=True)
+            assert weights["weights"] == ranker.WEIGHTS and time.monotonic() - began < 5
+            assert settings_store.get(reader, "reco_weights.ja") is None
+        busy.rollback()
+    with engine.connect() as reader:
+        assert settings_store.put_now(reader, "k", 1) is True
+        assert reader.exec_driver_sql("PRAGMA busy_timeout").scalar() == 15000  # pooled connections wait as before

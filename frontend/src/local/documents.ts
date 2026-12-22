@@ -3,7 +3,14 @@
 // computer uses a full article extractor), and feeds are read with a few patterns rather than an XML library, so the
 // same code runs in the app and in the tests under Node.
 
-export class DocumentError extends Error {}
+export class DocumentError extends Error {
+  /** the site couldn't be reached at all (no internet, or it's down), rather than having nothing to read */
+  readonly unreachable: boolean;
+  constructor(message: string, unreachable = false) {
+    super(message);
+    this.unreachable = unreachable;
+  }
+}
 
 export interface Doc {
   title: string;
@@ -202,15 +209,39 @@ export function parsePodcast(xml: string): Podcast {
   };
 }
 
+export interface FeedEntry {
+  title: string;
+  url: string;
+}
+
+/** The articles of an RSS or Atom feed (ingest/feeds.py parse_feed). */
+export function parseFeed(xml: string): FeedEntry[] {
+  const blocks = [...xml.matchAll(/<(?:[\w.-]+:)?(item|entry)\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?\1\s*>/gi)].map((m) => m[2]);
+  if (!blocks.length && !/<(?:[\w.-]+:)?(rss|feed|rdf)\b/i.test(xml)) throw new DocumentError("not a readable feed");
+  const out: FeedEntry[] = [];
+  for (const block of blocks) {
+    let url = "";
+    for (const m of block.matchAll(/<link\b([^>]*?)(?:\/>|>([\s\S]*?)<\/link\s*>)/gi)) {
+      const href = attr(m[1], "href");
+      const inner = (m[2] ?? "").trim();
+      if (href && (attr(m[1], "rel") || "alternate") === "alternate") url = href;
+      else if (inner) url = (/^<!\[CDATA\[/.test(inner) ? cdata(inner) : decodeEntities(inner)).trim();
+    }
+    const title = cleanTitle(plain(block, "title"));
+    if (title && url.startsWith("http")) out.push({ title, url });
+  }
+  return out;
+}
+
 /** A web page or feed, fetched by the app (natively in the Android app, so any site can be read). */
-export async function fetchText(url: string, timeoutMs = 20_000): Promise<string> {
+export async function fetchText(url: string, timeoutMs = 20_000, headers: Record<string, string> = {}): Promise<string> {
   let answer: { status: number; text: string };
   try {
     answer = await fetchWithin(url, timeoutMs, {
-      headers: { Accept: "text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8" },
+      headers: { Accept: "text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8", ...headers },
     });
   } catch {
-    throw new DocumentError("could not download that page. Check your internet connection");
+    throw new DocumentError("could not download that page. Check your internet connection", true);
   }
   if (answer.status < 200 || answer.status > 299) throw new DocumentError(`the site answered ${answer.status}`);
   return answer.text;

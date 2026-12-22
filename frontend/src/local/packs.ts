@@ -17,14 +17,15 @@ const parsed = new WeakMap<LocalDb, Map<string, { version: string; value: unknow
 /** A pack's body (parsed once per version), or null if the phone doesn't have it. */
 export function pack<T>(db: LocalDb, name: PackName, lang: string): T | null {
   const key = `${name}.${lang}`;
-  const row = db.get<{ version: string; body: string }>("SELECT version, body FROM phone_packs WHERE name = ?", [key]);
-  if (!row) return null;
+  // asked for once per word of a text: only the version is read each time, not the body (half a megabyte)
+  const version = db.value<string>("SELECT version FROM phone_packs WHERE name = ?", [key]);
+  if (version === null) return null;
   let cache = parsed.get(db);
   if (!cache) parsed.set(db, (cache = new Map()));
   const known = cache.get(key);
-  if (known && known.version === row.version) return known.value as T;
-  const value = JSON.parse(row.body) as T;
-  cache.set(key, { version: row.version, value });
+  if (known && known.version === version) return known.value as T;
+  const value = JSON.parse(String(db.value("SELECT body FROM phone_packs WHERE name = ?", [key]))) as T;
+  cache.set(key, { version, value });
   return value;
 }
 

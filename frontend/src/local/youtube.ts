@@ -3,7 +3,19 @@
 // subtitles.py (its json3 format into lines). Only in the Android app: a web page may not ask YouTube this.
 import { decodeEntities, fetchWithin } from "./documents.ts";
 
-export class YouTubeError extends Error {}
+/** What went wrong: no connection, YouTube asking for a pause (too many requests), or this one video or answer. */
+export type YouTubeProblem = "offline" | "refused" | "other";
+
+export class YouTubeError extends Error {
+  readonly problem: YouTubeProblem;
+  constructor(message: string, problem: YouTubeProblem = "other") {
+    super(message);
+    this.problem = problem;
+  }
+}
+
+// "Sign in to confirm you're not a bot": every video, for a while (an age check is about one video only)
+const REFUSAL = /not a bot|unusual traffic|too many requests/i;
 
 export interface Cue {
   start_ms: number;
@@ -43,6 +55,7 @@ interface PlayerAnswer {
 
 export async function fetchVideo(id: string): Promise<Video> {
   let reason = "";
+  let problem: YouTubeProblem = "offline";
   for (const client of CLIENTS) {
     let answer: PlayerAnswer;
     try {
@@ -53,6 +66,7 @@ export async function fetchVideo(id: string): Promise<Video> {
       });
       if (status !== 200) {
         reason ||= `it answered ${status}`;
+        problem = status === 429 ? "refused" : "other";
         continue;
       }
       answer = JSON.parse(text) as PlayerAnswer;
@@ -62,6 +76,7 @@ export async function fetchVideo(id: string): Promise<Video> {
     }
     if (!answer.videoDetails?.title || answer.playabilityStatus?.status !== "OK") {
       reason = answer.playabilityStatus?.reason || "this video isn't available";
+      problem = REFUSAL.test(reason) ? "refused" : "other";
       continue;
     }
     const details = answer.videoDetails;
@@ -75,7 +90,87 @@ export async function fetchVideo(id: string): Promise<Video> {
       ),
     };
   }
-  throw new YouTubeError(`YouTube: ${reason}`);
+  throw new YouTubeError(`YouTube: ${reason}`, problem);
+}
+
+// ------------------------------------------------------------------------------------------------ searching
+
+export interface Listing {
+  id: string;
+  title: string;
+  channel: string | null;
+  channel_url: string | null;
+  duration: number | null;
+}
+
+const SEARCH = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
+// the mobile website's client: the same results as the others in a fifth of the data or less
+const SEARCH_CLIENT = { clientName: "MWEB", clientVersion: "2.20251201.01.00" };
+const VIDEOS_ONLY = "EgIQAQ==";
+
+type Json = { [key: string]: unknown };
+
+/** Every value kept under `key`, wherever it is: YouTube moves its lists around, the entries stay the same. */
+function collect(value: unknown, key: string, out: Json[] = []): Json[] {
+  if (value && typeof value === "object") {
+    for (const [k, inner] of Object.entries(value)) {
+      if (k === key && inner && typeof inner === "object") out.push(inner as Json);
+      else collect(inner, key, out);
+    }
+  }
+  return out;
+}
+
+const textIn = (value: unknown): string => {
+  const v = value as { simpleText?: string; runs?: { text?: string }[] } | undefined;
+  return v?.simpleText ?? (v?.runs ?? []).map((r) => r.text ?? "").join("");
+};
+
+/** "43:17" or "1:02:05" in seconds. */
+function seconds(value: string): number | null {
+  if (!/^\d+(:\d{2}){1,2}$/.test(value.trim())) return null;
+  return value.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+}
+
+/** A page of YouTube's own search, as its mobile site asks for it (no key), in the language's region; `next` asks for
+ * the page after. Live streams are left out: they have no length and no finished subtitles. */
+export async function searchVideos(query: string, locale: string, next: string | null = null): Promise<{ videos: Listing[]; next: string | null }> {
+  const [hl, gl] = locale.split("-");
+  let answer: { status: number; text: string };
+  try {
+    answer = await fetchWithin(SEARCH, 20_000, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        context: { client: { ...SEARCH_CLIENT, hl, ...(gl ? { gl } : {}) } },
+        ...(next ? { continuation: next } : { query, params: VIDEOS_ONLY }),
+      }),
+    });
+  } catch {
+    throw new YouTubeError("YouTube: couldn't reach it. Check your internet connection", "offline");
+  }
+  if (answer.status !== 200) throw new YouTubeError(`YouTube: it answered ${answer.status}`, answer.status === 429 ? "refused" : "other");
+  let data: unknown;
+  try {
+    data = JSON.parse(answer.text);
+  } catch {
+    throw new YouTubeError("YouTube: its answer couldn't be read");
+  }
+  const found = new Map<string, Listing>();
+  for (const v of [...collect(data, "videoWithContextRenderer"), ...collect(data, "videoRenderer")]) {
+    const id = String(v.videoId ?? "");
+    const title = textIn(v.headline ?? v.title);
+    const duration = seconds(textIn(v.lengthText));
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id) || !title || duration === null || found.has(id)) continue;
+    const byline = v.shortBylineText ?? v.ownerText;
+    const channelId = collect(byline, "browseEndpoint")[0]?.browseId;
+    found.set(id, {
+      id, title, duration, channel: textIn(byline) || null,
+      channel_url: typeof channelId === "string" ? `https://www.youtube.com/channel/${channelId}` : null,
+    });
+  }
+  const token = collect(data, "continuationCommand").map((c) => c.token).find((t) => typeof t === "string");
+  return { videos: [...found.values()], next: (token as string | undefined) ?? null };
 }
 
 /** Uploaded subtitles first (the language itself, then a variety: de-DE), then automatic ones of the spoken language. */
@@ -91,11 +186,11 @@ export async function fetchCues(track: Track): Promise<Cue[]> {
   url.searchParams.set("fmt", "json3");
   try {
     const { status, text } = await fetchWithin(url.toString(), 20_000);
-    if (status !== 200) throw new YouTubeError(`YouTube: the subtitles didn't come (it answered ${status})`);
+    if (status !== 200) throw new YouTubeError(`YouTube: the subtitles didn't come (it answered ${status})`, status === 429 ? "refused" : "other");
     return text.trim() ? parseJson3(text) : [];
   } catch (error) {
     if (error instanceof YouTubeError) throw error;
-    throw new YouTubeError("YouTube: the subtitles couldn't be downloaded. Check your internet connection");
+    throw new YouTubeError("YouTube: the subtitles couldn't be downloaded. Check your internet connection", "offline");
   }
 }
 

@@ -177,8 +177,8 @@ Everything you do (words, history, levels, notes, recordings) stays on your own 
 computer, and the app's own storage on the phone. Every device backs itself up every day (change how often, where to
 and how many to keep in **Settings → Backups**), one `.lingo` file each time; **Restore** puts it back exactly as it
 was (a new install offers it on its first screen). `npm run lingo -- data backups`, `data schedule`, `data export` and
-`data import` do the same from a terminal. The app goes online only to play and search YouTube, read the article sites in
-`config/sources.yaml`, read a sentence aloud the first time (Microsoft's speech service; can be turned off), ask the AI
+`data import` do the same from a terminal. The app goes online only to play and search YouTube, search the
+news (Bing) and Wikipedia, suggest searches as you type (Google), read the article sites in `config/sources.yaml`, read a sentence aloud the first time (Microsoft's speech service; can be turned off), ask the AI
 provider you set up when you ask for an explanation, and talk to your own phone over your Wi-Fi, encrypted.
 
 ## For developers
@@ -222,6 +222,9 @@ On Windows, `npm run dev` starts the API through `backend/app/devserver.py`, whi
 stopping Vite.
 
 ## License
+
+The word frequency lists in `frontend/public/ranks` come from [wordfreq](https://github.com/rspeer/wordfreq) and are
+licensed CC BY-SA 4.0; see the README there. Everything else:
 
 Lingo OS is free software under the [GNU Affero General Public License v3.0](LICENSE) or later. You may use, study,
 change and share it; if you distribute a changed version, or run one as a service others use over a network, you must

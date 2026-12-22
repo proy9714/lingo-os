@@ -14,7 +14,8 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import OperationalError
 
 from app.db import settings_store
 from app.jobs.runner import enqueue, latest_job
@@ -124,30 +125,43 @@ def maybe_top_up(
     return {**state, "queued": False, "reason": reason}
 
 
-def daily_refresh(conn: Connection, cfg: Any, lang: str) -> dict[str, Any]:
+def daily_refresh(engine: Engine, cfg: Any, lang: str) -> dict[str, Any]:
     """Once a day per language (the first time the app opens that day): adapt to yesterday.
 
     Your level estimate and taste are recomputed from what you did, every item is re-scored against them, and new
     videos and articles are looked for. It all runs as background jobs, one at a time, in short steps, so the app
     stays responsive; nothing waits for it.
+
+    Two short writes with the slow part (ranking everything afresh) between them, outside any write: in one
+    transaction it held the database's write lock for all of it, and other pages timed out waiting (issue 22).
     """
     from app.engine.profile import sync_language
-    from app.services import recommend, taste
+    from app.services import recommend, taste, word_progress
     from app.timeutil import local_today
 
     today = local_today().isoformat()
     key = f"daily.last.{lang}"
-    if settings_store.get(conn, key) == today:
-        return {"language": lang, "ran": False, "date": today, "reason": "already refreshed today"}
-    settings_store.put(conn, key, today)
-    from app.services import word_progress
-
-    moved = word_progress.promote(conn, lang)  # words you kept meeting without looking them up move up
-    sync_language(conn, cfg, lang)
+    with engine.begin() as conn:
+        if settings_store.get(conn, key) == today:
+            return {"language": lang, "ran": False, "date": today, "reason": "already refreshed today"}
+        settings_store.put(conn, key, today)
+        moved = word_progress.promote(conn, lang)  # words you kept meeting without looking them up move up
+        sync_language(conn, cfg, lang)
+        jobs = [enqueue(conn, "rescore", {"lang": lang})]
     taste.invalidate(lang)
     recommend.mark_stale()
-    jobs = [enqueue(conn, "rescore", {"lang": lang})]
-    found = maybe_top_up(conn, lang, force=True) if auto_enabled(conn) else {"queued": False, "reason": "automatic search is off"}
+    try:
+        with engine.connect() as conn:
+            auto = auto_enabled(conn)
+            if auto:
+                status(conn, lang)  # ranks both shelves, which the write below then finds ready
+        if auto:
+            with engine.begin() as conn:
+                found = maybe_top_up(conn, lang, force=True)
+        else:
+            found = {"queued": False, "reason": "automatic search is off"}
+    except OperationalError:  # busy: today's refresh is done, and the page's own top-up starts the search
+        found = {"queued": False, "reason": "the database was busy"}
     if found.get("job_id"):
         jobs.append(found["job_id"])
     return {"language": lang, "ran": True, "date": today, "jobs": jobs, "search": found.get("reason") or "queued", "words_moved": len(moved)}

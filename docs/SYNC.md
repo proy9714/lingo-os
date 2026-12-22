@@ -161,7 +161,8 @@ empty.
 * **Answering.** `frontend/src/local/api.ts` answers the app's everyday requests from the copy, in the same shape as the
   computer's API: settings, languages, today's time, recent activity, the shelves and an item, reading progress,
   later/dismiss/like/watched, word statuses, saved words and lookups (dictionary entries from the texts saved
-  offline). Anything else (search, discovery, AI, the tutor, Whisper) still goes to the computer.
+  offline). Search and discovery go to the computer while it's in reach, and are the
+  phone's own when it isn't ([PEERS.md](PEERS.md)). Anything else (AI, the tutor, Whisper) needs the computer.
 * **When it answers.** A paired phone asks the computer while it's in reach until its first full sync has finished;
   from then on it answers from its copy. Out of reach, it answers from its copy as far as it got, even when a first
   sync was cut off half-way (pages are kept as they arrive), so it never stops at "can't reach". Pairing with a
@@ -210,14 +211,14 @@ with a version so an unchanged one isn't sent again:
 
 | Pack | What | Used for |
 |---|---|---|
-| `ranks` | the frequency list (50,000 words) | a word's rank and how likely you know it, in lookups |
+| `ranks` | the frequency list (50,000 words) | a word's rank and how likely you know it, in lookups and levels (the app carries its own copy until this arrives) |
 | `suggestions` | every item's level score, the first 300 suggestions of each shelf and Up next, as the computer ranked and presented them | the library shows each item's level; suggestions when the computer is out of reach |
 
 **Which answers where.** Your overview, the Level Lab overview and your starting point always come from the phone.
 The Level Lab test runs on the computer only. Setting your starting point and the suggestions go to the computer when it's in
 reach (it weighs what you watched there and ranks with your taste) and come from the phone when it isn't, or when the
 phone is used alone: then the suggestions are the computer's last ranking, without what you've since watched,
-finished, dismissed or disliked, and with the texts the phone scored itself placed by score.
+finished, dismissed or disliked, and with the texts and finds the phone scored itself placed by score.
 
 Tests: `frontend/tests/engine.test.ts`, and `backend/tests/test_phone_copy.py`, which checks the phone's overview,
 level, starting point, library and suggestions against the computer's API on the same data.

@@ -425,7 +425,8 @@ def evolve(
                 ),
                 {"l": lang, "v": version, "p": json.dumps({**profile, "band_shift": band_shift(conn, lang)}, default=str), "r": report_id},
             )
-            if adjustments and adjustments[0]["from"] != adjustments[0]["to"]:
+        if adjustments and adjustments[0]["from"] != adjustments[0]["to"]:
+            with engine.begin() as conn:  # apart from the write above: scoring everything takes a while
                 content.rescore_language(conn, lang)
         sections.append(
             {"name": name, "metrics": m, "level": level, "narrative": proposal.narrative_md if proposal else "",

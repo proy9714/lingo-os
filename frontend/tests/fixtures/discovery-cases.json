@@ -1,0 +1,798 @@
+{
+ "queries": [
+  {
+   "lang": "zh",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "中文 可理解输入 A2 日常生活",
+    "历史 纪录片",
+    "科学 采访"
+   ]
+  },
+  {
+   "lang": "zh",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Chinese 日常生活",
+    "社会 讲解",
+    "动物 纪录片"
+   ]
+  },
+  {
+   "lang": "zh",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "慢速中文 工作",
+    "社会 讲解"
+   ]
+  },
+  {
+   "lang": "hi",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "easy hindi A2 रोज़मर्रा की ज़िंदगी",
+    "इतिहास डॉक्यूमेंट्री",
+    "विज्ञान इंटरव्यू"
+   ]
+  },
+  {
+   "lang": "hi",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Hindi रोज़मर्रा की ज़िंदगी",
+    "समाज की कहानी",
+    "जानवर डॉक्यूमेंट्री"
+   ]
+  },
+  {
+   "lang": "hi",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "आसान हिंदी काम",
+    "समाज की कहानी"
+   ]
+  },
+  {
+   "lang": "es",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "español comprensible A2 viajes",
+    "documental historia",
+    "reportaje ciencia"
+   ]
+  },
+  {
+   "lang": "es",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "aprender español B1 viajes",
+    "vlog sociedad",
+    "documental animales"
+   ]
+  },
+  {
+   "lang": "es",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "Dreaming Spanish vida diaria",
+    "vlog sociedad"
+   ]
+  },
+  {
+   "lang": "ar",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "learn arabic A2 الحياة اليومية",
+    "وثائقي تاريخ",
+    "مقابلة علوم"
+   ]
+  },
+  {
+   "lang": "ar",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Arabic الحياة اليومية",
+    "قصة مجتمع",
+    "وثائقي حيوانات"
+   ]
+  },
+  {
+   "lang": "ar",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "عربي سهل العمل",
+    "قصة مجتمع"
+   ]
+  },
+  {
+   "lang": "fr",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "français facile A2 vie quotidienne",
+    "documentaire histoire",
+    "reportage science"
+   ]
+  },
+  {
+   "lang": "fr",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input French vie quotidienne",
+    "vlog société",
+    "documentaire animaux"
+   ]
+  },
+  {
+   "lang": "fr",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "apprendre le français C1 travail",
+    "vlog société"
+   ]
+  },
+  {
+   "lang": "bn",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "easy bengali A2 দৈনন্দিন জীবন",
+    "ইতিহাস ডকুমেন্টারি",
+    "বিজ্ঞান সাক্ষাৎকার"
+   ]
+  },
+  {
+   "lang": "bn",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Bengali দৈনন্দিন জীবন",
+    "সমাজ গল্প",
+    "প্রাণী ডকুমেন্টারি"
+   ]
+  },
+  {
+   "lang": "bn",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "সহজ বাংলা কাজ",
+    "সমাজ গল্প"
+   ]
+  },
+  {
+   "lang": "pt",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "português compreensível A2 dia a dia",
+    "documentário história",
+    "reportagem ciência"
+   ]
+  },
+  {
+   "lang": "pt",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Portuguese dia a dia",
+    "vlog sociedade",
+    "documentário animais"
+   ]
+  },
+  {
+   "lang": "pt",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "aprender português C1 trabalho",
+    "vlog sociedade"
+   ]
+  },
+  {
+   "lang": "ru",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "русский язык понятный вход A2 повседневная жизнь",
+    "документальный фильм история",
+    "репортаж наука"
+   ]
+  },
+  {
+   "lang": "ru",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Russian повседневная жизнь",
+    "влог общество",
+    "документальный фильм животные"
+   ]
+  },
+  {
+   "lang": "ru",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "медленный русский работа",
+    "влог общество"
+   ]
+  },
+  {
+   "lang": "de",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "Deutsch lernen A2 Alltag",
+    "Geschichte Doku",
+    "Wissenschaft Reportage"
+   ]
+  },
+  {
+   "lang": "de",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Deutsch Alltag",
+    "Gesellschaft Vlog",
+    "Tiere Doku"
+   ]
+  },
+  {
+   "lang": "de",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "Easy German Musik",
+    "Gesellschaft Vlog"
+   ]
+  },
+  {
+   "lang": "ja",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "日本語 聴解 A2 旅行",
+    "歴史 ドキュメンタリー",
+    "科学 インタビュー"
+   ]
+  },
+  {
+   "lang": "ja",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible japanese 旅行",
+    "社会 解説",
+    "動物 ドキュメンタリー"
+   ]
+  },
+  {
+   "lang": "ja",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "やさしい日本語 仕事",
+    "社会 解説"
+   ]
+  },
+  {
+   "lang": "ko",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "한국어 이해 가능한 입력 A2 일상생활",
+    "역사 다큐",
+    "과학 인터뷰"
+   ]
+  },
+  {
+   "lang": "ko",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Korean 일상생활",
+    "사회 이야기",
+    "동물 다큐"
+   ]
+  },
+  {
+   "lang": "ko",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "쉬운 한국어 일",
+    "사회 이야기"
+   ]
+  },
+  {
+   "lang": "it",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "italiano facile A2 vita quotidiana",
+    "documentario storia",
+    "reportage scienza"
+   ]
+  },
+  {
+   "lang": "it",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Italian vita quotidiana",
+    "vlog società",
+    "documentario animali"
+   ]
+  },
+  {
+   "lang": "it",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "imparare l'italiano C1 lavoro",
+    "vlog società"
+   ]
+  },
+  {
+   "lang": "ro",
+   "level": "A2",
+   "run": 0,
+   "count": 3,
+   "result": [
+    "română ușoară A2 viața de zi cu zi",
+    "documentar istorie",
+    "reportaj știință"
+   ]
+  },
+  {
+   "lang": "ro",
+   "level": "B1",
+   "run": 7,
+   "count": 3,
+   "result": [
+    "comprehensible input Romanian viața de zi cu zi",
+    "vlog societate",
+    "documentar animale"
+   ]
+  },
+  {
+   "lang": "ro",
+   "level": "C1",
+   "run": 23,
+   "count": 2,
+   "result": [
+    "învață limba română C1 muncă",
+    "vlog societate"
+   ]
+  }
+ ],
+ "feeds": [
+  {
+   "xml": "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Die Seite</title><link>https://a.example/</link>\n<item><title><![CDATA[Der <b>Wald</b> &amp; das Meer]]></title><link>https://a.example/1?x=1&amp;y=2</link><pubDate>Tue, 24 Nov 2026 06:00:00 +0000</pubDate></item>\n<item><title>Kein Link</title></item>\n<item><title>Nur ein Verweis</title><link>/relativ</link></item>\n<item><title>JR&lt;ruby&gt;渋谷駅&lt;rt&gt;しぶやえき&lt;/rt&gt;&lt;/ruby&gt;</title><link>\n  https://a.example/2 </link></item></channel></rss>",
+   "entries": [
+    {
+     "title": "Der Wald & das Meer",
+     "url": "https://a.example/1?x=1&y=2"
+    },
+    {
+     "title": "JR渋谷駅",
+     "url": "https://a.example/2"
+    }
+   ]
+  },
+  {
+   "xml": "<?xml version=\"1.0\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Atom</title><link href=\"https://b.example/\"/>\n<entry><title type=\"html\">Neue &amp;amp; alte Technik</title><link rel=\"edit\" href=\"https://b.example/edit\"/><link rel=\"alternate\" href=\"https://b.example/a\"/><updated>2026-11-24T06:00:00Z</updated></entry>\n<entry><title>Zweiter</title><link href=\"https://b.example/b\"/></entry></feed>",
+   "entries": [
+    {
+     "title": "Neue & alte Technik",
+     "url": "https://b.example/a"
+    },
+    {
+     "title": "Zweiter",
+     "url": "https://b.example/b"
+    }
+   ]
+  },
+  {
+   "xml": "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns=\"http://purl.org/rss/1.0/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n<channel rdf:about=\"https://c.example/\"><title>C</title></channel>\n<item rdf:about=\"https://c.example/1\"><title>ニュース</title><link>https://c.example/1</link><dc:date>2026-11-24</dc:date></item></rdf:RDF>",
+   "entries": [
+    {
+     "title": "ニュース",
+     "url": "https://c.example/1"
+    }
+   ]
+  }
+ ],
+ "looks_like": [
+  {
+   "text": "Der Wald ist groß und die Bäume sind sehr alt. Wir gehen am Morgen mit den Kindern in den Wald, weil es dort ruhig ist und man viele Vögel hören kann.",
+   "in": [
+    "de"
+   ]
+  },
+  {
+   "text": "The forest is large and the trees are very old. We go to the forest in the morning with the children because it is quiet there and you can hear many birds.",
+   "in": []
+  },
+  {
+   "text": "El bosque es grande y los árboles son muy viejos. Por la mañana vamos al bosque con los niños porque allí hay silencio y se pueden oír muchos pájaros.",
+   "in": [
+    "es"
+   ]
+  },
+  {
+   "text": "A floresta é grande e as árvores são muito velhas. De manhã vamos à floresta com as crianças porque lá é calmo e podemos ouvir muitos pássaros.",
+   "in": [
+    "pt"
+   ]
+  },
+  {
+   "text": "La forêt est grande et les arbres sont très vieux. Le matin nous allons dans la forêt avec les enfants parce que c'est calme et qu'on entend des oiseaux.",
+   "in": [
+    "fr"
+   ]
+  },
+  {
+   "text": "Il bosco è grande e gli alberi sono molto vecchi. La mattina andiamo nel bosco con i bambini perché lì è tranquillo e si sentono molti uccelli.",
+   "in": [
+    "it"
+   ]
+  },
+  {
+   "text": "Pădurea este mare și copacii sunt foarte bătrâni. Dimineața mergem în pădure cu copiii pentru că acolo este liniște și se aud multe păsări.",
+   "in": [
+    "ro"
+   ]
+  },
+  {
+   "text": "Лес большой, и деревья очень старые. Утром мы идём в лес с детьми, потому что там тихо и можно услышать много птиц.",
+   "in": [
+    "ru"
+   ]
+  },
+  {
+   "text": "森はとても大きくて、木は古いです。朝、子どもたちと森へ行きます。静かで、鳥の声がたくさん聞こえるからです。とても気持ちがいいです。",
+   "in": [
+    "ja"
+   ]
+  },
+  {
+   "text": "森林很大，树木非常古老。早上我们和孩子们一起去森林，因为那里很安静，可以听到很多鸟叫声。我们常常在那里吃午饭，然后慢慢走回家。",
+   "in": [
+    "zh"
+   ]
+  },
+  {
+   "text": "숲은 크고 나무들은 아주 오래되었습니다. 아침에 우리는 아이들과 함께 숲에 갑니다. 그곳은 조용하고 많은 새소리를 들을 수 있기 때문입니다.",
+   "in": [
+    "ko"
+   ]
+  },
+  {
+   "text": "जंगल बहुत बड़ा है और पेड़ बहुत पुराने हैं। सुबह हम बच्चों के साथ जंगल में जाते हैं क्योंकि वहाँ शांति है और बहुत से पक्षियों की आवाज़ सुनी जा सकती है।",
+   "in": [
+    "hi"
+   ]
+  },
+  {
+   "text": "الغابة كبيرة والأشجار قديمة جدا. في الصباح نذهب إلى الغابة مع الأطفال لأن المكان هادئ هناك ويمكن أن نسمع الكثير من الطيور في كل مكان.",
+   "in": [
+    "ar"
+   ]
+  },
+  {
+   "text": "জঙ্গলটি অনেক বড় এবং গাছগুলি খুব পুরানো। সকালে আমরা বাচ্চাদের সঙ্গে জঙ্গলে যাই কারণ সেখানে শান্ত এবং অনেক পাখির ডাক শোনা যায়।",
+   "in": [
+    "bn"
+   ]
+  },
+  {
+   "text": "Kurz.",
+   "in": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  }
+ ],
+ "other_language": [
+  {
+   "title": "Japanese Basic II",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Learn German with stories",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Ein Tag in Berlin",
+   "for": []
+  },
+  {
+   "title": "Learn English fast",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Español para principiantes",
+   "for": [
+    "zh",
+    "hi",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Aprender inglés",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Русский язык для начинающих",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "日本語の会話",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Deutsch und Französisch im Vergleich",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "bn",
+    "pt",
+    "ru",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Geschichte der Türkei",
+   "for": []
+  },
+  {
+   "title": "한국어 회화",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "中文听力",
+   "for": [
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  }
+ ],
+ "title_keys": [
+  {
+   "title": "Japanese Basic II",
+   "key": "japanesebasicii"
+  },
+  {
+   "title": "Learn German with stories",
+   "key": "learngermanwithstories"
+  },
+  {
+   "title": "Ein Tag in Berlin",
+   "key": "eintaginberlin"
+  },
+  {
+   "title": "Learn English fast",
+   "key": "learnenglishfast"
+  },
+  {
+   "title": "Español para principiantes",
+   "key": "españolparaprincipiantes"
+  },
+  {
+   "title": "Aprender inglés",
+   "key": "aprenderinglés"
+  },
+  {
+   "title": "Русский язык для начинающих",
+   "key": "русскийязыкдляначинающих"
+  },
+  {
+   "title": "日本語の会話",
+   "key": "日本語の会話"
+  },
+  {
+   "title": "Deutsch und Französisch im Vergleich",
+   "key": "deutschundfranzösischimvergleich"
+  },
+  {
+   "title": "Geschichte der Türkei",
+   "key": "geschichtedertürkei"
+  },
+  {
+   "title": "한국어 회화",
+   "key": "한국어회화"
+  },
+  {
+   "title": "中文听力",
+   "key": "中文听力"
+  },
+  {
+   "title": "Straße & Weg #3 – Teil ②",
+   "key": "strasseweg3teil②"
+  },
+  {
+   "title": "हिंदी सीखें",
+   "key": "हदसख"
+  }
+ ]
+}

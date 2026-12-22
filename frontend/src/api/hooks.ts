@@ -1,7 +1,7 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { ApiError, api } from "./client";
+import { ApiError, api, usesLocalCopy } from "./client";
 import { forget, resetOrders } from "../lib/stableOrder";
 import type { ContentItem, FeedPage, FeedShelf, GrammarReference, LevelFilter, Language, LibraryState, Opinion, PlaylistListName, RelatedList, Settings, Shelf, UpNext } from "./types";
 import { useSyncState } from "../sync/remote";
@@ -530,7 +530,8 @@ export const usePool = (lang: string) =>
     queryKey: ["discover-pool", lang],
     queryFn: () => api.discoverPool(lang),
     enabled: Boolean(lang),
-    refetchInterval: (query) => (offline() ? false : query.state.data?.searching ? 3000 : 60_000),
+    // (out of the computer's reach a phone searches by itself: followed too)
+    refetchInterval: (query) => (query.state.data?.searching && (!offline() || usesLocalCopy()) ? 3000 : offline() ? false : 60_000),
   });
 
 export function useTopUp(lang: string) {

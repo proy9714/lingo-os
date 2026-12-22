@@ -855,6 +855,8 @@ export interface PoolStatus {
   job: Job | null;
   last_search_at: string | null;
   youtube_refused: boolean;
+  /** a phone on mobile data: it looks for new content by itself on Wi-Fi only */
+  waiting_for_wifi?: boolean;
   next_auto_at: string | null;
   queued?: boolean;
   reason?: string;

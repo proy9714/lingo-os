@@ -1099,6 +1099,9 @@ const TOPICS: Topic[] = [
           {[
             "Reading your texts and articles, and podcasts from their feeds, with every word clickable.",
             "Opening suggested articles and YouTube videos straight from the web, with the video's subtitles, whether or not your computer is on. Nothing has to be downloaded first; downloads are for when you have no internet.",
+            "Finding new videos (YouTube searches at your level) and articles (news and learner sites) by itself, in the background on Wi-Fi, or when you press Find more now. Choose the sites under Settings → New content.",
+            "Searching YouTube, the news, Wikipedia and your library from Watch and Read, with the level of the first results worked out.",
+            "Working out how much of a text or video you know, with word frequency lists that come with the app (from wordfreq by Robyn Speer, CC BY-SA 4.0).",
             "Adding YouTube videos from their links.",
             "Finding podcasts: the podcast directory searched from the phone, shows for learners and for native speakers in turn.",
             "Looking words up in the language's full dictionary, with the dictionary form of what you clicked (ging → gehen) and the parts of German compounds.",
@@ -1134,9 +1137,8 @@ const TOPICS: Topic[] = [
         <H3>Not on the phone yet (being built)</H3>
         <Bullets>
           {[
-            "Finding new videos and articles at your level, ranking them, and working out a podcast episode's level: a paired computer does it, or add your own texts.",
+            "Ranking suggestions by your taste, going through whole YouTube channels, searching for playlists, and working out a podcast episode's level: a paired computer does those. The phone orders what it finds by your level.",
             "Saving podcast episodes to listen offline: a computer saves them for now.",
-            "Word ranks: they come from a computer, once, until the phone gets its own.",
             "The Level Lab test: it runs on the computer, with the AI that marks it. Its result reaches the phone with the next sync.",
             "AI explanations and the tutor: they use the AI set up on a computer.",
             "Shadowing: your recordings are kept and scored on a computer for now.",

@@ -288,7 +288,10 @@ export function ensureLexeme(db: LocalDb, lang: string, lemma: string, reading: 
     "INSERT OR IGNORE INTO lexemes (language_code, lemma, reading, pos, freq_rank, is_proper) VALUES (?, ?, ?, ?, ?, ?)",
     [lang, lemma, reading, pos, rank, pos === "PROPN" ? 1 : 0],
   );
-  return Number(db.value("SELECT id FROM lexemes WHERE language_code = ? AND lemma = ? AND reading = ?", [lang, lemma, reading]));
+  const [id, known] = db.rows("SELECT id, freq_rank FROM lexemes WHERE language_code = ? AND lemma = ? AND reading = ?", [lang, lemma, reading])[0];
+  // a word first met while there was no frequency list gets its rank now
+  if (rank !== null && known === null) db.run("UPDATE lexemes SET freq_rank = ? WHERE id = ?", [rank, id]);
+  return Number(id);
 }
 
 class Table {

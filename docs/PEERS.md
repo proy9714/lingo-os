@@ -43,10 +43,28 @@ It replaces decision 7 in [ARCHITECTURE.md](ARCHITECTURE.md) ("the laptop is the
   native speakers in turn, the topics changing daily) and the same test of which shows are made for learners. The
   tables come from the computer (`generated/podcasts.ts`), and `podcast-cases.json` checks the answers match. Only the
   words searched for are sent.
+* **Phase C, in part: new videos and articles found on the phone** (`frontend/src/local/discover.ts`), when the
+  computer is out of reach or there is none. In reach, the computer still does it.
+  * **Videos**: YouTube's own search, as its mobile site asks for it (`youtube.ts`, no key and no plugin), with the
+    computer's searches from `config/sources.yaml`. Each video is measured from its subtitles before it's suggested;
+    the subtitles aren't kept (opening the video fetches them). Ten a run, at most two of one channel.
+  * **Articles**: the same feeds as the computer's (`generated/discovery.ts`), each of which can be switched off under
+    Settings → New content. A site whose articles keep landing off your level is read less often.
+  * **When**: in the background when a list runs low (40 videos, 20 articles), with the computer's waiting times, and
+    on Wi-Fi only; "Find more now" also works on mobile data. If YouTube refuses, videos pause for 1 to 12 hours. A run
+    used 6 to 11 MB when measured on four languages.
+  * What's in another language, has no subtitles or can't be read is left out, and remembered on this phone only.
+    `discovery-cases.json` checks the searches, the feed reader and the language test against the computer's answers.
+  * **Syncing**: a find is one item on every device. A find's text stays on the phone, so the computer reads a phone's
+    articles from their sites (`arrivals.py`) and measures its videos with its own.
+* **Searching from the phone** (`web-search.ts`): YouTube, the news, Wikipedia and your library, with the level of each
+  page's first eight results worked out (three on mobile data). Playlists aren't searched.
+* **Word ranks in the app.** Each language's frequency list ships with it (`frontend/public/ranks`, 2.6 MB compressed for
+  all 13), so a phone that never met a computer can tell a text's level. A computer's `ranks` pack replaces it.
 * **Opening things straight from the web.** With no computer in reach (or none at all) the phone reads a suggested
   article from its site as you open it, and asks YouTube for a video's details and subtitles itself
   (`frontend/src/local/youtube.ts`, the player request YouTube's own apps make), so videos are added and followed on the
-  phone too. No plugin was needed for that; NewPipeExtractor is still the plan for search and channels. The phone tells
+  phone too. No plugin was needed, for this or for search; NewPipeExtractor stays an option for listing whole channels. The phone tells
   "no internet" (`sync/network.ts`, Android's own answer) apart from "the computer isn't in reach" (`sync/remote.ts`).
 * **Text files on the phone.** A `.txt` file is added like pasted text. Books (`.epub`) and PDFs still need a computer.
 
@@ -56,8 +74,8 @@ The phone says so where you'd meet each of these, and a paired computer does the
 
 | What | Phase |
 |---|---|
-| Finding new videos and articles at your level, ranking them, and a podcast episode's level | C, D |
-| Word ranks | B |
+| Going through whole YouTube channels, and searching for playlists | C |
+| Ranking by your taste (the phone orders its finds by level), and a podcast episode's level | D |
 | Lemma tables for the text's own words. A word you look up or save is already kept under the dictionary's form (`lief` as `laufen`) when the dictionary knows it; the words around it are coloured by their written form until then | B |
 | AI explanations and the tutor | its own key, later |
 | Shadowing (recordings kept and scored on a computer) | later |
@@ -117,7 +135,7 @@ Considered and not recommended:
 | Storage | SQLite files | Your data: in memory as now (sql.js, saved after each change). Language data: SQLite's own WebAssembly build on the device's disk (OPFS, the `opfs-sahpool` VFS, which needs no special headers) in a worker | no |
 | Dictionaries | Yomitan zips from public addresses (Wiktionary dictionaries on Hugging Face, Jitendex on GitHub), compacted by `dictionary/structured.py` | Download the same zip and compact it with a port of `structured.py`, checked against the Python output on the same zip. A phone edition drops what the app never shows, to fit in about 100 MB per language (to be measured) | no |
 | Word splitting and lemmas | spaCy (de, es, fr, pt, ru, it, ro), fugashi with UniDic (ja), pkuseg (zh), the dictionary's "form of" entries (hi, ar, bn and others) | Latin, Cyrillic and Indic scripts: `Intl.Segmenter`, plus a form-to-lemma table built from the dictionary's "form of" entries and spaCy's lookup tables (MIT, JSON). Japanese, Chinese and Korean: Lindera in WebAssembly (UniDic, CC-CEDICT, ko-dic). The computer uses Lindera too (Python bindings), so both give the same words | no |
-| Word ranks | wordfreq | The `ranks` pack, built in CI and published with each release instead of coming from the computer (CC BY-SA attribution) | no |
+| Word ranks | wordfreq | The same lists, shipped in the app (built: `frontend/public/ranks`, CC BY-SA attribution there and in Help) | no |
 | Articles | RSS from `config/sources.yaml`, trafilatura | RSS read natively (as podcasts are today), the source list shipped in the app, the article extractor in `documents.ts` | no |
 | Videos | yt-dlp: search, channel lists, subtitles | NewPipeExtractor (Java) in a small Capacitor plugin: search, channels and subtitle tracks. It's GPL-3.0, which can be combined with this app's AGPL-3.0. Videos keep the same id on every device (it comes from the source), so both find the same rows | no |
 | Podcast search | Apple's podcast search (`services/podcasts.py`) | The same search from the phone (built: `local/podcasts.ts`) | no |
@@ -175,8 +193,8 @@ link between devices last: syncing is optional.
 | Phase | What | Size | Status |
 |---|---|---|---|
 | A | A language store on the phone: a second SQLite database on the device's disk (OPFS), run in a worker, for dictionaries and word tables | M | done |
-| B | Language data on the phone: dictionaries downloaded and compacted there, lookups from them, lemma tables and word ranks without a computer, Lindera for ja/zh/ko on both | L | dictionaries and lookups done |
-| C | Discovery on the phone: RSS articles, podcast search, the NewPipeExtractor plugin for videos and subtitles | L | podcast search done |
+| B | Language data on the phone: dictionaries downloaded and compacted there, lookups from them, lemma tables and word ranks without a computer, Lindera for ja/zh/ko on both | L | dictionaries, lookups and word ranks done |
+| C | Discovery on the phone: RSS articles, podcast search, videos and subtitles, web search | L | done, except whole channels and playlists |
 | D | Ranking on the phone: port of the ranker, taste and variety, checked against the computer | M | |
 | G | The desktop app: a Tauri shell around the bundled Python engine (can run alongside any other phase) | M | |
 | F | Optional heavy work: capabilities, work requests, the content file store | L | |

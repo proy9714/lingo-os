@@ -29,6 +29,13 @@ export interface Context {
   offline?: boolean; // the computer can't be reached just now
   /** an item was saved on this phone (Downloads): what's saved is shown rather than fetched from the web */
   saved?: (itemId: number) => Promise<boolean>;
+  /** the language's frequency list, put in place when the phone doesn't have it yet (levels need it) */
+  ranks?: (lang: string) => Promise<void>;
+  /** there is an internet connection; it's mobile data (background searches then wait for Wi-Fi) */
+  internet?: () => boolean;
+  mobileData?: () => boolean;
+  /** this copy is still the one in use (not forgotten or replaced meanwhile): work in the background stops when not */
+  live?: () => boolean;
 }
 
 export type Query = URLSearchParams;

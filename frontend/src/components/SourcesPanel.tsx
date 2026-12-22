@@ -31,8 +31,12 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
       for (const key of [["recommend"], ["content"], ["sources"]]) void qc.invalidateQueries({ queryKey: key });
     }
   }, [job?.status, job?.id, qc]);
+  // out of its computer's reach a phone searches itself (local/discover.ts): its sources are the sites it reads
+  const sites = sources.data?.filter((s) => s.kind === "rss") ?? [];
+  const byPhone = sites.length > 0;
+  const problem = toggle.error ?? run.error ?? auto.error ?? (job?.status === "failed" && job.error ? { message: job.error } : null);
   const youtube = sources.data?.filter((s) => s.kind === "youtube_channel") ?? [];
-  const links = sources.data?.filter((s) => s.kind !== "youtube_channel") ?? [];
+  const links = sources.data?.filter((s) => s.kind !== "youtube_channel" && s.kind !== "rss") ?? [];
   const lastRun = status.data?.runs.find((r) => r.language === lang);
 
   return (
@@ -41,8 +45,15 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
         New content · {languageName}
       </PanelTitle>
       <p className="text-sm leading-relaxed text-ink-2">
-        Finds videos (YouTube channels from the Comprehensible Input Wiki and searches at your level) and articles (RSS feeds
-        in <code>config/sources.yaml</code> on the computer). Only items near your level are kept; they show up on Today, Watch and Read.
+        {byPhone ? (
+          "This phone finds videos (YouTube searches at your level) and articles (the sites below) by itself. Those near your level come first on Today, Watch and Read."
+        ) : (
+          <>
+            Finds videos (YouTube channels from the Comprehensible Input Wiki and searches at your level) and articles (RSS feeds
+            in <code>config/sources.yaml</code> on the computer). Only items near your level are kept; they show up on Today, Watch
+            and Read.
+          </>
+        )}
       </p>
       <label className="mt-3 flex items-start gap-2.5 text-sm">
         <input
@@ -53,12 +64,12 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
           className="mt-0.5 size-4 accent-[var(--accent)]"
         />
         <span>
-          Search automatically in the background when suggestions run low
+          Search automatically in the background when suggestions run low{byPhone && ", on Wi-Fi"}
           <span className="block text-xs text-ink-3">
             Starts when you open the app and whenever there are fewer than {pool?.targets.watch ?? 150} videos or{" "}
-            {pool?.targets.read ?? 40} articles to suggest: videos at most every 45 minutes, articles every 30 (videos wait 12
-            hours after YouTube refuses). New finds appear while it runs.
-            {pool && ` Now: ${pool.pools.watch} videos, ${pool.pools.read} articles suggested.`}
+            {pool?.targets.read ?? 40} articles to suggest: videos at most every 45 minutes, articles every 30 (videos wait 1
+            to 12 hours after YouTube refuses). New finds appear while it runs.
+            {pool && ` Now: ${pool.pools.watch} videos, ${pool.pools.read} articles near your level.`}
           </span>
         </span>
       </label>
@@ -74,9 +85,19 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
           </Button>
         )}
       </div>
+      {problem && (
+        <p role="alert" className="mt-3 text-sm text-warn">
+          That didn't work: {problem.message}
+        </p>
+      )}
+      {(sources.isError || status.isError) && (
+        <p role="alert" className="mt-3 text-sm text-warn">
+          Couldn't load this: {(sources.error ?? status.error)?.message}
+        </p>
+      )}
       {lastRun && (
         <div className="well mt-3 rounded-xl p-3 text-xs text-ink-2">
-          Last run {formatDay(localDayOf(lastRun.started_at))}: {lastRun.added} kept of {lastRun.listed} new
+          Last run {formatDay(localDayOf(lastRun.started_at))}: {lastRun.added} near your level, from {lastRun.listed} listed
           {lastRun.stopped_early && " · stopped early (YouTube asked for a sign-in; try again later)"}
           {lastRun.added_titles.length > 0 && (
             <ul className="mt-1.5 list-disc pl-4">
@@ -87,6 +108,30 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
           )}
         </div>
       )}
+      {byPhone ? (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-ink-2">
+            Sites with articles ({sites.filter((s) => s.enabled).length} on)
+          </summary>
+          <ul className="mt-2 flex max-h-72 flex-col gap-1 overflow-y-auto">
+            {sites.map((s) => (
+              <li key={s.id}>
+                <label className="flex min-h-10 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={s.enabled}
+                    disabled={toggle.isPending}
+                    onChange={(e) => toggle.mutate({ id: s.id, enabled: e.target.checked })}
+                    className="size-4 accent-[var(--accent)]"
+                  />
+                  <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                  {s.level_label && <span className="shrink-0 text-[11px] text-ink-3">{s.level_label}</span>}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-semibold text-ink-2">
           YouTube channels {youtube.length > 0 && `(${youtube.filter((s) => s.enabled).length} on)`}
@@ -115,6 +160,7 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
           </ul>
         )}
       </details>
+      )}
       {links.length > 0 && (
         <details className="mt-2">
           <summary className="cursor-pointer text-sm font-semibold text-ink-2">Other resources from the wiki ({links.length})</summary>

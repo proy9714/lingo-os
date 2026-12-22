@@ -82,6 +82,28 @@ def test_the_daily_refresh_runs_once_a_day_per_language(client) -> None:
     assert "rescore" in kinds
 
 
+def test_the_daily_refresh_ranks_outside_its_writes(client, monkeypatch) -> None:
+    """Ranking everything afresh takes seconds: other pages must be able to write meanwhile (issue 22)."""
+    import sqlite3
+
+    from app.services import recommend
+
+    path, real, ranked = client.app.state.engine.url.database, recommend._rank, []
+
+    def rank(*args):  # noqa: ANN002, ANN202
+        other = sqlite3.connect(path, timeout=0.2)
+        other.execute("BEGIN IMMEDIATE")
+        other.rollback()
+        other.close()
+        ranked.append(args[2])
+        return real(*args)
+
+    monkeypatch.setattr(recommend, "_rank", rank)
+    recommend.invalidate()
+    assert client.post("/api/discover/daily", json={"lang": "de"}).json()["ran"]
+    assert {"watch", "read"} <= set(ranked)
+
+
 def test_a_chosen_level_moves_the_roadmap_estimate(client) -> None:
     """Choosing B1 in a new language should not show "level 1, starting from zero" (issue #1)."""
     before = client.get("/api/level/es/overview").json()["hours_estimate"]
