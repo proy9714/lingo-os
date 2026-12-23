@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFeed, usePool, useTopUp } from "../api/hooks";
 import type { LevelFilter, PoolStatus, UpNextPick } from "../api/types";
 import { useStableOrder } from "../lib/stableOrder";
+import { usePhoneLayout } from "../lib/layout";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { PickCard } from "./cards";
 import { ListFooter } from "./ListFooter";
 import { Button, ProgressBar, Skeleton, cx } from "./ui";
-import { usedAlone } from "../sync/remote";
+import { usesLocalCopy } from "../api/client";
 import type { FeedShelf } from "../api/types";
 
 const NOUN = { watch: "videos", listen: "episodes", read: "articles" } as const;
@@ -79,7 +80,7 @@ const LEVELS: { id: LevelFilter | undefined; label: string; hint: string }[] = [
 /** Easy / Just right / Hard: which suggestions the grid shows. */
 function LevelFilterBar({ value, onChange }: { value: LevelFilter | undefined; onChange: (v: LevelFilter | undefined) => void }) {
   return (
-    <div role="group" aria-label="Filter by level" className="flex flex-wrap gap-1.5 px-1">
+    <div role="group" aria-label="Filter by level" className="flex flex-wrap gap-1.5 px-1 phone:gap-2 phone:px-0">
       {LEVELS.map((level) => (
         <button
           key={level.label}
@@ -88,7 +89,7 @@ function LevelFilterBar({ value, onChange }: { value: LevelFilter | undefined; o
           aria-pressed={value === level.id}
           onClick={() => onChange(level.id)}
           className={cx(
-            "min-h-8 rounded-full border px-3 text-xs font-semibold transition",
+            "min-h-8 rounded-full border px-3 text-xs font-semibold transition phone:min-h-9 phone:rounded-lg phone:px-3.5 phone:text-sm phone:font-medium",
             value === level.id ? "border-accent/60 bg-accent/18 text-accent" : "border-white/12 text-ink-2 hover:bg-white/8",
           )}
         >
@@ -140,20 +141,20 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
       )}
       {!feed.isPending && total === 0 && !level && shelf === "listen" && (
         <p className="px-1 text-sm text-ink-3">
-          {usedAlone()
+          {usesLocalCopy()
             ? "The episodes of the shows you follow are under Shows. The phone can't work out an episode's level on its own yet, so none are suggested here."
             : "No episodes to suggest yet: the episodes of the shows you follow show up here once their level is worked out."}
         </p>
       )}
       {total > 0 && (
-        <p className="-mt-1 px-1 text-xs text-ink-3">
+        <p className="-mt-1 px-1 text-xs text-ink-3 phone:hidden">
           {total.toLocaleString("en")} {total === 1 ? NOUN[shelf].slice(0, -1) : NOUN[shelf]} for you, best first when you opened the page; new finds are added at the end
           {estimated > 0 &&
             ` · ${estimated.toLocaleString("en")} with a level estimated from their channel (marked ≈), checked in the background and when you open them`}
         </p>
       )}
       {feed.isPending ? (
-        <ul className={GRID} aria-label="Loading suggestions">
+        <ul className={cx(GRID, "phone:gap-6")} aria-label="Loading suggestions">
           {Array.from({ length: 8 }, (_, n) => (
             <li key={n}>
               <Skeleton className="aspect-[4/3.6] rounded-2xl" />
@@ -162,7 +163,7 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
         </ul>
       ) : (
         items.length > 0 && (
-          <ul className={GRID}>
+          <ul className={cx(GRID, "phone:gap-6")}>
             {items.map((pick, n) => (
               <li key={pick.id} className="anim-in" style={{ "--i": n % 24 } as React.CSSProperties}>
                 <PickCard pick={pick} />
@@ -277,19 +278,20 @@ export function SuggestionRow({
   title: string;
   subtitle?: string;
   items: UpNextPick[];
-  to: "/watch" | "/read";
+  to?: "/watch" | "/read";
   loading: boolean;
   empty: React.ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLUListElement | null>(null);
   const scroll = (direction: number) => scroller?.scrollBy({ left: direction * scroller.clientWidth * 0.85, behavior: "smooth" });
+  const phone = usePhoneLayout();
   const pages = useRowPages(scroller, items.length);
   return (
     <section aria-label={title} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2 px-1">
         <div>
           <h2 className="text-xl font-bold tracking-tight">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-sm text-ink-3">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 text-sm text-ink-3 phone:hidden">{subtitle}</p>}
         </div>
         <div className="flex items-center gap-1.5">
           {items.length > 3 && (
@@ -312,9 +314,11 @@ export function SuggestionRow({
               </button>
             </>
           )}
-          <Link to={to} className="ml-1 inline-flex min-h-9 items-center rounded-full px-3 text-sm font-semibold text-accent hover:bg-accent/10">
-            See all →
-          </Link>
+          {to && (
+            <Link to={to} className="ml-1 inline-flex min-h-9 items-center rounded-full px-3 text-sm font-semibold text-accent hover:bg-accent/10">
+              See all →
+            </Link>
+          )}
         </div>
       </div>
       {loading ? (
@@ -329,7 +333,7 @@ export function SuggestionRow({
         <div className="flex flex-col gap-2">
           <ul
             ref={setScroller}
-            className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-1 phone:-mx-4 phone:scroll-px-4 phone:gap-3 phone:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {items.map((pick, n) => (
               <li key={pick.id} className="anim-in w-[min(78vw,280px)] shrink-0 snap-start" style={{ "--i": n } as React.CSSProperties}>
@@ -337,7 +341,7 @@ export function SuggestionRow({
               </li>
             ))}
           </ul>
-          {pages.count > 1 && (
+          {pages.count > 1 && !phone && (
             <div className="flex items-center justify-center gap-1.5" role="group" aria-label={`${title}: pages`}>
               {Array.from({ length: pages.count }, (_, n) => (
                 <button

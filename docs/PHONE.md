@@ -51,13 +51,14 @@ switching to the release APK (and the other way round).
 
 ## 4. Use it
 
-- **In reach** (the computer on the same Wi-Fi, or over Tailscale): the whole app works as on the PC, and what
-  needs the computer (search, AI, the tutor) goes through it.
-- **The computer off or out of reach**: the phone works on its own. Suggested articles and YouTube videos (with their
+- **On its own, always**: the phone answers its own screens, paired or not, with the computer on or off. Suggested articles and YouTube videos (with their
   subtitles) open straight from the web, and you can add videos, articles, podcasts and languages. It also finds
   new videos and articles at your level by itself, on Wi-Fi or when you press **Find more now**, and searches YouTube,
   the news and Wikipedia. "No internet
-  connection" shows only when the phone itself has none.
+  connection" shows only when the phone itself has none. It ranks its suggestions itself, by your level, taste, interests
+  and history, as a computer does.
+- **What a paired computer adds, while it's in reach**: AI explanations and the tutor, scoring your shadowing, adding
+  books, PDFs and manga, saving podcast episodes, importing a history CSV, reports. All optional.
 - **Save texts for offline**, for when you'll have no internet at all: on the phone, open the sync screen (Settings → **More: sync files, shared folder**, or `/connect`) and
   press **Save offline** next to books, articles or texts. A saved text carries its words, your word statuses and
   the dictionary entries it needs.
@@ -77,7 +78,7 @@ computer.
 ### On the phone alone
 
 No computer yet? The app's first screen has **Use on this phone alone**. Choose a language from the catalogue and
-use the app: the timer and manual logs, today's time against your goal, word statuses, the Level Lab, and texts you
+use the app: the timer and manual logs, today's time against your goal, word statuses, your level, and texts you
 add yourself: paste a text, add an article from a link, or follow a podcast by its feed address. The phone splits
 texts into words itself, so you can read them with every word coloured and look words up. Pair a computer later
 (`/connect`) and both sets of data join up; the computer then installs the word splitter and dictionary for any

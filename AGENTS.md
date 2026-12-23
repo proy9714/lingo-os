@@ -34,17 +34,14 @@ The router is `modes/_shared.md`; each mode's playbook is `modes/<mode>.md`.
 If asked for a mode that is not ready, say which phase delivers it and offer what is available now.
 
 Useful read-only commands for any mode: `uv run --project backend lingo dict list --json` (installed dictionaries),
-`lingo level show --json` (recent Level Lab tests with every answer). `lingo level rescore` scores an older vocabulary
-test again with the current model as a dry run; add `--apply` only after the user says yes (docs/LEVEL_LAB.md).
-`lingo level simulate` measures the test's accuracy on simulated learners (no user data; read-only).
-The Level Lab test runs on the computer only, and only once the chosen AI passed its marking check in Settings → AI.
+`lingo level show --json` (the app's best guess of the level in each language, and what it rests on). There is no level test:
+the learner picks a level once, when starting a language, and the app works it out from then on. Never offer to change it.
 `lingo changes status --json` and `lingo changes verify --json` show the change log every device keeps of the
 user's data and check that replaying it rebuilds the same data (docs/SYNC.md). Both are read-only.
 `lingo changes import` and `lingo changes folder` merge another device's changes into the user's data: run them only
 after the user says yes (`export` only writes a file). Never ask for, store or print the user's sync passphrase.
 `lingo data backups --json` shows when and where this computer backs itself up and the backups there (read-only);
 `lingo data schedule` changes that and `lingo data import` restores a backup: only after the user says yes.
-Never start a Level Lab test on the user's behalf. Tests are answered by the user in the app.
 
 ## Running the app
 

@@ -3,6 +3,7 @@ export interface FeedSource {
   name: string;
   url: string;
   learner: boolean;
+  about: string;
 }
 
 export interface LanguageSources {
@@ -91,22 +92,38 @@ export const DISCOVERY: Discovery = {
     {
      "name": "BBC 中文 (简体)",
      "url": "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "DW 中文",
      "url": "https://rss.dw.com/rdf/rss-chi-all",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "RFI 华语",
      "url": "https://www.rfi.fr/cn/rss",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "BBC 中文 (繁體)",
      "url": "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "PanSci 泛科學 (繁體)",
+     "url": "https://pansci.asia/feed",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "全球之声",
+     "url": "https://zhs.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -150,22 +167,38 @@ export const DISCOVERY: Discovery = {
     {
      "name": "BBC हिंदी",
      "url": "https://feeds.bbci.co.uk/hindi/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "अमर उजाला",
      "url": "https://www.amarujala.com/rss/breaking-news.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "दैनिक भास्कर",
      "url": "https://www.bhaskar.com/rss-v1--category-1061.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "News18 हिंदी",
      "url": "https://hindi.news18.com/rss/khabar/nation/nation.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "साइंटिफिक वर्ल्ड",
+     "url": "https://www.scientificworld.in/feeds/posts/default?alt=rss",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "ग्लोबल वॉयसेस हिंदी",
+     "url": "https://hi.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -209,37 +242,56 @@ export const DISCOVERY: Discovery = {
     {
      "name": "Muy Interesante",
      "url": "https://www.muyinteresante.com/feed",
-     "learner": false
+     "learner": false,
+     "about": "science"
     },
     {
      "name": "BBC Mundo",
      "url": "https://feeds.bbci.co.uk/mundo/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "20minutos",
      "url": "https://www.20minutos.es/rss/",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "El País",
      "url": "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "National Geographic Historia",
      "url": "https://historia.nationalgeographic.com.es/feeds/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "history"
     },
     {
      "name": "Xataka (tecnología)",
      "url": "https://www.xataka.com/feedburner.xml",
-     "learner": false
+     "learner": false,
+     "about": "tech"
     },
     {
      "name": "elDiario.es Cultura",
      "url": "https://www.eldiario.es/rss/cultura/",
-     "learner": false
+     "learner": false,
+     "about": "culture"
+    },
+    {
+     "name": "The Conversation (ciencia y sociedad)",
+     "url": "https://theconversation.com/es/articles.atom",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "Global Voices en español",
+     "url": "https://es.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -283,22 +335,38 @@ export const DISCOVERY: Discovery = {
     {
      "name": "BBC عربي",
      "url": "https://feeds.bbci.co.uk/arabic/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "DW عربية",
      "url": "https://rss.dw.com/xml/rss-ar-all",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "فرانس 24",
      "url": "https://www.france24.com/ar/rss",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "CNN بالعربية",
      "url": "https://arabic.cnn.com/api/v1/rss/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "أراجيك",
+     "url": "https://www.arageek.com/feed",
+     "learner": false,
+     "about": "tech"
+    },
+    {
+     "name": "الأصوات العالمية",
+     "url": "https://ar.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -342,27 +410,44 @@ export const DISCOVERY: Discovery = {
     {
      "name": "20 Minutes",
      "url": "https://www.20minutes.fr/feeds/rss-une.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "franceinfo",
      "url": "https://www.francetvinfo.fr/titres.rss",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "Futura Sciences",
      "url": "https://www.futura-sciences.com/rss/actualites.xml",
-     "learner": false
+     "learner": false,
+     "about": "science"
     },
     {
      "name": "RFI",
      "url": "https://www.rfi.fr/fr/rss",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "Le Monde",
      "url": "https://www.lemonde.fr/rss/une.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "The Conversation (France)",
+     "url": "https://theconversation.com/fr/articles.atom",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "Global Voices en français",
+     "url": "https://fr.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -406,22 +491,38 @@ export const DISCOVERY: Discovery = {
     {
      "name": "BBC বাংলা",
      "url": "https://feeds.bbci.co.uk/bengali/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "প্রথম আলো",
      "url": "https://www.prothomalo.com/feed",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "ইত্তেফাক",
      "url": "https://www.ittefaq.com.bd/feed/",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "ঢাকা পোস্ট",
      "url": "https://www.dhakapost.com/rss/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "বিজ্ঞান ব্লগ",
+     "url": "https://bigganblog.org/feed/",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "গ্লোবাল ভয়েসেস বাংলা",
+     "url": "https://bn.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -465,27 +566,50 @@ export const DISCOVERY: Discovery = {
     {
      "name": "Ciência Hoje das Crianças",
      "url": "https://chc.org.br/feed/",
-     "learner": false
+     "learner": false,
+     "about": "science"
     },
     {
      "name": "Agência Brasil",
      "url": "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "BBC News Brasil",
      "url": "https://feeds.bbci.co.uk/portuguese/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "Nexo Jornal",
      "url": "https://www.nexojornal.com.br/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "Público (Portugal)",
      "url": "https://feeds.feedburner.com/PublicoRSS",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "Superinteressante",
+     "url": "https://super.abril.com.br/feed/",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "The Conversation Brasil",
+     "url": "https://theconversation.com/br/articles.atom",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "Global Voices em português",
+     "url": "https://pt.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -529,22 +653,38 @@ export const DISCOVERY: Discovery = {
     {
      "name": "Би-би-си Русская служба",
      "url": "https://feeds.bbci.co.uk/russian/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "DW на русском",
      "url": "https://rss.dw.com/rdf/rss-ru-all",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "N + 1 (наука)",
      "url": "https://nplus1.ru/rss",
-     "learner": false
+     "learner": false,
+     "about": "science"
     },
     {
      "name": "Meduza",
      "url": "https://meduza.io/rss/all",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "Arzamas",
+     "url": "https://arzamas.academy/feed_v1.rss",
+     "learner": false,
+     "about": "history"
+    },
+    {
+     "name": "Global Voices по-русски",
+     "url": "https://ru.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -588,37 +728,50 @@ export const DISCOVERY: Discovery = {
     {
      "name": "DW Langsam gesprochene Nachrichten",
      "url": "https://rss.dw.com/xml/DKpodcast_lgn_de",
-     "learner": true
+     "learner": true,
+     "about": "news"
     },
     {
      "name": "duda.news (Kindernachrichten)",
      "url": "https://www.duda.news/feed/",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "DW Nachrichten",
      "url": "https://rss.dw.com/xml/rss-de-all",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "tagesschau",
      "url": "https://www.tagesschau.de/index~rss2.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "GEO",
      "url": "https://www.geo.de/feed/rss/geo/",
-     "learner": false
+     "learner": false,
+     "about": "nature"
     },
     {
      "name": "Spektrum.de (Wissenschaft)",
      "url": "https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406",
-     "learner": false
+     "learner": false,
+     "about": "science"
     },
     {
      "name": "heise online (Technik)",
      "url": "https://www.heise.de/rss/heise-atom.xml",
-     "learner": false
+     "learner": false,
+     "about": "tech"
+    },
+    {
+     "name": "DW Kultur",
+     "url": "https://rss.dw.com/xml/rss-de-cul",
+     "learner": false,
+     "about": "culture"
     }
    ]
   },
@@ -662,17 +815,38 @@ export const DISCOVERY: Discovery = {
     {
      "name": "和タのＣ (watanoc",
      "url": "https://watanoc.com/feed",
-     "learner": true
+     "learner": true,
+     "about": "news"
     },
     {
      "name": "MATCHA やさしい日本語",
      "url": "https://matcha-jp.com/easy/feed",
-     "learner": true
+     "learner": true,
+     "about": "travel"
     },
     {
      "name": "NHKニュース",
      "url": "https://www3.nhk.or.jp/rss/news/cat0.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "ナゾロジー",
+     "url": "https://nazology.kusuguru.co.jp/feed",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "ロケットニュース24",
+     "url": "https://rocketnews24.com/feed/",
+     "learner": false,
+     "about": "everyday"
+    },
+    {
+     "name": "ギズモード・ジャパン",
+     "url": "https://www.gizmodo.jp/index.xml",
+     "learner": false,
+     "about": "tech"
     }
    ]
   },
@@ -716,17 +890,26 @@ export const DISCOVERY: Discovery = {
     {
      "name": "BBC 코리아",
      "url": "https://feeds.bbci.co.uk/korean/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "연합뉴스",
      "url": "https://www.yna.co.kr/rss/news.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "한겨레",
      "url": "https://www.hani.co.kr/rss/",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "글로벌 보이스 한국어",
+     "url": "https://ko.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -770,22 +953,44 @@ export const DISCOVERY: Discovery = {
     {
      "name": "Focus Junior",
      "url": "https://www.focusjunior.it/feed/",
-     "learner": false
+     "learner": false,
+     "about": "science"
     },
     {
      "name": "ANSA",
      "url": "https://www.ansa.it/sito/ansait_rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "Wired Italia",
      "url": "https://www.wired.it/feed/rss",
-     "learner": false
+     "learner": false,
+     "about": "tech"
     },
     {
      "name": "Internazionale",
      "url": "https://www.internazionale.it/sitemaps/rss.xml",
-     "learner": false
+     "learner": false,
+     "about": "news"
+    },
+    {
+     "name": "Giallozafferano",
+     "url": "https://www.giallozafferano.it/feed/",
+     "learner": false,
+     "about": "cooking"
+    },
+    {
+     "name": "Focus",
+     "url": "https://www.focus.it/rss",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "Global Voices in italiano",
+     "url": "https://it.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -829,27 +1034,44 @@ export const DISCOVERY: Discovery = {
     {
      "name": "Digi24",
      "url": "https://www.digi24.ro/rss",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "HotNews",
      "url": "https://hotnews.ro/feed",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "G4Media",
      "url": "https://www.g4media.ro/feed",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "Mediafax",
      "url": "https://www.mediafax.ro/feed",
-     "learner": false
+     "learner": false,
+     "about": "news"
     },
     {
      "name": "Descoperă (știință)",
      "url": "https://www.descopera.ro/feed",
-     "learner": false
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "JamilaCuisine",
+     "url": "https://www.jamilacuisine.ro/feed/",
+     "learner": false,
+     "about": "cooking"
+    },
+    {
+     "name": "Global Voices în română",
+     "url": "https://ro.globalvoices.org/feed/",
+     "learner": false,
+     "about": "society"
     }
    ]
   }

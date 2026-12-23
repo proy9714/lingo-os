@@ -13,7 +13,7 @@ import { useMediaUrl } from "../../sync/useSync";
 import { MediaPlayer, type PlayerControls } from "../MediaPlayer";
 import { BANDS } from "../cards";
 import { Icon } from "../Icon";
-import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../ui";
+import { LoadError, Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../ui";
 
 const SPEEDS = [0.5, 0.75, 0.9, 1];
 
@@ -157,7 +157,8 @@ function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) 
 }
 
 function Studio({ lang, clipId, onDeleted }: { lang: string; clipId: number; onDeleted: () => void }) {
-  const clip = useShadowClip(clipId).data;
+  const found = useShadowClip(clipId);
+  const clip = found.data;
   const qc = useQueryClient();
   const engaged = useEngagement(120_000);
   useTracker({ lang, activity: "shadowing", label: "Shadowing", active: Boolean(clip) && engaged });
@@ -177,6 +178,13 @@ function Studio({ lang, clipId, onDeleted }: { lang: string; clipId: number; onD
     },
   });
 
+  if (found.isError && !clip) {
+    return (
+      <Panel>
+        <LoadError what="this clip" error={found.error} onRetry={() => void found.refetch()} />
+      </Panel>
+    );
+  }
   if (!clip) return <Skeleton className="h-96 rounded-[20px]" />;
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -629,14 +637,14 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
   const engaged = useEngagement(120_000);
   useTracker({ lang, activity: "shadowing", label: "Shadowing", active: Boolean(item.data) && engaged });
   const cues = useMemo(() => (transcript.data?.cues ?? []).filter((c) => c.text.trim() && c.end_ms > c.start_ms), [transcript.data]);
-  const byCue = useMemo(() => new Map((progress.data ?? []).map((p) => [p.cue_id, p])), [progress.data]);
+  const byCue = useMemo(() => new Map((progress.data ?? []).map((p) => [p.start_ms, p])), [progress.data]);
   const [index, setIndex] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
 
   // start at the first line you haven't said well yet
   useEffect(() => {
     if (index !== null || !cues.length || !progress.data) return;
-    const next = cues.findIndex((c) => (byCue.get(c.id)?.best ?? 0) < 0.8);
+    const next = cues.findIndex((c) => (byCue.get(c.start_ms)?.best ?? 0) < 0.8);
     setIndex(next < 0 ? 0 : next);
   }, [cues, progress.data, byCue, index]);
   useEffect(() => {
@@ -668,8 +676,8 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
   }
 
   const cue = cues[index];
-  const line = byCue.get(cue.id);
-  const done = cues.filter((c) => (byCue.get(c.id)?.best ?? 0) >= 0.8).length;
+  const line = byCue.get(cue.start_ms);
+  const done = cues.filter((c) => (byCue.get(c.start_ms)?.best ?? 0) >= 0.8).length;
   const clip: ShadowClip = {
     id: line?.clip_id ?? 0,
     language: lang,
@@ -692,7 +700,7 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
   // the clip for this line is made the first time you record it (one per line, kept in "Your clips")
   const resolveClipId = async () => {
     if (line) return line.clip_id;
-    const made = await api.shadowCreate({ lang, text: cue.text, content_item_id: itemId, cue_id: cue.id });
+    const made = await api.shadowCreate({ lang, text: cue.text, content_item_id: itemId, cue_id: cue.id, start_ms: cue.start_ms, end_ms: cue.end_ms });
     void qc.invalidateQueries({ queryKey: ["shadow-item", itemId] });
     return made.id;
   };
@@ -732,7 +740,7 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
         <PanelTitle id="t-lines">All lines</PanelTitle>
         <ol ref={list} className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto">
           {cues.map((c, n) => (
-            <LineRow key={c.id} lang={lang} cue={c} n={n} active={n === index} best={byCue.get(c.id)?.best ?? null} onPick={() => go(n)} />
+            <LineRow key={c.id} lang={lang} cue={c} n={n} active={n === index} best={byCue.get(c.start_ms)?.best ?? null} onPick={() => go(n)} />
           ))}
         </ol>
       </Panel>

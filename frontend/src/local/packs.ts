@@ -49,6 +49,43 @@ export interface Suggestions {
   shelves: Record<string, string[]>;
   up_next: string[];
   items: Record<string, Record<string, unknown>>;
+  word_columns?: string[];
+  words?: unknown[][];
+}
+
+/** What the computer knows of the words of an item it analysed (backend/app/sync/phone_packs.py WORD_COLUMNS). */
+export interface ItemWords {
+  speech_wpm: number | null;
+  subject: string | null;
+  learn: number | null;
+  need: number;
+  faded: number;
+  learning_words: number;
+  topic: number;
+  because: string | null;
+  copy: number;
+}
+
+interface WordsRead { version: string; words: Map<string, ItemWords>; subjects: Map<string, string> }
+const readWords = new WeakMap<Suggestions, WordsRead>();
+const NO_WORDS: WordsRead = { version: "", words: new Map(), subjects: new Map() };
+
+/** The computer's readings of its items' words, by global id (none when the phone is used alone). */
+export function wordSubjects(db: LocalDb, lang: string): WordsRead {
+  const body = pack<Suggestions>(db, "suggestions", lang);
+  if (!body) return NO_WORDS;
+  let found = readWords.get(body);
+  if (!found) {
+    found = { version: String(db.value("SELECT version FROM phone_packs WHERE name = ?", [`suggestions.${lang}`])), words: new Map(), subjects: new Map() };
+    const columns = body.word_columns ?? [];
+    for (const row of body.words ?? []) {
+      const words = Object.fromEntries(columns.map((c, i) => [c, row[i]])) as unknown as ItemWords;
+      found.words.set(String(row[0]), words);
+      if (words.subject) found.subjects.set(String(row[0]), words.subject);
+    }
+    readWords.set(body, found);
+  }
+  return found;
 }
 
 /** Every item's level score as the computer worked it out, so the library shows each item's level as it does there. */

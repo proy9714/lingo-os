@@ -10,14 +10,14 @@ from sqlalchemy import Connection, text
 from app.api.deps import get_cfg, get_conn, get_dict_conn, require_language, write_after
 from app.config import AppConfig
 from app.engine.evidence import content_evidence
+from app.engine.profile import reestimate
 from app.ingest import documents
 from app.ingest.youtube import YouTubeError, fetch_captions, fetch_info, parse_video_id
 from app.jobs import analysis, history, transcribe  # noqa: F401 - registers the job handlers
 from app.jobs.runner import ASKED, enqueue, get_job, latest_job
-from app.services import calibration, content, reading, taste
+from app.services import calibration, content, feedback, preferences, reading, taste
 from app.services import recommend as ranking
 from app.services.recommend import feed, up_next
-from app.timeutil import to_iso, utc_now
 
 router = APIRouter(prefix="/api", tags=["content"])
 
@@ -102,16 +102,25 @@ def related(item_id: int, n: int = Query(8, ge=1, le=24), conn: Connection = Dep
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/continue")
+def unfinished(lang: str = Query(..., min_length=2, max_length=8), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """What you started and didn't finish, the latest first. Kept apart: suggestions are always new to you."""
+    require_language(conn, lang)
+    return ranking.continuing(conn, lang)
+
+
 class SeenRequest(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
+    surface: str = Field(default="", max_length=20)
 
 
 @router.post("/recommend/seen")
 def seen(body: SeenRequest, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Suggestion cards that were on screen: ones you keep passing by without opening slowly sink."""
+    """Suggestion cards that were on screen: ones you keep passing by without opening slowly sink, and what each offered is kept
+    in your suggestion history (services/history.py), which the ranking learns from."""
     from app.services import ranker
 
-    return {"counted": ranker.record_seen(conn, body.ids)}
+    return {"counted": ranker.record_seen(conn, body.ids, ranking.offered(body.ids), body.surface)}
 
 
 @router.post("/content/upload", status_code=201)
@@ -412,16 +421,32 @@ def read_progress(item_id: int, body: PageProgress, conn: Connection = Depends(g
     return {"ok": True}
 
 
+class Dismissed(BaseModel):
+    dismissed: bool = True
+    reason: Literal["this", "channel", "subject", "format", "hard", "easy", "seen"] | None = None
+
+
 @router.post("/content/{item_id}/dismiss")
-def dismiss(item_id: int, conn: Connection = Depends(get_conn)) -> dict[str, bool]:
-    """Not interested: never suggested again, and the taste model learns from it."""
-    lang = conn.execute(text("SELECT language_code FROM content_items WHERE id = :id"), {"id": item_id}).scalar()
-    conn.execute(text("UPDATE content_items SET status = 'dismissed' WHERE id = :id"), {"id": item_id})
-    if lang:
-        content.set_metadata(conn, item_id, dismissed_by_you=1, dismissed_at=to_iso(utc_now()))
-        taste.invalidate(lang)
-        ranking.invalidate()
-    return {"ok": True}
+def dismiss(item_id: int, body: Dismissed | None = None, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+    """Not interested: never suggested again. A `reason` says what to do with others like it (services/feedback.py);
+    `dismissed: false` takes both back. Answers with what the item is `about`, for asking why."""
+    row = conn.execute(text("SELECT language_code FROM content_items WHERE id = :id"), {"id": item_id}).first()
+    if row is None:
+        return {"ok": True}
+    body = body or Dismissed()
+    try:
+        if body.dismissed:
+            out = feedback.dismiss(conn, item_id, body.reason)
+        else:
+            feedback.restore(conn, item_id)
+            out = {"ok": True}
+    except content.ContentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if body.reason in feedback.RATINGS or not body.dismissed:
+        reestimate(conn, cfg, row[0])
+    taste.invalidate()
+    ranking.invalidate()
+    return out
 
 
 class Watched(BaseModel):
@@ -477,14 +502,56 @@ class Difficulty(BaseModel):
 
 
 @router.put("/content/{item_id}/difficulty")
-def rate_difficulty(item_id: int, body: Difficulty, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Very easy (1) … very hard (5): moves your "just right" level for videos or reading. null clears it."""
+def rate_difficulty(item_id: int, body: Difficulty, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+    """Very easy (1) … very hard (5): moves your "just right" window for videos or reading, and the app's best guess of
+    your level. null clears it."""
     try:
         result = calibration.rate(conn, item_id, body.value)
+        reestimate(conn, cfg, result["language"])
     except content.ContentError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     ranking.invalidate()
     return result
+
+
+class Wish(BaseModel):
+    lang: str = Field(min_length=2, max_length=8)
+    kind: Literal["subject", "format", "channel"]
+    name: str = Field(min_length=1, max_length=200)
+    wish: Literal["more", "less", "never"] | None = None
+
+
+class Surprise(BaseModel):
+    surprise: Literal["familiar", "balanced", "surprising"]
+
+
+@router.get("/interests")
+def interests(lang: str = Query(..., min_length=2, max_length=8), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """What you said you want more of, less of or never, and what can be chosen from (services/preferences.py)."""
+    require_language(conn, lang)
+    return preferences.overview(conn, lang)
+
+
+@router.put("/interests")
+def set_interest(body: Wish, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Say it, or take it back (`wish: null`). Subjects and formats count in every language, a channel in its own."""
+    require_language(conn, body.lang)
+    try:
+        preferences.set_wish(conn, body.lang, body.kind, body.name, body.wish)
+    except preferences.PreferenceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    taste.invalidate()
+    ranking.invalidate()
+    return preferences.overview(conn, body.lang)
+
+
+@router.put("/interests/surprise")
+def set_surprise(body: Surprise, conn: Connection = Depends(get_conn)) -> dict[str, str]:
+    """More familiar, or more surprising: how much the lists vary and how often they try something new."""
+    preferences.set_surprise(conn, body.surprise)
+    taste.invalidate()
+    ranking.invalidate()
+    return {"surprise": body.surprise}
 
 
 @router.get("/taste")

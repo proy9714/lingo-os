@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState } from "react";
 
 import { useActiveLanguage } from "../api/hooks";
@@ -29,13 +30,7 @@ export function SpeakPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-end justify-between gap-3 px-1 pt-1">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight">Speak</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            Talk with a tutor that stays at your level, or shadow what you watch and listen to, line by line. Both count as speaking time.
-          </p>
-        </div>
+      <PageHeader title="Speak" intro={<>Talk with a tutor that stays at your level, or shadow what you watch and listen to, line by line. Both count as speaking time.</>}>
         <div role="tablist" aria-label="Speaking practice" className="glass flex gap-1 rounded-2xl p-1">
           {(["tutor", "shadowing"] as const).map((key) => (
             <button
@@ -53,7 +48,7 @@ export function SpeakPage() {
             </button>
           ))}
         </div>
-      </header>
+      </PageHeader>
       <div key={tab} className="anim-fade">
         {tab === "tutor" ? <TutorPanel lang={code} /> : <ShadowStudio key={`${code}:${item ?? ""}`} lang={code} initialClip={clip} initialItem={item} />}
       </div>

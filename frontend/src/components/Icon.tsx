@@ -1,8 +1,52 @@
 import type { ReactNode } from "react";
 
-export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist" | "thumbUp" | "thumbDown";
+export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist" | "thumbUp" | "thumbDown" | "back" | "forward" | "more" | "dots" | "hide" | "chart" | "language" | "target" | "sparkle" | "volume" | "cloud" | "chip" | "prev" | "next" | "replay" | "pause" | "playSolid";
 
 const PATHS: Record<IconName, ReactNode> = {
+  back: <path d="M20 12H4.5M11 5.5 4.5 12l6.5 6.5" />,
+  forward: <path d="m9 5.5 6.5 6.5L9 18.5" />,
+  more: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.8" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" />
+    </>
+  ),
+  prev: <path d="M18 6.500v11L9.500 12zM6 6v12" />,
+  next: <path d="M6 6.500v11l8.500-5.500zM18 6v12" />,
+  replay: <path d="M5 12a7 7 0 1 0 2.300-5.200L5 9M5 4.500V9h4.500" />,
+  pause: <path d="M8.500 5.500v13M15.500 5.500v13" strokeWidth={3.500} />,
+  playSolid: <path d="M8 5.500v13l10.500-6.500z" fill="currentColor" />,
+  dots: <path d="M12 5.5v.01M12 12v.01M12 18.5v.01" strokeWidth={3} />,
+  hide: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M6 6l12 12" />
+    </>
+  ),
+  chart: <path d="M5 20V11M12 20V4M19 20v-6" />,
+  language: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.6 2.6 3.8 5.600 3.800 9S14.600 18.400 12 21c-2.600-2.600-3.800-5.600-3.800-9S9.400 5.600 12 3z" />
+    </>
+  ),
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4" />
+    </>
+  ),
+  sparkle: <path d="M12 3.500l2 6.500 6.500 2-6.500 2-2 6.500-2-6.500L3.500 12l6.500-2z" />,
+  volume: <path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7" />,
+  cloud: <path d="M7 18.500a4 4 0 0 1-.5-7.970A5.500 5.500 0 0 1 17 9.500a4.500 4.500 0 0 1 .5 9z" />,
+  chip: (
+    <>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+      <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" />
+    </>
+  ),
   home: <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" />,
   play: (
     <>

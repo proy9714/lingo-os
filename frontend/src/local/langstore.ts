@@ -40,7 +40,15 @@ function ask<T>(request: Ask, transfer: Transferable[] = [], progress?: (p: numb
   }
   const id = next++;
   return new Promise<T>((resolve, reject) => {
-    waiting.set(id, { resolve: resolve as (value: unknown) => void, reject, progress });
+    // listing and looking up are quick: one that never answers must not leave a word loading for good
+    const quick = request.op === "list" || request.op === "lookup";
+    const timer = quick ? setTimeout(() => waiting.delete(id) && reject(new Error("the dictionaries didn't answer")), 20_000) : undefined;
+    const settled = () => clearTimeout(timer);
+    waiting.set(id, {
+      resolve: (value) => (settled(), resolve(value as T)),
+      reject: (error) => (settled(), reject(error)),
+      progress,
+    });
     worker!.postMessage({ ...request, id }, transfer);
   });
 }
@@ -116,7 +124,10 @@ async function download(url: string, sizeMb: number, progress: (fraction: number
   const chunks: Uint8Array[] = [];
   let got = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    // a connection that goes quiet half-way: stop and say so, rather than a bar that never moves again
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const quiet = new Promise<never>((_, reject) => (idle = setTimeout(() => reject(new TypeError("network: no answer")), 45_000)));
+    const { done, value } = await Promise.race([reader.read(), quiet]).finally(() => clearTimeout(idle));
     if (done) break;
     chunks.push(value);
     got += value.length;

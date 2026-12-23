@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -32,13 +33,8 @@ export function ReportsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <header className="px-1 pt-1">
-        <h1 className="text-[28px] font-bold tracking-tight">Weekly reports</h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-          Every week the app measures what you did, nudges the difficulty of your picks (at most two points), updates the
-          tutor's brief and writes this report. It runs on Sundays when scheduled, or whenever you press the button.
-        </p>
-      </header>
+      <PageHeader title="Weekly reports" intro={<>Every week the app measures what you did, nudges the difficulty of your picks (at most two points), updates the
+          tutor's brief and writes this report. It runs on Sundays when scheduled, or whenever you press the button.</>} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">

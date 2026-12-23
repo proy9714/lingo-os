@@ -9,6 +9,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ApiError } from "./api/client";
+import { watchBackButton } from "./lib/back";
 import { router } from "./router";
 import { onNetworkChange, watchNetwork } from "./sync/network";
 import { isNativeApp, onReachability } from "./sync/remote";
@@ -16,6 +17,13 @@ import { isNativeApp, onReachability } from "./sync/remote";
 if (isNativeApp()) {
   // the phone app draws edge to edge: room for curved corners, and light status-bar icons on the dark background
   document.documentElement.classList.add("native");
+  void watchBackButton({
+    path: () => router.state.location.pathname,
+    search: () => router.state.location.searchStr,
+    canGoBack: () => router.history.canGoBack(),
+    back: () => router.history.back(),
+    replace: (path) => void router.navigate({ to: path as "/", search: {}, replace: true }),
+  }).catch(() => undefined);
   void import("@capacitor/core").then(({ SystemBars, SystemBarsStyle }) => SystemBars.setStyle({ style: SystemBarsStyle.Dark })).catch(() => undefined);
 }
 

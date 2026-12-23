@@ -136,7 +136,7 @@ def daily_refresh(engine: Engine, cfg: Any, lang: str) -> dict[str, Any]:
     transaction it held the database's write lock for all of it, and other pages timed out waiting (issue 22).
     """
     from app.engine.profile import sync_language
-    from app.services import recommend, taste, word_progress
+    from app.services import history, recommend, taste, word_progress
     from app.timeutil import local_today
 
     today = local_today().isoformat()
@@ -145,6 +145,7 @@ def daily_refresh(engine: Engine, cfg: Any, lang: str) -> dict[str, Any]:
         if settings_store.get(conn, key) == today:
             return {"language": lang, "ran": False, "date": today, "reason": "already refreshed today"}
         settings_store.put(conn, key, today)
+        history.prune(conn)  # what was offered long ago no longer says much
         moved = word_progress.promote(conn, lang)  # words you kept meeting without looking them up move up
         sync_language(conn, cfg, lang)
         jobs = [enqueue(conn, "rescore", {"lang": lang})]

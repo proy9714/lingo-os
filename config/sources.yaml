@@ -2,6 +2,8 @@
 # YouTube channels also come from the Comprehensible Input Wiki (`lingo sources sync-wiki`, at most weekly).
 # A feed marked `learner: true` is made for learners: its articles are labelled so, and the suggestion lists mix them
 # with content made for native speakers (services/variety.py).
+# `about` says what a feed that isn't news is about (a subject of services/subjects.py): when your Read list is full of
+# news, or you asked for a subject, those feeds get more of each run's articles.
 
 defaults:
   per_run: 10          # new videos to check per language per run (each one is a request to YouTube)
@@ -29,9 +31,10 @@ languages:
       - { name: duda.news (Kindernachrichten), url: "https://www.duda.news/feed/" }
       - { name: DW Nachrichten, url: "https://rss.dw.com/xml/rss-de-all" }
       - { name: tagesschau, url: "https://www.tagesschau.de/index~rss2.xml" }
-      - { name: GEO, url: "https://www.geo.de/feed/rss/geo/" }
-      - { name: Spektrum.de (Wissenschaft), url: "https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406" }
-      - { name: heise online (Technik), url: "https://www.heise.de/rss/heise-atom.xml" }
+      - { name: GEO, url: "https://www.geo.de/feed/rss/geo/", about: nature }
+      - { name: Spektrum.de (Wissenschaft), url: "https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406", about: science }
+      - { name: heise online (Technik), url: "https://www.heise.de/rss/heise-atom.xml", about: tech }
+      - { name: DW Kultur, url: "https://rss.dw.com/xml/rss-de-cul", about: culture }
   es:
     searches:
       - "español comprensible {level} {topic}"
@@ -41,13 +44,15 @@ languages:
     native_searches: ["documental {topic}", "reportaje {topic}", "entrevista {topic}", "vlog {topic}"]
     native_topics: [historia, ciencia, naturaleza, viajes, cocina, tecnología, fútbol, música, arte, sociedad, animales, economía]
     feeds:
-      - { name: Muy Interesante, url: "https://www.muyinteresante.com/feed" }
+      - { name: Muy Interesante, url: "https://www.muyinteresante.com/feed", about: science }
       - { name: BBC Mundo, url: "https://feeds.bbci.co.uk/mundo/rss.xml" }
       - { name: 20minutos, url: "https://www.20minutos.es/rss/" }
       - { name: El País, url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada" }
-      - { name: National Geographic Historia, url: "https://historia.nationalgeographic.com.es/feeds/rss.xml" }
-      - { name: Xataka (tecnología), url: "https://www.xataka.com/feedburner.xml" }
-      - { name: elDiario.es Cultura, url: "https://www.eldiario.es/rss/cultura/" }
+      - { name: National Geographic Historia, url: "https://historia.nationalgeographic.com.es/feeds/rss.xml", about: history }
+      - { name: Xataka (tecnología), url: "https://www.xataka.com/feedburner.xml", about: tech }
+      - { name: elDiario.es Cultura, url: "https://www.eldiario.es/rss/cultura/", about: culture }
+      - { name: The Conversation (ciencia y sociedad), url: "https://theconversation.com/es/articles.atom", about: science }
+      - { name: Global Voices en español, url: "https://es.globalvoices.org/feed/", about: society }
   ja:
     searches:
       - "日本語 聴解 {level} {topic}"
@@ -58,8 +63,11 @@ languages:
     native_topics: [歴史, 科学, 自然, 旅行, 料理, テクノロジー, サッカー, 音楽, 美術, 社会, 動物, 経済]
     feeds:
       - { name: 和タのＣ (watanoc, JLPT N5–N4), url: "https://watanoc.com/feed", learner: true }
-      - { name: MATCHA やさしい日本語, url: "https://matcha-jp.com/easy/feed", learner: true }
+      - { name: MATCHA やさしい日本語, url: "https://matcha-jp.com/easy/feed", learner: true, about: travel }
       - { name: NHKニュース, url: "https://www3.nhk.or.jp/rss/news/cat0.xml" }
+      - { name: ナゾロジー, url: "https://nazology.kusuguru.co.jp/feed", about: science }
+      - { name: ロケットニュース24, url: "https://rocketnews24.com/feed/", about: everyday }
+      - { name: ギズモード・ジャパン, url: "https://www.gizmodo.jp/index.xml", about: tech }
   zh:
     searches:
       - "中文 可理解输入 {level} {topic}"
@@ -73,6 +81,8 @@ languages:
       - { name: DW 中文, url: "https://rss.dw.com/rdf/rss-chi-all" }
       - { name: RFI 华语, url: "https://www.rfi.fr/cn/rss" }
       - { name: BBC 中文 (繁體), url: "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml" }
+      - { name: PanSci 泛科學 (繁體), url: "https://pansci.asia/feed", about: science }
+      - { name: 全球之声, url: "https://zhs.globalvoices.org/feed/", about: society }
   fr:
     searches:
       - "français facile {level} {topic}"
@@ -84,9 +94,11 @@ languages:
     feeds:
       - { name: 20 Minutes, url: "https://www.20minutes.fr/feeds/rss-une.xml" }
       - { name: franceinfo, url: "https://www.francetvinfo.fr/titres.rss" }
-      - { name: Futura Sciences, url: "https://www.futura-sciences.com/rss/actualites.xml" }
+      - { name: Futura Sciences, url: "https://www.futura-sciences.com/rss/actualites.xml", about: science }
       - { name: RFI, url: "https://www.rfi.fr/fr/rss" }
       - { name: Le Monde, url: "https://www.lemonde.fr/rss/une.xml" }
+      - { name: The Conversation (France), url: "https://theconversation.com/fr/articles.atom", about: science }
+      - { name: Global Voices en français, url: "https://fr.globalvoices.org/feed/", about: society }
   pt:
     searches:
       - "português compreensível {level} {topic}"
@@ -96,11 +108,14 @@ languages:
     native_searches: ["documentário {topic}", "reportagem {topic}", "entrevista {topic}", "vlog {topic}"]
     native_topics: [história, ciência, natureza, viagem, culinária, tecnologia, futebol, música, arte, sociedade, animais, economia]
     feeds:
-      - { name: Ciência Hoje das Crianças, url: "https://chc.org.br/feed/" }
+      - { name: Ciência Hoje das Crianças, url: "https://chc.org.br/feed/", about: science }
       - { name: Agência Brasil, url: "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml" }
       - { name: BBC News Brasil, url: "https://feeds.bbci.co.uk/portuguese/rss.xml" }
       - { name: Nexo Jornal, url: "https://www.nexojornal.com.br/rss.xml" }
       - { name: Público (Portugal), url: "https://feeds.feedburner.com/PublicoRSS" }
+      - { name: Superinteressante, url: "https://super.abril.com.br/feed/", about: science }
+      - { name: The Conversation Brasil, url: "https://theconversation.com/br/articles.atom", about: science }
+      - { name: Global Voices em português, url: "https://pt.globalvoices.org/feed/", about: society }
   ru:
     searches:
       - "русский язык понятный вход {level} {topic}"
@@ -112,8 +127,10 @@ languages:
     feeds:
       - { name: Би-би-си Русская служба, url: "https://feeds.bbci.co.uk/russian/rss.xml" }
       - { name: DW на русском, url: "https://rss.dw.com/rdf/rss-ru-all" }
-      - { name: N + 1 (наука), url: "https://nplus1.ru/rss" }
+      - { name: N + 1 (наука), url: "https://nplus1.ru/rss", about: science }
       - { name: Meduza, url: "https://meduza.io/rss/all" }
+      - { name: Arzamas, url: "https://arzamas.academy/feed_v1.rss", about: history }
+      - { name: Global Voices по-русски, url: "https://ru.globalvoices.org/feed/", about: society }
   ko:
     searches:
       - "한국어 이해 가능한 입력 {level} {topic}"
@@ -126,6 +143,7 @@ languages:
       - { name: BBC 코리아, url: "https://feeds.bbci.co.uk/korean/rss.xml" }
       - { name: 연합뉴스, url: "https://www.yna.co.kr/rss/news.xml" }
       - { name: 한겨레, url: "https://www.hani.co.kr/rss/" }
+      - { name: 글로벌 보이스 한국어, url: "https://ko.globalvoices.org/feed/", about: society }
   it:
     searches:
       - "italiano facile {level} {topic}"
@@ -135,10 +153,13 @@ languages:
     native_searches: ["documentario {topic}", "reportage {topic}", "intervista {topic}", "vlog {topic}"]
     native_topics: [storia, scienza, natura, viaggi, cucina, tecnologia, calcio, musica, arte, società, animali, economia]
     feeds:
-      - { name: Focus Junior, url: "https://www.focusjunior.it/feed/" }
+      - { name: Focus Junior, url: "https://www.focusjunior.it/feed/", about: science }
       - { name: ANSA, url: "https://www.ansa.it/sito/ansait_rss.xml" }
-      - { name: Wired Italia, url: "https://www.wired.it/feed/rss" }
+      - { name: Wired Italia, url: "https://www.wired.it/feed/rss", about: tech }
       - { name: Internazionale, url: "https://www.internazionale.it/sitemaps/rss.xml" }
+      - { name: Giallozafferano, url: "https://www.giallozafferano.it/feed/", about: cooking }
+      - { name: Focus, url: "https://www.focus.it/rss", about: science }
+      - { name: Global Voices in italiano, url: "https://it.globalvoices.org/feed/", about: society }
   hi:
     searches:
       - "easy hindi {level} {topic}"
@@ -152,6 +173,8 @@ languages:
       - { name: अमर उजाला, url: "https://www.amarujala.com/rss/breaking-news.xml" }
       - { name: दैनिक भास्कर, url: "https://www.bhaskar.com/rss-v1--category-1061.xml" }
       - { name: News18 हिंदी, url: "https://hindi.news18.com/rss/khabar/nation/nation.xml" }
+      - { name: साइंटिफिक वर्ल्ड, url: "https://www.scientificworld.in/feeds/posts/default?alt=rss", about: science }
+      - { name: ग्लोबल वॉयसेस हिंदी, url: "https://hi.globalvoices.org/feed/", about: society }
   bn:
     searches:
       - "easy bengali {level} {topic}"
@@ -165,6 +188,8 @@ languages:
       - { name: প্রথম আলো, url: "https://www.prothomalo.com/feed" }
       - { name: ইত্তেফাক, url: "https://www.ittefaq.com.bd/feed/" }
       - { name: ঢাকা পোস্ট, url: "https://www.dhakapost.com/rss/rss.xml" }
+      - { name: বিজ্ঞান ব্লগ, url: "https://bigganblog.org/feed/", about: science }
+      - { name: গ্লোবাল ভয়েসেস বাংলা, url: "https://bn.globalvoices.org/feed/", about: society }
   ar:
     searches:
       - "learn arabic {level} {topic}"
@@ -178,6 +203,8 @@ languages:
       - { name: DW عربية, url: "https://rss.dw.com/xml/rss-ar-all" }
       - { name: فرانس 24, url: "https://www.france24.com/ar/rss" }
       - { name: CNN بالعربية, url: "https://arabic.cnn.com/api/v1/rss/rss.xml" }
+      - { name: أراجيك, url: "https://www.arageek.com/feed", about: tech }
+      - { name: الأصوات العالمية, url: "https://ar.globalvoices.org/feed/", about: society }
   ro:
     searches:
       - "română ușoară {level} {topic}"
@@ -191,4 +218,6 @@ languages:
       - { name: HotNews, url: "https://hotnews.ro/feed" }
       - { name: G4Media, url: "https://www.g4media.ro/feed" }
       - { name: Mediafax, url: "https://www.mediafax.ro/feed" }
-      - { name: Descoperă (știință), url: "https://www.descopera.ro/feed" }
+      - { name: Descoperă (știință), url: "https://www.descopera.ro/feed", about: science }
+      - { name: JamilaCuisine, url: "https://www.jamilacuisine.ro/feed/", about: cooking }
+      - { name: Global Voices în română, url: "https://ro.globalvoices.org/feed/", about: society }

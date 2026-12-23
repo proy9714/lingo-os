@@ -1,7 +1,8 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from "@tanstack/react-router";
 
 import { AppShell } from "./components/AppShell";
-import { TodayPage } from "./pages/TodayPage";
+import { PageFailed, PageLoading, PageMissing } from "./components/PageStates";
+import { ProgressPage, TodayPage } from "./pages/TodayPage";
 
 const rootRoute = createRootRoute({ component: AppShell });
 
@@ -14,6 +15,8 @@ const page = <TPath extends string>(path: TPath, component: Component) =>
 // when the pointer rests on a link to it), then cached by the browser for good.
 const routeTree = rootRoute.addChildren([
   page("/", TodayPage),
+  page("/progress", ProgressPage),
+  page("/more", lazyRouteComponent(() => import("./pages/MorePage"), "MorePage")),
   page("/watch", lazyRouteComponent(() => import("./pages/WatchPage"), "WatchPage")),
   page("/watch/playlist/$playlistId", lazyRouteComponent(() => import("./pages/PlaylistPage"), "PlaylistPage")),
   page("/watch/$itemId", lazyRouteComponent(() => import("./pages/PlayerPage"), "PlayerPage")),
@@ -27,7 +30,6 @@ const routeTree = rootRoute.addChildren([
   page("/speak", lazyRouteComponent(() => import("./pages/SpeakPage"), "SpeakPage")),
   page("/words", lazyRouteComponent(() => import("./pages/WordsPage"), "WordsPage")),
   page("/grammar", lazyRouteComponent(() => import("./pages/GrammarPage"), "GrammarPage")),
-  page("/level", lazyRouteComponent(() => import("./pages/LevelPage"), "LevelPage")),
   page("/settings", lazyRouteComponent(() => import("./pages/SettingsPage"), "SettingsPage")),
   page("/reports", lazyRouteComponent(() => import("./pages/ReportsPage"), "ReportsPage")),
   page("/downloads", lazyRouteComponent(() => import("./pages/DownloadsPage"), "DownloadsPage")),
@@ -35,7 +37,14 @@ const routeTree = rootRoute.addChildren([
   page("/help", lazyRouteComponent(() => import("./pages/HelpPage"), "HelpPage")),
 ]);
 
-export const router = createRouter({ routeTree, defaultPreload: "intent", scrollRestoration: true });
+export const router = createRouter({
+  routeTree,
+  defaultPreload: "intent",
+  scrollRestoration: true,
+  defaultPendingComponent: PageLoading,
+  defaultErrorComponent: PageFailed,
+  defaultNotFoundComponent: PageMissing,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

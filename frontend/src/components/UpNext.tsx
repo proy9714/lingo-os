@@ -22,7 +22,7 @@ export function UpNext({ itemId, kind, title = "Up next", className }: { itemId:
   if (related.isError || (related.isSuccess && items.length === 0)) return null;
   return (
     <section aria-labelledby={`up-next-${itemId}`} className={cx("flex flex-col gap-2.5", className)}>
-      <h2 id={`up-next-${itemId}`} className="px-1 text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">
+      <h2 id={`up-next-${itemId}`} className="px-1 text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase phone:px-0 phone:text-lg phone:tracking-normal phone:text-ink phone:normal-case">
         {title}
       </h2>
       {related.isPending ? (
@@ -34,11 +34,11 @@ export function UpNext({ itemId, kind, title = "Up next", className }: { itemId:
           ))}
         </ul>
       ) : (
-        <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+        <ul className="grid gap-2 phone:gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
           {items.map((pick) => (
             <li key={pick.id} className="flex flex-col gap-1">
               {pick.related && ( // every card has its line, so cards side by side line up
-                <span className="px-1 text-[11px] font-semibold text-ink-3">
+                <span className="px-1 text-[11px] font-semibold text-ink-3 phone:hidden">
                   {LEADS[pick.related]}
                   {pick.kind !== kind && ` · ${KIND_WORDS[pick.kind]}`}
                 </span>

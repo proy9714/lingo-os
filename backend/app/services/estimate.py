@@ -1,7 +1,8 @@
 """Layer 1 of the level estimate (ARCHITECTURE §6.11): hours → roadmap level, adjusted for difficulty.
 
 A level you chose yourself (or a passed exam) moves you along the same roadmap: its vocabulary is turned into the
-hours a learner usually needs to get there, and you start from whichever is further, that or your logged hours.
+hours a learner usually needs to get there, the hours you've put in since then are added, and you're at whichever is
+further, that or all your logged hours. So the level you started from is only a start: your time moves it on.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ def hours_estimate(
     *,
     start_words: float | None = None,
     start_label: str | None = None,
+    hours_since: float = 0.0,
 ) -> dict[str, Any]:
     roadmap = sorted(baselines.get("roadmap") or [], key=lambda step: step["hours"])
     if not roadmap:
@@ -39,7 +41,7 @@ def hours_estimate(
     adjusted = total_hours / divisor
     position, basis = adjusted, "hours only"
     if start_words:
-        from_level = _hours_for_words(roadmap, start_words)
+        from_level = _hours_for_words(roadmap, start_words) + hours_since / divisor
         if from_level > adjusted:
             position, basis = from_level, "chosen level"
 
@@ -56,7 +58,7 @@ def hours_estimate(
     else:
         progress, words = 1.0, current["words"]
     if basis == "chosen level" and start_words:
-        words = start_words
+        words = max(words, start_words)
 
     return {
         "basis": basis,

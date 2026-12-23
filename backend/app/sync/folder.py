@@ -11,7 +11,7 @@ its own folder, so two devices never change the same file and a folder service h
 
 A computer also keeps `lingo-sync/<device>/packs.lingosync` there, a sync file with no entries and the phone's
 offline packs (bundle.py), overwritten when they change, so a phone that only ever syncs through the folder still has
-its word ranks, Level Lab pool and suggestions. Readers skip it when they look for changes.
+its word ranks and suggestions. Readers skip it when they look for changes.
 
 What a device has read and written is kept in its local settings (`sync.folder.*`, never synced). A file that can't
 be read yet (still being copied in) is tried again next time. With a passphrase every file is encrypted, so a

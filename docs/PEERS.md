@@ -75,7 +75,7 @@ The phone says so where you'd meet each of these, and a paired computer does the
 | What | Phase |
 |---|---|
 | Going through whole YouTube channels, and searching for playlists | C |
-| Ranking by your taste (the phone orders its finds by level), and a podcast episode's level | D |
+| A podcast episode's level | D |
 | Lemma tables for the text's own words. A word you look up or save is already kept under the dictionary's form (`lief` as `laufen`) when the dictionary knows it; the words around it are coloured by their written form until then | B |
 | AI explanations and the tutor | its own key, later |
 | Shadowing (recordings kept and scored on a computer) | later |
@@ -97,8 +97,8 @@ Three things still make the computer a hub:
 2. **Discovery, ranking and the heavy work run only there.** YouTube search and subtitles go through yt-dlp, articles
    through trafilatura. Taste ranking is `ranker.py`, `taste.py` and `variety.py`. Then there's Whisper, mokuro, the AI
    keys in `.env`, and the Immersion Tracker files.
-3. **The Wi-Fi link goes one way.** The computer listens; the phone asks. `/sync/rpc` forwards the phone's API calls
-   to the computer. Two phones only meet through files or a folder.
+3. **The Wi-Fi link goes one way.** The computer listens; the phone asks. `/sync/rpc` forwards what the phone can't do
+   itself to the computer. Two phones only meet through files or a folder.
 
 Code today: about 23,000 lines of Python behind the API, and 4,700 lines of TypeScript in the phone's engine
 (`frontend/src/local`). The phone's engine is a port that is checked against the computer's answers (`lingo phone
@@ -159,7 +159,10 @@ Today the computer runs an encrypted listener and pairing uses a QR code. Both s
 * **Pairing either way.** Either device shows the QR code and either scans it. Each keeps its peers' keys.
 * **A sync** is the same pull and push as now (`/sync/log/pull`, `/sync/log/push`), started by whichever device wants
   it. Packs become ordinary files a device can ask any peer for.
-* **`/sync/rpc` is retired for everyday requests**, since each device answers its own screens. It stays only until
+* **`/sync/rpc` is retired for everyday requests** (built): once its first sync is in, a paired phone answers its own
+  screens whether or not the computer is in reach (`frontend/src/local/phone.ts`), exactly as an unpaired one does. What
+  it still asks a paired computer for are extras: AI explanations and the tutor, scoring your shadowing, books, PDFs and
+  manga to add, a history CSV, reports. It stays only until
   work requests (below) cover "do this on the computer now".
 
 ## Heavy work as capabilities
@@ -195,7 +198,7 @@ link between devices last: syncing is optional.
 | A | A language store on the phone: a second SQLite database on the device's disk (OPFS), run in a worker, for dictionaries and word tables | M | done |
 | B | Language data on the phone: dictionaries downloaded and compacted there, lookups from them, lemma tables and word ranks without a computer, Lindera for ja/zh/ko on both | L | dictionaries, lookups and word ranks done |
 | C | Discovery on the phone: RSS articles, podcast search, videos and subtitles, web search | L | done, except whole channels and playlists |
-| D | Ranking on the phone: port of the ranker, taste and variety, checked against the computer | M | |
+| D | Ranking on the phone: port of the ranker, taste and variety, checked against the computer | M | done, except a podcast episode's level |
 | G | The desktop app: a Tauri shell around the bundled Python engine (can run alongside any other phase) | M | |
 | F | Optional heavy work: capabilities, work requests, the content file store | L | |
 | E | The same link on every device: listener and discovery on Android, pairing both ways, phone-to-phone sync, rpc retired for reading | M | |

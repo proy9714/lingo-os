@@ -6,6 +6,8 @@ phone, a shared folder or a sync file.
   own language tools on it (lemmas, readings) in the background, as for a text added here.
 * An article the phone found by itself (docs/PEERS.md, phase C): its text stays on the phone, so the computer reads it
   from its site, and it joins the suggestions here too. (A video found there is measured with this computer's own finds.)
+* A difficulty rating, or a level or exam set on the phone: what's "just right" and the best guess of your level are
+  worked out again here, where the words of everything you watched are.
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ from app.config import AppConfig
 
 
 def after_receive(cfg: AppConfig, engine: Engine, entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
-    entities = {str(e.get("entity")) for e in entries if isinstance(e, dict)}
+    entries = [e for e in entries if isinstance(e, dict)]
+    entities = {str(e.get("entity")) for e in entries}
     out: dict[str, Any] = {"analysing": 0}
     if "languages" in entities:
         from app.services.backup import _download_missing
@@ -30,7 +33,30 @@ def after_receive(cfg: AppConfig, engine: Engine, entries: Iterable[dict[str, An
         out["analysing"] = analyse_arrived_texts(engine)
     if "content_items" in entities:
         out["reading"] = read_arrived_articles(engine)
+    if _says_how_it_felt(entries):
+        reestimate_levels(cfg, engine)
     return out
+
+
+def _says_how_it_felt(entries: list[dict[str, Any]]) -> bool:
+    for entry in entries:
+        data = entry.get("data")
+        if entry.get("entity") == "content_items" and isinstance(data, dict) and data.get("perceived_difficulty") is not None:
+            return True
+        if entry.get("entity") == "app_settings" and any(name in str(entry.get("key")) for name in ("self_level.", "exam.")):
+            return True
+    return False
+
+
+def reestimate_levels(cfg: AppConfig, engine: Engine) -> None:
+    from app.engine.profile import reestimate
+    from app.services import calibration
+
+    for lang in cfg.language_codes:
+        with engine.begin() as conn:
+            calibration.recalibrate(conn, lang)
+            calibration.reband(conn, lang)
+            reestimate(conn, cfg, lang)
 
 
 def analyse_arrived_texts(engine: Engine) -> int:

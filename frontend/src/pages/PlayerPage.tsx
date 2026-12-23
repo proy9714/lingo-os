@@ -1,3 +1,7 @@
+import { BottomSheet } from "../components/BottomSheet";
+import { Icon, type IconName } from "../components/Icon";
+import { usePhoneLayout } from "../lib/layout";
+import { usePageTitle } from "../state/page";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -77,7 +81,7 @@ export function PlayerPage() {
   const openShadowItem = useShadowTarget((s) => s.openItem);
   const shadow = useMutation({
     mutationFn: (cue: TranscriptCue) =>
-      api.shadowCreate({ lang: item.data?.language ?? "de", text: cue.text, content_item_id: id, cue_id: cue.id }),
+      api.shadowCreate({ lang: item.data?.language ?? "de", text: cue.text, content_item_id: id, cue_id: cue.id, start_ms: cue.start_ms, end_ms: cue.end_ms }),
     onSuccess: (clip) => {
       controls.current?.pause();
       openClip(clip.id);
@@ -156,8 +160,14 @@ export function PlayerPage() {
   // Keep the active line in view.
   useEffect(() => {
     if (activeIndex < 0 || !listRef.current) return;
-    const node = listRef.current.querySelector<HTMLElement>(`[data-seq="${cues[activeIndex].seq}"]`);
-    node?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const list = listRef.current;
+    const node = list.querySelector<HTMLElement>(`[data-seq="${cues[activeIndex].seq}"]`);
+    if (!node) return;
+    // only the transcript moves, never the page (scrollIntoView moved both, pulling you back while you read further down)
+    const top = node.offsetTop - list.offsetTop;
+    if (top < list.scrollTop || top + node.offsetHeight > list.scrollTop + list.clientHeight - 24) {
+      list.scrollTo({ top: Math.max(0, top - list.clientHeight / 3), behavior: "smooth" });
+    }
   }, [activeIndex, cues]);
 
   const seekTo = useCallback((ms: number) => {
@@ -215,14 +225,20 @@ export function PlayerPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [playing, jump, seekTo, activeIndex, cues, loopLine]);
 
+  const phone = usePhoneLayout();
+  const [more, setMore] = useState(false);
+  usePageTitle(item.data?.type === "podcast_episode" ? "Episode" : item.data?.creator ?? "Video");
   if (item.isPending) return <Skeleton className="h-96 rounded-[20px]" />;
   if (item.isError) return <Panel role="alert">Could not open this video: {item.error.message}</Panel>;
   const data = item.data;
   const startMs = data.position_ref?.startsWith("ms:") && data.progress < 0.9 ? Number(data.position_ref.slice(3)) : undefined;
   const summary = transcript.data?.summary;
 
-  return (
-    <div className="flex flex-col gap-4">
+  const replay = () => {
+    if (activeIndex >= 0) seekTo(cues[activeIndex].start_ms);
+    controls.current?.play();
+  };
+  const header = (
       <header className="flex flex-wrap items-start justify-between gap-3 px-1 pt-1">
         <div className="min-w-0">
           {data.type === "podcast_episode" ? (
@@ -236,7 +252,7 @@ export function PlayerPage() {
             {data.transcript_kind && ` · transcript: ${data.transcript_kind === "auto_caption" ? "YouTube automatic captions" : data.transcript_kind === "manual" ? "uploaded subtitles" : data.transcript_kind === "whisper" ? "made by Whisper on your computer" : "your subtitle file"}`}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="action-strip flex flex-wrap items-center gap-1.5">
           {summary?.known_share != null && (
             <>
               <Chip tone="accent">≈ {Math.round(summary.known_share * 100)}% known</Chip>
@@ -271,9 +287,8 @@ export function PlayerPage() {
           <CompletedButton id={id} kind="video" finished={data.status === "finished"} onDone={() => controls.current?.pause()} />
         </div>
       </header>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-3">
+  );
+  const media = (
           <MediaPlayer
             item={data}
             startMs={startMs}
@@ -284,25 +299,9 @@ export function PlayerPage() {
             onTime={setTime}
             onPlaying={setPlaying}
           />
-          <div role="toolbar" aria-label="Player controls" className="glass flex flex-wrap items-center gap-2 rounded-2xl p-2">
-            <Button variant="primary" onClick={() => (playing ? controls.current?.pause() : controls.current?.play())}>
-              {playing ? "Pause" : "Play"}
-            </Button>
-            <Button onClick={() => jump(-1)} title="Previous line (←)">
-              ← Line
-            </Button>
-            <Button
-              onClick={() => {
-                if (activeIndex >= 0) seekTo(cues[activeIndex].start_ms);
-                controls.current?.play();
-              }}
-              title="Replay line (R)"
-            >
-              Replay
-            </Button>
-            <Button onClick={() => jump(1)} title="Next line (→)">
-              Line →
-            </Button>
+  );
+  const options = (
+    <>
             <Button
               onClick={() => activeIndex >= 0 && shadow.mutate(cues[activeIndex])}
               disabled={activeIndex < 0 || shadow.isPending}
@@ -368,15 +367,73 @@ export function PlayerPage() {
             >
               {showTranslation && translation.isFetching ? "Translating…" : "English"}
             </button>
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!phone && header}
+
+      {/* on a phone the two columns are one, so the video stays on top past the end of its own */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 phone:flex phone:flex-col xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-3 phone:contents">
+          {phone ? (
+            // the video stays on top while you scroll through the transcript and what's under it
+            <div className={cx("-mx-4 -mt-2", data.type !== "podcast_episode" && "phone-video")}>
+              {media}
+              <div role="toolbar" aria-label="Player controls" className="flex items-center justify-around px-2 pt-1">
+                <PlayerIcon icon="prev" label="Previous line" onClick={() => jump(-1)} />
+                <PlayerIcon icon="replay" label="Replay this line" onClick={replay} />
+                <button
+                  type="button"
+                  aria-label={playing ? "Pause" : "Play"}
+                  onClick={() => (playing ? controls.current?.pause() : controls.current?.play())}
+                  className="press grid size-14 place-items-center rounded-full bg-accent text-accent-ink"
+                >
+                  <Icon name={playing ? "pause" : "playSolid"} size={26} />
+                </button>
+                <PlayerIcon icon="next" label="Next line" onClick={() => jump(1)} />
+                <PlayerIcon icon="settings" label="Speed, loop and more" onClick={() => setMore(true)} on={rate !== 1 || pauseEachLine || Boolean(loop) || showTranslation} />
+              </div>
+              <BottomSheet open={more} onClose={() => setMore(false)} label="Player options" title="Player options">
+                <div className="flex flex-wrap items-center gap-3 px-5 pt-1">{options}</div>
+              </BottomSheet>
+            </div>
+          ) : (
+            <>
+              {media}
+          <div role="toolbar" aria-label="Player controls" className="glass flex flex-wrap items-center gap-2 rounded-2xl p-2">
+            <Button variant="primary" onClick={() => (playing ? controls.current?.pause() : controls.current?.play())}>
+              {playing ? "Pause" : "Play"}
+            </Button>
+            <Button onClick={() => jump(-1)} title="Previous line (←)">
+              ← Line
+            </Button>
+            <Button
+              onClick={() => {
+                if (activeIndex >= 0) seekTo(cues[activeIndex].start_ms);
+                controls.current?.play();
+              }}
+              title="Replay line (R)"
+            >
+              Replay
+            </Button>
+            <Button onClick={() => jump(1)} title="Next line (→)">
+              Line →
+            </Button>
+            {options}
             <span className="ml-auto text-xs text-ink-3 tabular-nums">{clock(time)}</span>
           </div>
+            </>
+          )}
+          {phone && header}
           <div className="glass rounded-2xl px-3 py-2.5">
             <DifficultyRating itemId={id} value={data.difficulty} kind={data.type === "podcast_episode" ? "episode" : "video"} />
             <p className="mt-1.5 text-xs text-ink-3">Your rating tunes how hard your suggested videos and episodes are.</p>
           </div>
         </div>
 
-        <section aria-labelledby="t-transcript" className="solid flex max-h-[70dvh] min-h-[320px] flex-col rounded-[18px]">
+        <section aria-labelledby="t-transcript" className="solid flex max-h-[70dvh] min-h-[320px] flex-col phone:max-h-[58dvh] phone:min-h-0 rounded-[18px]">
           <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
             <h2 id="t-transcript" className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">
               Transcript
@@ -444,10 +501,18 @@ export function PlayerPage() {
           )}
         </section>
       </div>
-      <p className="px-1 text-xs text-ink-3">Space play/pause · ← → previous/next line · R replay line · L loop line · ↻ beside a line plays just that line. Watching time counts only while playing.</p>
+      <p className="px-1 text-xs text-ink-3 phone:hidden">Space play/pause · ← → previous/next line · R replay line · L loop line · ↻ beside a line plays just that line. Watching time counts only while playing.</p>
       {data.metadata?.playlists ? <PlaylistNext key={id} item={data} className="mt-2" /> : null}
       <UpNext itemId={id} kind={data.type === "podcast_episode" ? "podcast" : "video"} className="mt-2" />
     </div>
+  );
+}
+
+function PlayerIcon({ icon, label, onClick, on = false }: { icon: IconName; label: string; onClick: () => void; on?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={cx("press grid size-12 place-items-center rounded-full", on ? "text-accent" : "text-ink-2")}>
+      <Icon name={icon} size={24} />
+    </button>
   );
 }
 

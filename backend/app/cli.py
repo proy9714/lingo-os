@@ -199,7 +199,7 @@ def content_rescore(
                 "vocabulary_for_90_percent": content_evidence(conn, code)["vocabulary_for_90_percent"],
                 "profile_words": round(profile.get("vocab_size") or 0),
                 "level": profile.get("level"),
-                "measured": bool(profile.get("measured")),
+                "confidence": profile.get("confidence"),
             }
     if as_json:
         _emit_json(out)
@@ -207,8 +207,7 @@ def content_rescore(
     for code, row in out.items():
         console.print(
             f"{code.upper()}: {row['rescored']} items re-scored · typical item needs ~{row['vocabulary_for_90_percent']} words "
-            f"for 90% · estimate ≈ {row['profile_words']:,} words, {row['level']} "
-            f"({'measured' if row['measured'] else 'starting estimate'})"
+            f"for 90% · estimate ≈ {row['profile_words']:,} words, {row['level']} (confidence {row['confidence'] or 0:.2f})"
         )
 
 
@@ -839,104 +838,36 @@ def feed(
     console.print(table)
 
 
-level_app = typer.Typer(help="Level Lab results (read-only: tests are taken by you, in the app).", no_args_is_help=True)
+level_app = typer.Typer(help="The app's best guess of your level (read-only).", no_args_is_help=True)
 app.add_typer(level_app, name="level")
 
 
 @level_app.command("show")
 def level_show(
     lang: Optional[str] = typer.Option(None, "--lang", help="A language code. Default: the active language."),
-    limit: int = typer.Option(5, min=1, max=50, help="How many recent tests."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
-    """Your recent Level Lab tests with each answer (which word, how common, what you said), newest first."""
-    from sqlalchemy import text as sql
-
+    """The best guess of your level in a language, as a range, and what it's based on."""
     from app.db import settings_store
+    from app.engine.profile import level_guess, starting_estimate
     from app.main import bootstrap
 
     cfg = load_config()
     with bootstrap(cfg).connect() as conn:
         code = _language(cfg, lang, as_json) or settings_store.get(conn, "active_language") or cfg.language_codes[0]
-        tests = []
-        for row in conn.execute(
-            sql("SELECT id, skill, method, status, result_json, started_at, finished_at FROM assessments "
-                "WHERE language_code = :l ORDER BY id DESC LIMIT :n"),
-            {"l": code, "n": limit},
-        ).all():
-            items = [
-                {"seq": r[0], "type": r[1], "prompt": json.loads(r[2]), "response": r[3], "score": r[4], "theta_after": r[5]}
-                for r in conn.execute(
-                    sql("SELECT seq, item_type, prompt_json, response, score, theta_after FROM assessment_items "
-                        "WHERE assessment_id = :a ORDER BY seq"),
-                    {"a": row[0]},
-                ).all()
-            ]
-            for item in items:
-                try:
-                    item["response"] = json.loads(item["response"]) if item["response"] else None
-                except ValueError:
-                    pass
-                item["prompt"].pop("correct", None) if item["type"] == "pseudo_word" else None
-            result = json.loads(row[4] or "{}")
-            result.pop("seed", None)
-            tests.append({"id": row[0], "skill": row[1], "method": row[2], "status": row[3], "result": result,
-                          "started_at": row[5], "finished_at": row[6], "items": items})
-    if as_json:
-        _emit_json({"language": code, "tests": tests})
-        return
-    for test in tests:
-        console.print(f"[bold]#{test['id']} {test['skill']} ({test['method']}) · {test['status']} · {test['finished_at'] or test['started_at']}[/]")
-        for item in test["items"]:
-            prompt, response = item["prompt"], item["response"]
-            answer = response.get("category") if isinstance(response, dict) else response
-            console.print(f"  {item['seq']:>2} {prompt.get('word') or prompt.get('shown') or ''} "
-                          f"rank {prompt.get('rank') or '-'} → {answer}")
-
-
-@level_app.command("rescore")
-def level_rescore(
-    lang: Optional[str] = typer.Option(None, "--lang", help="A language code. Default: the active language."),
-    test_id: Optional[int] = typer.Option(None, "--id", help="Which vocabulary test. Default: your latest finished one."),
-    apply: bool = typer.Option(False, "--apply", help="Replace the old result in your profile (default: only show it)."),
-    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
-) -> None:
-    """Score an older vocabulary test again with the current model, leaving out the words today's test would not ask
-    (cognates, compounds, names ...). Shows the result; --apply makes it your vocabulary estimate."""
-    from sqlalchemy import text as sql
-
-    from app.db import settings_store
-    from app.db.engine import make_engine
-    from app.level import vocab_test
-    from app.main import bootstrap
-
-    cfg = load_config()
-    with bootstrap(cfg).begin() as conn, make_engine(cfg.dict_db_path).connect() as dict_conn:
-        code = _language(cfg, lang, as_json) or settings_store.get(conn, "active_language") or cfg.language_codes[0]
-        chosen = test_id or conn.execute(
-            sql("SELECT id FROM assessments WHERE language_code = :l AND method = 'vocab_adaptive' AND status = 'done' "
-                "ORDER BY finished_at DESC LIMIT 1"),
-            {"l": code},
-        ).scalar()
-        if not chosen:
-            _fail(f"No finished vocabulary test for '{code}'.", as_json)
-        try:
-            out = vocab_test.rescore(conn, dict_conn, cfg, chosen, apply=apply)
-        except vocab_test.TestError as exc:
-            _fail(str(exc), as_json)
-    after = out["after"]
+        out = {"language": code, "guess": level_guess(conn, cfg, code), "hours_estimate": starting_estimate(conn, cfg, code)}
     if as_json:
         _emit_json(out)
         return
-    before = out["before"]
-    console.print(f"[bold]Vocabulary test #{chosen} ({code})[/]")
-    console.print(f"  before: about {before.get('vocabulary')} words ({before.get('low')}–{before.get('high')}), {before.get('band')}")
-    console.print(f"  now:    about {after['vocabulary']} words ({after['low']}–{after['high']}), "
-                  f"{after['band_low']}–{after['band_high']} (most likely {after['band']})")
-    console.print(f"  from {after['words_answered']} words; {len(after['left_out'])} left out:")
-    for word in after["left_out"]:
-        console.print(f"    {word['word']} (rank {word['rank']}): {word['why']}")
-    console.print("[green]Applied to your profile.[/]" if out["applied"] else "Nothing changed. Run again with --apply to use it.")
+    guess = out["guess"]
+    if not guess:
+        console.print(f"{code.upper()}: no estimate yet")
+        return
+    names = f"{guess['level_low']}–{guess['level_high']}" if guess["level_low"] != guess["level_high"] else f"about {guess['level']}"
+    console.print(
+        f"[bold]{code.upper()}[/] {names} · {guess['words_low']:,}–{guess['words_high']:,} words · confidence {guess['confidence']:.2f} "
+        f"· from {guess['start_label'] or 'your hours'} and {guess['items_used']} items ({guess['items_rated']} rated)"
+    )
 
 
 @app.command("import-tracker")
@@ -1195,32 +1126,6 @@ def release_publish(
         console.print(f"[green]Dry run OK[/]: signed {result['apk']} ({result['apk_bytes'] // 1024} KB). Nothing was committed or published.")
     else:
         console.print(f"[green]Published v{result['version']}[/]: {result['url']}")
-
-
-@level_app.command("simulate")
-def level_simulate(
-    learners: int = typer.Option(200, "--learners", min=10, max=5000, help="How many simulated learners."),
-    seed: int = typer.Option(1, "--seed", help="Which set of simulated learners."),
-    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
-) -> None:
-    """How precise the Level Lab test is, on simulated learners: version 3 against version 2 and a typed-only variant,
-    on the same learners (read-only; nothing is asked of any AI). Takes a few minutes."""
-    import os
-
-    from app.level import model, simulate
-
-    cfg = load_config()
-    out = simulate.compare(model.PLANS, n=learners, seed=seed, baselines=cfg.baselines, workers=os.cpu_count() or 1)
-    if as_json:
-        _emit_json(out)
-        return
-    console.print(f"[bold]Level Lab test on {learners} simulated learners[/]")
-    for name, r in out["plans"].items():
-        console.print(
-            f"  {name:14} range holds the truth {100 * r['coverage']:.0f}% · error {r['median_error_pct']}% "
-            f"(1 in 10 over {r['p90_error_pct']}%) · range ×{r['median_ratio']} · band right {100 * r['band_right']:.0f}% · "
-            f"{r['median_questions']:.0f} questions, about {r['median_minutes']} min"
-        )
 
 
 if __name__ == "__main__":

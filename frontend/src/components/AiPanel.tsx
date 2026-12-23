@@ -2,17 +2,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api } from "../api/client";
-import { useAiModels, useAiProviders, useAiStatus, useAiUsage, useLanguages } from "../api/hooks";
-import type { AiProvider, AiProviders, LevelChecks } from "../api/types";
-import { useQuery } from "@tanstack/react-query";
-import { Button, Chip, Panel, PanelTitle, Skeleton, cx } from "./ui";
+import { useAiModels, useAiProviders, useAiStatus, useAiUsage } from "../api/hooks";
+import type { AiProvider, AiProviders } from "../api/types";
+import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton, cx } from "./ui";
 
 const TASK_LABELS: Record<string, string> = {
   "lookup.context_gloss": "Meaning in context",
   "lookup.grammar": "Grammar breakdowns",
   "tutor.chat": "Tutor",
-  "level.grade": "Level Lab marking",
-  "level.sentence": "Level Lab sentences",
+  // the level test older versions had: its past cost still shows
+  "level.grade": "Level test (older version)",
+  "level.sentence": "Level test (older version)",
 };
 
 const BLURB: Record<string, string> = {
@@ -22,8 +22,7 @@ const BLURB: Record<string, string> = {
   custom: "Any OpenAI-compatible API: OpenRouter, Groq, LM Studio, Ollama, a server of your own…",
 };
 
-/** Settings: choose Gemini, Claude, ChatGPT or any OpenAI-compatible API, paste a key, pick models, test, check it
- * for the Level Lab, and see what it has cost. */
+/** Settings: choose Gemini, Claude, ChatGPT or any OpenAI-compatible API, paste a key, pick models, test it, and see what it has cost. */
 export function AiPanel() {
   const status = useAiStatus();
   const providers = useAiProviders();
@@ -52,13 +51,9 @@ export function AiPanel() {
         the AI you have a key for. Only the sentence you ask about is sent, never your word list or history, and answers are
         cached, so asking again costs nothing.
       </p>
-      <p className="mt-2 text-sm text-ink-2">
-        <strong className="text-ink">The Level Lab needs a working AI</strong> to mark typed answers and translations, and it
-        stays locked until the AI below passes the marking check for that language. Your answers (words and sentences, nothing
-        else) are sent to the provider you chose.
-      </p>
-
-      {!data ? (
+      {providers.isError && !data ? (
+        <LoadError what="the AI settings" error={providers.error} onRetry={() => void providers.refetch()} />
+      ) : !data ? (
         <Skeleton className="mt-3 h-40" />
       ) : (
         <>
@@ -111,8 +106,6 @@ export function AiPanel() {
         {test.isError && <span className="text-sm text-red-200">{test.error.message}</span>}
         {choose.isError && <span className="text-sm text-red-200">{choose.error.message}</span>}
       </div>
-
-      <LevelLabChecks />
 
       {usage.data && usage.data.calls > 0 && (
         <div className="mt-4 border-t border-white/8 pt-3">
@@ -329,80 +322,8 @@ function CustomProvider({ provider, onSaved }: { provider: AiProvider; onSaved: 
         {save.isError && <span className="text-red-200">{save.error.message}</span>}
       </div>
       <p className="text-xs text-ink-3">
-        The same model answers everything. Small local models often fail the Level Lab check: it needs a careful marker.
+        The same model answers everything. Small local models can explain words less reliably than large ones.
       </p>
     </form>
-  );
-}
-
-/** Settings → AI: the Level Lab's marking check, one per language. Until the chosen AI passes it, the test is locked. */
-function LevelLabChecks() {
-  const qc = useQueryClient();
-  const checks = useQuery({ queryKey: ["level-checks"], queryFn: api.levelChecks });
-  const languages = useLanguages();
-  const run = useMutation({
-    mutationFn: api.levelCheck,
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["level-checks"] });
-      void qc.invalidateQueries({ queryKey: ["level"] });
-      void qc.invalidateQueries({ queryKey: ["ai-usage"] });
-    },
-  });
-  const data: LevelChecks | undefined = checks.data;
-  const name = (code: string) => languages.data?.find((l) => l.code === code)?.name ?? code;
-  return (
-    <div className="mt-4 border-t border-white/8 pt-3">
-      <h3 className="text-sm font-semibold">Check for the Level Lab</h3>
-      <p className="mt-1 text-xs leading-relaxed text-ink-3">
-        The AI marks {data ? "16" : "a few"} answers whose right mark is known, and writes a sample sentence. It must agree with at
-        least {Math.round((data?.pass_at ?? 0.9) * 100)}% of the marks. About a minute; a new provider or model needs a new check.
-      </p>
-      {checks.isError && <p className="mt-2 text-sm text-red-200">{checks.error.message}</p>}
-      {data && !data.marker && <p className="mt-2 text-sm text-warn">Choose an AI above and test the connection first.</p>}
-      {data && data.marker && (
-        <ul className="mt-2 flex flex-col gap-2">
-          {data.languages.map((lang) => {
-            const check = lang.check;
-            const busy = run.isPending && run.variables === lang.language;
-            return (
-              <li key={lang.language} className="well flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm">
-                <div className="min-w-0">
-                  <span className="font-semibold">{name(lang.language)}</span>{" "}
-                  {lang.ready ? (
-                    <Chip tone="good">passed · {Math.round((check?.agreement ?? 0) * 100)}% agreed</Chip>
-                  ) : check && check.provider === data.marker?.provider && check.model === data.marker?.model ? (
-                    <Chip tone="warn">failed · {Math.round(check.agreement * 100)}% agreed</Chip>
-                  ) : (
-                    <Chip>not checked</Chip>
-                  )}
-                  {!lang.ready && check && lang.reason && <span className="mt-0.5 block text-xs text-ink-3">{lang.reason}</span>}
-                  {check?.sample_sentence && lang.ready && (
-                    <span lang={lang.language} className="mt-0.5 block truncate text-xs text-ink-3">
-                      Sample: {check.sample_sentence}
-                    </span>
-                  )}
-                </div>
-                <Button disabled={run.isPending} onClick={() => run.mutate(lang.language)}>
-                  {busy ? "Checking…" : lang.ready ? "Check again" : "Run the check"}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {run.isError && <p className="mt-2 text-sm text-red-200">{run.error.message}</p>}
-      {run.isSuccess && !run.data.passed && run.data.missed.length > 0 && (
-        <details className="mt-2 text-xs text-ink-3">
-          <summary className="cursor-pointer">Marks it got wrong ({run.data.missed.length})</summary>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {run.data.missed.map((m, i) => (
-              <li key={i}>
-                {m.word}: “{m.answer || "(blank)"}” should be {m.expected}, it said {m.got}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
   );
 }

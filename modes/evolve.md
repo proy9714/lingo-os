@@ -4,8 +4,7 @@ The weekly review, reasoned by you instead of the app's own model. Scripts measu
 
 1. Get the facts (writes nothing): `uv run --project backend lingo evolve-profile --dry-run --json`.
    For each language you get `metrics` (minutes by activity and modality, words saved and marked known, lookups,
-   items opened/finished/dropped, lookups per 1,000 words by difficulty band, tutor and shadowing numbers, Level Lab
-   results) and `context` (words being learned, grammar slips, recent corrections, the tutor's current style).
+   items opened/finished/dropped, lookups per 1,000 words by difficulty band, tutor and shadowing numbers) and `context` (words being learned, grammar slips, recent corrections, the tutor's current style).
 2. Write `data/proposals/evolve-<YYYY-MM-DD>.json` with this shape (one entry per language you have something to say about):
    ```json
    {"languages": {"de": {

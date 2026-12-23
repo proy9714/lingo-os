@@ -78,11 +78,10 @@ def _entries_file(folder: Path, name: str, items: list[dict[str, Any]]) -> str:
 
 def _normalise(value: Any) -> Any:
     """Leave out what legitimately differs: dictionary ranks (the computer's frequency lists) and word row numbers
-    (each device numbers its words itself), the tracker file's path (on the computer), and whether this device can run
-    the Level Lab test (only the computer can)."""
+    (each device numbers its words itself), and the tracker file's path (on the computer)."""
     if isinstance(value, dict):
         return {
-            k: _normalise(v) for k, v in value.items() if k not in {"tracker_path", "test"} and (k not in {"rank", "lexeme_id", "id"} or not isinstance(v, (int, type(None))))
+            k: _normalise(v) for k, v in value.items() if k not in {"tracker_path"} and (k not in {"rank", "lexeme_id", "id"} or not isinstance(v, (int, type(None))))
         }
     if isinstance(value, list):
         return [_normalise(v) for v in value]
@@ -194,6 +193,93 @@ ENGINE_READS = [
     ("GET", "/api/feed?lang=de&shelf=watch"),
     ("GET", "/api/feed?lang=de&shelf=watch&level=right"),
 ]
+# the suggestions as each ranks them itself, from the same history, wishes and measurements
+RANKED_READS = [
+    ("GET", "/api/feed?lang=de&shelf=watch&limit=60"),
+    ("GET", "/api/feed?lang=de&shelf=listen&limit=60"),
+    ("GET", "/api/feed?lang=de&shelf=read&limit=60"),
+    ("GET", "/api/recommend?lang=de&n=12"),
+    ("GET", "/api/continue?lang=de"),
+    ("GET", "/api/interests?lang=de"),
+    ("GET", "/api/taste?lang=de"),
+]
+
+
+def _make_a_library(client) -> None:  # noqa: ANN001
+    """Some sixty suggestions of every kind, and a few weeks of watching, liking, hiding and wishing."""
+    from datetime import timedelta
+
+    from app.timeutil import to_iso, utc_now
+
+    titles = ["Die Geschichte der Alpen", "Kochen mit Anna", "Nachrichten von heute", "Reise durch Island", "Interview mit einer Ärztin",
+              "Easy German {n}", "Wissen: Wie Vulkane entstehen", "Mein Alltag Vlog", "Dokumentation Wölfe", "Fußball am Samstag"]
+    kinds = [("youtube", "scraper", "youtube"), ("podcast_episode", "user_added", "podcast"), ("article", "scraper", "web")]
+    bands = [("i_plus_1", 0.94, 0.9), ("comfortable", 0.97, 0.6), ("stretch", 0.89, 0.55), ("too_easy", 0.99, 0.2), ("too_hard", 0.7, 0.05)]
+    now = utc_now()
+    with client.app.state.engine.begin() as conn:
+        ids = []
+        for n in range(66):
+            kind, origin, source = kinds[n % 3]
+            band, coverage, fit = bands[(n * 7) % 5 if n % 4 else 0]
+            meta = {"site": f"seite{n % 5}.de"} if kind == "article" else {"channel_level": "B1"} if n % 11 == 0 else {}
+            ids.append(conn.execute(
+                text("INSERT INTO content_items (language_code, type, title, creator, origin, source, external_id, status, analysis_status, duration_sec, "
+                     "word_count, published_at, metadata_json) VALUES ('de', :k, :t, :c, :o, :s, :e, 'candidate', 'done', :d, :w, :p, :m)"),
+                {"k": kind, "t": f"{titles[n % 10].format(n=n)} {chr(65 + n % 26)}{chr(97 + n // 3)}", "c": f"Kanal {n % 9}", "o": origin, "s": source, "e": f"lib{n}",
+                 "d": None if kind == "article" else 240 + 97 * (n % 13), "w": 300 + 40 * (n % 9) if kind == "article" else None,
+                 "p": to_iso(now - timedelta(days=n)), "m": json.dumps(meta)},
+            ).lastrowid)
+            conn.execute(
+                text("INSERT INTO content_scores (content_item_id, profile_version, coverage, expected_unknown, unknown_density, i1_score, band) "
+                     "VALUES (:i, 1, :c, 12, 1.5, :f, :b)"), {"i": ids[-1], "c": coverage, "f": fit - n / 1000, "b": band})
+        for n in range(0, 24, 2):
+            conn.execute(
+                text("INSERT INTO activity_sessions (language_code, activity, modality, tracking, started_at, active_seconds, content_item_id, title) "
+                     "VALUES ('de', 'video', 'listening', 'auto', :at, :s, :i, 'x')"),
+                {"at": to_iso(now - timedelta(days=n + 1)), "s": 20 + 45 * (n % 7), "i": ids[n]})
+        conn.execute(text("UPDATE content_items SET progress = 0.4, last_opened_at = :at WHERE id = :i"), {"at": to_iso(now - timedelta(days=2)), "i": ids[9]})
+    client.post(f"/api/content/{ids[30]}/dismiss", json={"reason": "channel"})
+    client.post(f"/api/content/{ids[31]}/dismiss", json={})
+    client.post(f"/api/content/{ids[33]}/opinion", json={"opinion": "like"})
+    client.post(f"/api/content/{ids[36]}/opinion", json={"opinion": "dislike"})
+    client.post("/api/recommend/seen", json={"ids": ids[40:50], "surface": "watch"})
+    client.put("/api/interests", json={"lang": "de", "kind": "subject", "name": "history", "wish": "more"})
+    client.put("/api/interests", json={"lang": "de", "kind": "format", "name": "news", "wish": "less"})
+
+
+@needs_node
+def test_the_phone_ranks_the_suggestions_as_the_computer(client, tmp_path: Path) -> None:
+    from app.sync import phone_packs
+
+    _make_a_library(client)
+    with client.app.state.engine.begin() as conn:
+        everything, _ = changelog.missing(conn, {}, limit=100_000)
+        suggestions = phone_packs.suggestions(conn, "de")
+    pack_file = tmp_path / "suggestions.json"
+    pack_file.write_text(json.dumps(suggestions["body"], ensure_ascii=False), encoding="utf-8")
+    got = PhoneDevice(tmp_path).run([
+        {"receive": _entries_file(tmp_path, "laptop.json", everything), "name": "received"},
+        {"pack": ["suggestions", "de", suggestions["version"], str(pack_file)]},
+        *[{"call": [m, p, None], "name": p} for m, p in RANKED_READS],
+    ])
+    assert not got["received"]["errors"], got["received"]["errors"][:3]
+
+    def rounded(value: Any) -> Any:  # a time a second later moves the last digit
+        if isinstance(value, dict):
+            return {k: rounded(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [rounded(v) for v in value]
+        return round(value, 2) if isinstance(value, float) else value
+
+    for method, path in RANKED_READS:
+        mine, theirs = got[path], client.request(method, path).json()
+        assert mine["status"] == 200, (path, mine)
+        for listed in ("items", "picks"):
+            if listed in theirs:
+                assert [i["title"] for i in mine["json"][listed]] == [i["title"] for i in theirs[listed]], path
+        assert rounded(_normalise(mine["json"])) == rounded(_normalise(theirs)), path
+    assert len(got[RANKED_READS[0][1]]["json"]["items"]) >= 8
+    assert got["/api/continue?lang=de"]["json"]["items"]
 
 
 @needs_node
@@ -228,7 +314,7 @@ def test_the_phones_engine_answers_as_the_computer(client, tmp_path: Path) -> No
         mine = got[path]
         assert mine["status"] == 200, (path, mine)
         assert _normalise(mine["json"]) == _normalise(client.request(method, path).json()), path
-    assert len(got["/api/feed?lang=de&shelf=watch"]["json"]["items"]) == 2
+    assert len(got["/api/feed?lang=de&shelf=watch"]["json"]["items"]) == 1  # the other one was watched for a while: never suggested again
     assert got["/api/level/de/overview"]["json"]["hours_estimate"]["basis"] == "chosen level"
     assert [i["id"] for i in got["/api/feed?lang=de&shelf=watch"]["json"]["items"]] == [i["id"] for i in client.get("/api/feed", params={"lang": "de", "shelf": "watch"}).json()["items"]]
 
@@ -241,7 +327,6 @@ def test_the_phone_gets_its_packs_only_when_they_changed(client) -> None:
     with client.app.state.engine.connect() as conn, client.app.state.dict_engine.connect() as dict_conn:
         first = phone_packs.packs(cfg, conn, dict_conn, "de", {})
         assert first["suggestions"]["version"] and first["suggestions"]["body"]["columns"][0] == "gid"
-        assert "level" not in first  # the Level Lab test runs on the computer only: the phone gets no word pool
         again = phone_packs.packs(cfg, conn, dict_conn, "de", {n: (p or {}).get("version") for n, p in first.items()})
         assert again["suggestions"] is None
 

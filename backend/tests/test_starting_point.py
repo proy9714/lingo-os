@@ -19,11 +19,10 @@ def _vocab(client) -> int:
 
 def test_choosing_a_level_sets_the_starting_estimate(client) -> None:
     before = _vocab(client)
+    assert client.put("/api/languages/de/level", json={"level": "Z9"}).status_code == 422
     state = client.put("/api/languages/de/level", json={"level": "B2"}).json()
     assert state["self_level"] == "B2" and state["has_start"]
     assert _vocab(client) > before and _vocab(client) >= 4000  # B2 ≈ 4,700 words, blended with what you watched
-    assert client.put("/api/languages/de/level", json={"level": "Z9"}).status_code == 422
-    assert client.put("/api/languages/de/level", json={"level": None}).json()["self_level"] is None
     with client.app.state.engine.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM jobs WHERE kind = 'rescore'")).scalar() >= 1
 
@@ -114,5 +113,3 @@ def test_a_chosen_level_moves_the_roadmap_estimate(client) -> None:
     assert est["level"] > before["level"] and est["words_prior"] == 2700
     overview = next(e for e in client.get("/api/stats/overview").json()["languages"] if e["language"] == "es")
     assert overview["estimate"]["basis"] == "chosen level"
-    client.put("/api/languages/es/level", json={"level": None})
-    assert client.get("/api/level/es/overview").json()["hours_estimate"]["basis"] == "hours only"

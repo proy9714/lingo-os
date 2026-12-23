@@ -34,6 +34,14 @@ export function forget(id: number) {
   GONE.add(id);
 }
 
+/** It's back (an Undo, or hiding it failed). */
+export function unforget(id: number) {
+  GONE.delete(id);
+}
+
+/** What's left of a list without what you just dismissed or finished. */
+export const withoutGone = <T extends { id: number }>(items: T[]): T[] => items.filter((item) => !GONE.has(item.id));
+
 /** Start every list from the API's ranking again (the learner's level changed, say). */
 export function resetOrders() {
   ORDERS.clear();

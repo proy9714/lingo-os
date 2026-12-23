@@ -12,7 +12,7 @@
 import initSqlJs from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 
-import { hubCall, isNativeApp, lostConnection, onReachability, remoteConfig, stillThere, useSyncState } from "../sync/remote";
+import { hubCall, isNativeApp, lostConnection, onReachability, remoteConfig, stillThere, useSyncState, withTimeout } from "../sync/remote";
 import { beginProgress, cancelProgress, endProgress, progressMessage, setProgress } from "../sync/progress";
 import { allPacks, getPack } from "../sync/packs";
 import { LANGUAGE_CATALOG } from "../generated/languages.ts";
@@ -24,6 +24,7 @@ import { dictionaryStates, installDictionary, lookupHere } from "./langstore.ts"
 import { applyRanks } from "./content-routes.ts";
 import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
 import { hasInternet, onMobileData } from "../sync/network";
+import { missingItems, toLocalIds } from "./item-ids.ts";
 import * as backups from "./backup.ts";
 import { putSetting, setting } from "./router.ts";
 import { openFolder, type FolderFile } from "../sync/folder";
@@ -118,11 +119,29 @@ function scheduleSave(db: LocalDb) {
   }, 1500);
 }
 
-/** The copy, opened (and migrated) once. */
+const OPEN_MS = 45_000;
+
+/** The copy, opened (and migrated) once. A failed opening isn't remembered: the next request tries again; one that
+ * hangs is reported after a while instead of leaving every page loading. */
 export function open(): Promise<LocalDb> {
-  opening ??= (async () => {
+  if (!opening) {
+    const started = openCopy();
+    opening = started;
+    started.catch(() => {
+      if (opening === started) opening = null;
+    });
+  }
+  return withTimeout(opening, OPEN_MS).catch((error: unknown) => {
+    const why = error instanceof Error && error.message !== "timed out" ? ` (${error.message})` : "";
+    throw new LocalApiError(0, `Your data on this phone couldn't be opened${why}. Close the app completely and open it again.`);
+  });
+}
+
+function openCopy(): Promise<LocalDb> {
+  return (async () => {
     const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-    const db = new LocalDb(new SQL.Database(await load().catch(() => undefined)));
+    // (a read that fails must stop here: opening an empty copy instead would then be saved over yours)
+    const db = new LocalDb(new SQL.Database(await load()));
     migrate(db, MIGRATIONS);
     preparePacks(db);
     start(db, device(db) || newDevice());
@@ -130,7 +149,6 @@ export function open(): Promise<LocalDb> {
     db.onWrite = () => scheduleSave(db); // changes reach the computer at the next sync (on connect, or Sync now)
     return db;
   })();
-  return opening;
 }
 
 let lastKick = 0;
@@ -210,23 +228,27 @@ function ensureRanks(db: LocalDb, lang: string): Promise<void> {
 
 const saved = async (id: number) => Boolean(await getPack(id).catch(() => null));
 
-/** Answer a request from the copy, or say it can't (undefined): the request then goes to the computer.
+/** Answer a request from the copy, or say it can't (undefined): the request then goes to the paired computer, if there
+ * is one. The phone answers everything it can itself, whether or not a computer is in reach: the two only meet when
+ * they sync (docs/PEERS.md). Only until the first sync has brought your study over does the computer answer for it.
  * `offline`: the computer just couldn't be reached. */
 export async function localAnswer(
   method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null, offline = false,
 ): Promise<{ data: unknown } | undefined> {
   const alone = standalone();
-  const where = { alone, offline: offline || useSyncState.getState().online === false };
+  const unreachable = offline || useSyncState.getState().online === false;
+  const itself = alone || unreachable || firstSyncDone();
+  const where = { alone, offline: itself };
   if (!handles(method, path, where)) return undefined;
-  const db = await ready(where.offline);
+  const db = await ready(unreachable);
   if (!db) return undefined;
   const lang = query.get("lang") ?? body?.lang;
-  if ((alone || where.offline) && typeof lang === "string" && LANGUAGE_CODES.has(lang)) await ensureRanks(db, lang).catch(() => undefined);
+  if (itself && typeof lang === "string" && LANGUAGE_CODES.has(lang)) await ensureRanks(db, lang).catch(() => undefined);
   try {
     const current = opening;
     return {
       data: await answer(db, method, path, query, body, {
-        dictionary, dictionaries, saved, alone, offline: where.offline,
+        dictionary, dictionaries, saved, alone, offline: itself,
         ranks: (code) => ensureRanks(db, code).catch(() => undefined), // without one: found, but with no level
         internet: hasInternet, mobileData: onMobileData, live: () => opening === current && !restoring && wanted(),
       }),
@@ -243,6 +265,15 @@ export async function gidOf(itemId: number): Promise<string | null> {
   const db = await open();
   const gid = db.value<string>("SELECT gid FROM content_items WHERE id = ?", [itemId]);
   return gid ?? null;
+}
+
+/** An answer from the computer with this copy's own item numbers in it (local/item-ids.ts). An item that isn't here
+ * yet arrives with a sync, which is done at most once per answer. */
+export async function withLocalIds<T>(path: string, data: T): Promise<T> {
+  const db = await ready();
+  if (!db) return data;
+  if (missingItems(db, data) && !syncing) await syncNow().catch(() => undefined);
+  return toLocalIds(db, path, data);
 }
 
 let syncing: Promise<void> | null = null;
@@ -358,7 +389,7 @@ export const isSyncing = () => syncing !== null;
 
 type Call = <T>(path: string, message: Record<string, unknown>, timeoutMs: number) => Promise<T>;
 
-/** Ask the computer for the packs this copy lacks or that changed (frequency list, Level Lab words, suggestions). */
+/** Ask the computer for the packs this copy lacks or that changed (frequency list, suggestions). */
 async function fetchPacks(db: LocalDb, call: Call): Promise<void> {
   const codes = db.rows("SELECT code FROM languages WHERE enabled = 1").map((r) => String(r[0]));
   for (const [i, lang] of codes.entries()) {

@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -31,15 +32,10 @@ export function HelpPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4 px-1 pt-1">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight md:text-[34px]">Help</h1>
-          <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-2">
-            Lingo OS helps you learn a language by watching, listening to and reading things you enjoy, at the right level. It
+      <PageHeader title={"Help"} intro={<>Lingo OS helps you learn a language by watching, listening to and reading things you enjoy, at the right level. It
             picks what to do next, makes every word clickable, counts your time, and gets better at choosing for you the more
-            you use it. Everything stays on this computer.
-          </p>
-        </div>
+            you use it. Everything stays on this computer.</>} />
+      <div className="flex flex-col gap-4 px-1 phone:px-0">
         <label className="flex max-w-xl items-center gap-2 rounded-2xl border border-white/12 bg-black/25 px-4">
           <span aria-hidden="true" className="text-ink-3">
             ⌕
@@ -53,7 +49,7 @@ export function HelpPage() {
             className="min-h-12 w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
           />
         </label>
-      </header>
+      </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
         <nav aria-label="Help topics" className="lg:sticky lg:top-4 lg:self-start">
@@ -146,7 +142,7 @@ function Code({ children }: { children: ReactNode }) {
   return <code className="rounded bg-black/40 px-1.5 py-0.5 text-[13px] text-ink">{children}</code>;
 }
 
-function Go({ to, hash, children }: { to: "/" | "/watch" | "/listen" | "/read" | "/downloads" | "/manga" | "/speak" | "/words" | "/grammar" | "/level" | "/settings" | "/reports" | "/connect"; hash?: string; children: ReactNode }) {
+function Go({ to, hash, children }: { to: "/" | "/watch" | "/listen" | "/read" | "/downloads" | "/manga" | "/speak" | "/words" | "/grammar" | "/settings" | "/reports" | "/connect"; hash?: string; children: ReactNode }) {
   return (
     <Link to={to} hash={hash} className="font-semibold text-accent hover:underline">
       {children}
@@ -286,9 +282,8 @@ const TOPICS: Topic[] = [
               Everything (suggestions, words, time, level) is kept separately for each language, and the colours change with it.
             </>,
             <>
-              <strong className="text-ink">Take the test</strong> (optional, about 15 minutes, on the computer with an AI set up):{" "}
-              <Go to="/level">Level</Go> → Test.
-              Without it the app guesses your level from your hours, which is rougher.
+              <strong className="text-ink">Say where you are</strong>: a new language asks for your level once. After that the app
+              works it out from what you watch and read, so you never have to update it.
             </>,
             <>
               <strong className="text-ink">Bring in your history</strong> (optional): <Go to="/settings">Settings</Go> → Immersion
@@ -459,8 +454,8 @@ const TOPICS: Topic[] = [
               as harder than its words alone say.
             </>,
             <>
-              <strong className="text-ink">Carrying on.</strong> Books and articles you've started, and the next episode of a series
-              you're following, come first.
+              <strong className="text-ink">Carrying on.</strong> The next episode of a series you're following moves up. What you've
+              started and not finished waits in its own row on Today, <em>Continue</em>.
             </>,
           ]}
         </Bullets>
@@ -501,6 +496,7 @@ const TOPICS: Topic[] = [
               A few things above your level are placed on purpose, marked <strong>Challenge</strong>, and now and then something easy
               (<strong>Easy practice</strong>). The level filter (Easy · Just right · Hard) shows any of them on their own.
             </>,
+            "Subjects and kinds of content follow how you spend your time, and none fills the list. A series or a daily news show takes one place, not ten.",
             "On Today, when little of your daily goal is left, things that fit the time left come first.",
           ]}
         </Bullets>
@@ -508,10 +504,14 @@ const TOPICS: Topic[] = [
         <H3>What is never suggested</H3>
         <Bullets>
           {[
-            "Videos you've watched, in the app or in your Immersion Tracker history (matched by link or title, so re-uploads are caught too).",
-            "Anything you've finished or marked as already watched or read.",
+            "Anything you've watched, read or heard, even just a minute of it, in the app or in your Immersion Tracker history. Other copies of it are caught too, by title and by what is said in them.",
+            "Anything you've marked as already watched, heard or read.",
             <>
               Anything you gave a thumbs down, or marked <em>Not interested</em> (the × on a card).
+            </>,
+            <>
+              Channels, subjects and kinds of content you set to <strong>Never</strong> in <Go to="/settings">Settings</Go> → Your
+              interests.
             </>,
           ]}
         </Bullets>
@@ -541,8 +541,13 @@ const TOPICS: Topic[] = [
           Once a day the app checks which suggestions you actually opened and finished, and adjusts how much each of the reasons
           above counts for you. If you always go for videos that bring back your words and skip the ones packed with new words,
           bringing words back starts to count for more. A handful of clicks only nudges it; it takes many to change it a lot.
-          The card <em>What your suggestions learned</em> on Today shows what it has picked up so far. All of this happens on
-          your own computer.
+          The card <em>What your suggestions learned</em> on Today shows what it has picked up so far. Your history
+          stays on your own devices.
+        </p>
+        <p>
+          You don't have to wait for it to learn: <Go to="/settings">Settings</Go> → <strong>Your interests</strong> lets you ask for
+          more or less of a subject or kind of content, or never, and choose between familiar and surprising suggestions. It counts
+          at once.
         </p>
         <Tip>
           Want more right now? Scroll to the end of the list on Watch or Read and press <strong>Find more now</strong>. To turn the
@@ -599,15 +604,17 @@ const TOPICS: Topic[] = [
             ["Marked as already watched or read, without doing it here", "some-for"],
             ["Opened it and left almost at once", "some-against"],
             ["Scrolled past its card again and again", "some-against"],
-            ["👎 Thumbs down, or × Not interested", "strong-against"],
+            ["× Not interested, without saying why", "some-against"],
+            ["👎 Thumbs down", "strong-against"],
           ]}
         />
         <H3>The other buttons</H3>
         <Bullets>
           {[
             <>
-              <strong className="text-ink">× Not interested</strong> (on a card, before you open it): hides it for good and counts
-              like a thumbs down.
+              <strong className="text-ink">× Not interested</strong> (on a card, before you open it): hides it for good. Press{" "}
+              <strong className="text-ink">Why?</strong> in the message that follows to stop the whole channel, see less of its subject
+              or kind, or say it looked too hard or too easy.
             </>,
             <>
               <strong className="text-ink">✓ Already watched / Already read</strong> on a card, or{" "}
@@ -921,26 +928,24 @@ const TOPICS: Topic[] = [
   {
     id: "level",
     title: "Your level",
-    summary: "Always shown as a range, because no test is exact.",
-    keywords: "level lab test vocabulary reading estimate range cefr jlpt hours",
+    summary: "Always shown as a range, because no estimate is exact.",
+    keywords: "level estimate best guess range cefr jlpt hours comfortable rating change exam",
     body: (
       <>
         <p>
-          Before you take the test, your level is estimated from your hours, which is a rough guide. <Go to="/level">Level</Go> (the Level
-          Lab) has one test you take yourself on the computer, in about 15 minutes. It needs an AI to mark your answers: choose one in
-          Settings → AI and run its check for the Level Lab first.
+          You choose a level once, when you start a language. From then on the app keeps its own best guess, shown under{" "}
+          <Go to="/settings" hash="start">Settings</Go> → Your level, and there is nothing to set: it moves as you do.
         </p>
         <Bullets>
           {[
-            "Three parts, easy words first: pick the meaning of each word, type what words mean, then translate a few short sentences. No grammar questions.",
-            "Each next word is the one that narrows your result the most. It stops once the range is narrow and your band is settled, or at 100 questions.",
-            "A few made-up words are mixed in to see how often you guess, and how quickly you answer counts a little.",
-            "It gives your vocabulary size, your CEFR band (and JLPT for Japanese) and how well you read words in context.",
+            "It looks at the videos, episodes and texts you were comfortable with: the ones you finished, and most of all the ones you rated Very easy, Easy or Just right.",
+            "What you do now counts more than what you did months ago, and it needs a few of them before it moves away from your starting level.",
+            "Until then it goes on the level you chose (or an exam you passed) and the hours you've put in since.",
           ]}
         </Bullets>
         <p>
-          Results are ranges, for example “90% likely 3,800–4,900 words”. They set how hard your suggestions are. The weekly review then
-          nudges this a little at a time, based on what you actually did.
+          It is always a range with how sure the app is, for example “A2 to B1, fairly sure”. It sets how hard your suggestions are; the
+          weekly review nudges that a little at a time. If it looks wrong, rate a few things you've watched or read.
         </p>
       </>
     ),
@@ -1128,7 +1133,7 @@ const TOPICS: Topic[] = [
               shared folder instead (the sync screen: the link under Settings → <em>Sync with your computer</em>).
             </>,
             <>
-              Paired, the phone still answers from its own copy. While the computer is in reach it also asks it for what the phone
+              Paired or not, the phone answers its own screens from its own copy. While the computer is in reach it also asks it for what the phone
               can't do yet (below).
             </>,
           ]}
@@ -1137,9 +1142,8 @@ const TOPICS: Topic[] = [
         <H3>Not on the phone yet (being built)</H3>
         <Bullets>
           {[
-            "Ranking suggestions by your taste, going through whole YouTube channels, searching for playlists, and working out a podcast episode's level: a paired computer does those. The phone orders what it finds by your level.",
+            "Going through whole YouTube channels, searching for playlists, and working out a podcast episode's level: a paired computer does those.",
             "Saving podcast episodes to listen offline: a computer saves them for now.",
-            "The Level Lab test: it runs on the computer, with the AI that marks it. Its result reaches the phone with the next sync.",
             "AI explanations and the tutor: they use the AI set up on a computer.",
             "Shadowing: your recordings are kept and scored on a computer for now.",
             "Adding books, PDFs and manga: a computer adds them. Videos, texts, web articles, .txt files and podcasts the phone adds itself.",
@@ -1277,15 +1281,15 @@ const TOPICS: Topic[] = [
         </Faq>
         <Faq q="Suggestions are too easy or too hard">
           <p>
-            Take the test in <Go to="/level">Level</Go>: it is much more precise than the estimate from hours. Then rate a few
+            Rate a few
             things you've watched or read (Very easy … Very hard): each rating moves your "just right" level at once. Marking
             words as Known or Learning while you watch also helps, and the weekly review adjusts difficulty a little each week.
           </p>
         </Faq>
         <Faq q="I keep seeing a channel or topic I don't like">
           <p>
-            Press <strong>×</strong> (Not interested) on its cards, or 👎 at the top of one you opened. Each one counts strongly
-            against that channel, topic and format, so it comes up less and less. A 👍 on things you do like helps just as much
+            Press <strong>×</strong> (Not interested) on its cards, or 👎 at the top of one you opened. Then press <strong>Why?</strong> to
+            never see that channel again, or to see less of the subject or kind of content. A 👍 on things you do like helps just as much
             in the other direction.
           </p>
         </Faq>

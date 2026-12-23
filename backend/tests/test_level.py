@@ -1,214 +1,147 @@
+"""The app's best guess of your level: where you started, the hours since, and the content you're comfortable with."""
+
 from __future__ import annotations
 
+from sqlalchemy import text
 
-def test_the_level_lab_offers_only_the_vocabulary_test(client) -> None:
-    for path in ("/api/level/de/ctest/start", "/api/level/de/dictation/start", "/api/level/de/speaking/start"):
-        assert client.post(path).status_code in (404, 405)
-    overview = client.get("/api/level/de/overview").json()
-    assert "ctest_available" not in overview and "dictation_available" not in overview
-
-
-def test_vocab_test_needs_a_dictionary(client) -> None:
-    response = client.post("/api/level/es/vocab/start")
-    assert response.status_code == 422 and "dictionary" in response.json()["detail"]
+from app.engine.evidence import blend_with_start, comfortable_vocabulary
+from app.engine.profile import get_profile, level_guess, sync_language
+from app.engine.vocab_model import expected_vocabulary, p_known, solve_r50
 
 
-def test_starting_profile_comes_from_hours(client) -> None:
-    profile = client.get("/api/level/de/overview").json()["profile"]
-    assert profile["measured"] is False and profile["vocab_size"] >= 100
+def test_p_known_falls_with_rank() -> None:
+    assert p_known(10, 1000) > 0.99
+    assert abs(p_known(1000, 1000) - 0.5) < 1e-9
+    assert p_known(20_000, 1000) < 0.01
+    assert p_known(None, 1000) < p_known(40_000, 1000)
 
 
-# ------------------------------------------------------------------ a fake AI, and a fixture word bank
+def test_solve_r50_inverts_expected_vocabulary() -> None:
+    for words in (500, 2_000, 8_000):
+        r50 = solve_r50(words)
+        assert abs(expected_vocabulary(r50) - words) / words < 0.01
 
 
-def _verdict(req) -> str:
-    """The fake marker: the known mark for the check's cases; in a test, a typed or translated meaning is right when
-    it names the word's fixture meaning ('meaning 800' for wort800)."""
-    import json
-    import re
-
-    from app.level.check_cases import CASES
-
-    prompt = req.prompt
-    field = lambda name: re.search(rf"^{name}: (.*)$", prompt, re.M).group(1)  # noqa: E731
-    if '"verdict": "right" | "partial" | "wrong"' in prompt:
-        word, answer = field("Word").split(" (read ")[0], field("Learner's answer")
-        for case in (c for cases in CASES.values() for c in cases["typed"]):
-            if case[0] == word and case[3] == answer:
-                return json.dumps({"verdict": case[4], "reason": "known"})
-        rank = word.removeprefix("wort")
-        return json.dumps({"verdict": "right" if f"meaning {rank}" in answer else "wrong"})
-    if "Words to judge:" in prompt:
-        sentence, words, answer = field("Sentence"), field("Words to judge").split(", "), field("Learner's translation")
-        for case in (c for cases in CASES.values() for c in cases["sentences"]):
-            if case[0] == sentence and case[3] == answer:
-                return json.dumps({"words": [{"word": w, "verdict": v} for w, v in zip(case[2], case[4])]})
-        return json.dumps({"words": [{"word": w, "verdict": "right" if f"meaning {w.removeprefix('wort')}" in answer else "wrong"}
-                                     for w in words]})
-    if "Target words" in prompt:
-        words = re.findall(r"^- (\S+?)(?: \(.*\))?: ", prompt, re.M)
-        return json.dumps({"sentence": f"Heute sehe ich {' und '.join(words)} im Park.", "translation": "Today I see them."})
-    return json.dumps({"ok": True, "word": "Hallo"})
+def _watched(client, rank: int, *, n: int, seconds: int = 1200) -> list[int]:
+    """`n` analysed German videos whose words all have about this frequency rank, each watched to the end."""
+    ids = []
+    with client.app.state.engine.begin() as conn:
+        for i in range(n):
+            item = conn.execute(
+                text("INSERT INTO content_items (language_code, type, title, origin, source, external_id, duration_sec, word_count, analysis_status) "
+                     "VALUES ('de', 'youtube', :t, 'user_added', 'youtube', :t, :s, 100, 'done') RETURNING id"),
+                {"t": f"v{rank}-{i}", "s": seconds},
+            ).scalar_one()
+            conn.execute(text("INSERT INTO content_analysis (content_item_id, token_count, unique_lemmas, text_source, analyzer_version) VALUES (:i, 100, 1, 'captions', 'test')"), {"i": item})
+            conn.execute(text("INSERT OR IGNORE INTO lexemes (language_code, lemma, reading, freq_rank) VALUES ('de', :w, '', :r)"),
+                         {"w": f"wort{rank}", "r": rank})
+            conn.execute(text("INSERT INTO content_lemmas (content_item_id, lexeme_id, count) SELECT :i, id, 100 FROM lexemes WHERE lemma = :w"),
+                         {"i": item, "w": f"wort{rank}"})
+            conn.execute(
+                text("INSERT INTO content_scores (content_item_id, profile_version, coverage, expected_unknown, i1_score, band, estimated) "
+                     "VALUES (:i, 1, 0.9, 5, 0.9, 'i_plus_1', 0)"), {"i": item})
+            conn.execute(
+                text("INSERT INTO activity_sessions (language_code, activity, modality, tracking, content_item_id, started_at, ended_at, active_seconds, "
+                     "is_baseline, client_uuid) VALUES ('de', 'video', 'listening', 'auto', :i, '2020-01-02T10:00:00.000Z', '2020-01-02T10:20:00.000Z', :s, 0, :u)"),
+                {"i": item, "s": seconds, "u": f"u{rank}-{i}"})
+            ids.append(item)
+    return ids
 
 
-def _fake_ai(client, monkeypatch):
-    from app.ai.config import parse_ai_config
-    from app.ai.gateway import Gateway
-    from app.level import grading
-
-    tasks = {t: {"use": "cloud", "model": "fake-1"} for t in ("level.grade", "level.sentence", "lookup.context_gloss")}
-    gateway = Gateway(parse_ai_config({"providers": {"cloud": {"kind": "fake"}}, "tasks": tasks}), client.app.state.engine)
-    gateway.providers["cloud"].script = _verdict
-    client.app.state.ai = gateway
-    monkeypatch.setattr(grading, "check_sentence", lambda *_a: (True, []))  # the fixture has no German analyser model
-    return gateway
+def _size(client) -> float:
+    with client.app.state.engine.connect() as conn:
+        return get_profile(conn, "de")["vocab_size"]
 
 
-def _word_bank(cfg, monkeypatch, tmp_path, pseudo: str | None = "Blarfen") -> None:
-    from app.db.engine import make_engine
-    from app.dictionary.yomitan import import_dictionary
-    from app.level import items as item_source
-    from yomitan_fixture import GERMAN_ROWS, make_zip
-
-    with make_engine(cfg.dict_db_path).begin() as dict_conn:
-        import_dictionary(dict_conn, make_zip(tmp_path / "de.zip", "de", GERMAN_ROWS, "wty-de-en"))
-    # The fixture dictionary is tiny: stand in for the word bank (words at the asked rank, meanings named after them).
-    monkeypatch.setattr(item_source, "candidate_near", lambda _d, _l, target, used, **_: next(
-        item_source.Candidate(r, f"wort{r}", "", f"meaning {r}", "n") for r in range(int(target), 60_000)
-        if f"wort{r}" not in used))
-    monkeypatch.setattr(item_source, "distractors", lambda *_a, **_k: ["wrong one", "wrong two", "wrong three"])
-    monkeypatch.setattr(item_source, "pseudo_word", lambda *_a: pseudo)
-    monkeypatch.setattr(item_source, "pseudo_options", lambda *_a, **_k: ["a", "b", "c", "d"])
+def test_the_level_is_a_range_with_a_confidence(client) -> None:
+    client.put("/api/languages/de/level", json={"level": "B1"})
+    body = client.get("/api/level/de/overview").json()
+    guess = body["guess"]
+    assert guess["words_low"] < guess["words"] < guess["words_high"] and 0 < guess["confidence"] < 0.6
+    assert (guess["level_low"], guess["level"], guess["level_high"]) == ("A2", "B1", "B2")
+    assert guess["start_kind"] == "level" and guess["start_label"] == "B1"
+    assert "test" not in body and "history" not in body
+    japanese = client.get("/api/level/ja/overview").json()["guess"]
+    assert japanese["alt_low"] and japanese["start_kind"] == "hours"
 
 
-def test_without_a_checked_ai_the_level_lab_is_locked(client, cfg, monkeypatch, tmp_path) -> None:
-    _word_bank(cfg, monkeypatch, tmp_path)
-    test = client.get("/api/level/de/overview").json()["test"]
-    assert test["ready"] is False and "AI" in test["reason"]
-    response = client.post("/api/level/de/vocab/start")
-    assert response.status_code == 409 and "AI" in response.json()["detail"]
-
-    _fake_ai(client, monkeypatch)  # an AI, but not checked yet
-    test = client.get("/api/level/de/overview").json()["test"]
-    assert test["ready"] is False and "Check" in test["reason"]
-    assert client.post("/api/level/de/vocab/start").status_code == 409
+def test_there_is_no_test_to_take(client) -> None:
+    for path in ("/api/level/de/vocab/start", "/api/level/de/check", "/api/level/vocab/1/answer"):
+        assert client.post(path, json={}).status_code in (404, 405)
 
 
-def test_the_marking_check_unlocks_the_level_lab_for_that_model(client, cfg, monkeypatch, tmp_path) -> None:
-    _word_bank(cfg, monkeypatch, tmp_path)
-    gateway = _fake_ai(client, monkeypatch)
-    check = client.post("/api/level/de/check").json()
-    assert check["passed"] is True and check["agreement"] == 1.0 and check["verdicts"] == 16
-    assert check["sentence_ok"] is True and check["state"]["ready"] is True
-    listed = client.get("/api/level/check").json()
-    assert next(x for x in listed["languages"] if x["language"] == "de")["ready"] is True
-
-    # a marker that gets the false friends wrong fails, and the lock says why
-    def lenient(req) -> str:
-        out = _verdict(req)
-        return out.replace('"wrong"', '"right"')
-    gateway.providers["cloud"].script = lenient
-    failed = client.post("/api/level/de/check").json()
-    assert failed["passed"] is False and failed["agreement"] < 0.9
-    assert "agreed with" in client.get("/api/level/de/overview").json()["test"]["reason"]
+def test_a_level_is_chosen_once(client) -> None:
+    assert client.get("/api/languages/de/start").json()["can_choose_level"]
+    first = client.put("/api/languages/de/level", json={"level": "A2"}).json()
+    assert first["self_level"] == "A2" and not first["can_choose_level"]
+    assert client.put("/api/languages/de/level", json={"level": "A2"}).status_code == 200  # the same request, sent again
+    changed = client.put("/api/languages/de/level", json={"level": "C1"})
+    assert changed.status_code == 409 and "once" in changed.json()["detail"]
+    assert client.put("/api/languages/de/level", json={"level": None}).status_code == 422
+    assert client.get("/api/languages/de/start").json()["self_level"] == "A2"
 
 
-def test_vocab_test_flow(client, cfg, monkeypatch, tmp_path) -> None:
-    """Multiple choice, typed meanings and translations; the result is a range with a knowledge curve and the words,
-    saved to the profile."""
-    import random as _random
-
-    _word_bank(cfg, monkeypatch, tmp_path)
-    _fake_ai(client, monkeypatch)
-    assert client.post("/api/level/de/check").json()["passed"] is True
-
-    step = client.post("/api/level/de/vocab/start").json()
-    test_id = step["assessment_id"]
-    rng = _random.Random(1)
-    knows = lambda rank: rng.random() < 1 / (1 + (rank / 2_000) ** 2.5)  # noqa: E731
-    kinds: list[str] = []
-    while not step["done"]:
-        item = step["item"]
-        kinds.append(item["kind"])
-        assert "correct" not in item and "meanings" not in item and "translation" not in item
-        body: dict = {"item_id": item["id"], "ms": 2500}
-        if item["kind"] == "choice":
-            assert len(item["options"]) == 4
-            if item["word"] != "Blarfen":  # an honest "I don't know" for the made-up word
-                rank = int(item["word"].removeprefix("wort"))
-                body["choice"] = item["options"].index(f"meaning {rank}") if knows(rank) else None
-        elif item["kind"] == "typed":
-            rank = int(item["word"].removeprefix("wort"))
-            body["text"] = f"meaning {rank}" if knows(rank) else rng.choice(["", "banana"])
-        else:
-            words = [w for w in item["sentence"].split() if w.startswith("wort")]
-            body["text"] = "Today I see " + " and ".join(f"meaning {w.removeprefix('wort')}" if knows(int(w.removeprefix("wort")))
-                                                          else "something" for w in words)
-        response = client.post(f"/api/level/vocab/{test_id}/answer", json=body)
-        assert response.status_code == 200, response.text
-        step = response.json()
-        assert len(kinds) <= 110
-    assert kinds[:15].count("choice") >= 15 and "typed" in kinds and "sentence" in kinds
-    assert kinds.index("typed") < kinds.index("sentence")
-    result = step["result"]
-    assert result["low"] <= result["vocabulary"] <= result["high"]
-    assert 500 < result["vocabulary"] < 8_000
-    assert len(result["curve"]) == 6 and result["curve"][0]["known"] > result["curve"][-1]["known"]
-    assert set(result["by_kind"]) == {"choice", "typed", "sentence"}
-    assert {w["outcome"] for w in result["words"]} <= {"knew", "worked out", "missed", "didn't know", "partly", "understood"}
-    assert result["precision"]["stop"] in {"precise", "cap"} and result["pseudo_claimed"] == 0
-    assert result["marker"]["model"] == "fake-1" and 0 < result["marker_error"] < 0.1
-
-    overview = client.get("/api/level/de/overview").json()
-    assert overview["profile"]["measured"] is True
-    assert overview["skills"]["vocabulary"]["result"]["curve"]
-    # answering after the end is refused
-    assert client.post(f"/api/level/vocab/{test_id}/answer", json={"item_id": 1, "choice": 0}).status_code == 422
+def test_after_an_hour_of_use_the_app_works_the_level_out_itself(client) -> None:
+    _watched(client, 1000, n=4)
+    assert not client.get("/api/languages/de/start").json()["can_choose_level"]
+    assert client.put("/api/languages/de/level", json={"level": "C1"}).status_code == 409
 
 
-def test_vocab_test_ended_early_saves_nothing(client, cfg, monkeypatch, tmp_path) -> None:
-    _word_bank(cfg, monkeypatch, tmp_path, pseudo=None)
-    _fake_ai(client, monkeypatch)
-    assert client.post("/api/level/de/check").json()["passed"] is True
-
-    step = client.post("/api/level/de/vocab/start").json()
-    test_id = step["assessment_id"]
-    for _ in range(3):
-        step = client.post(f"/api/level/vocab/{test_id}/answer", json={"item_id": step["item"]["id"], "choice": None}).json()
-    finished = client.post(f"/api/level/vocab/{test_id}/finish").json()
-    assert finished["abandoned"] is True
-    assert client.get("/api/level/de/overview").json()["profile"]["measured"] is False
-
-
-def test_when_the_ai_cannot_mark_nothing_is_saved_and_the_answer_can_be_sent_again(client, cfg, monkeypatch, tmp_path) -> None:
-    from app.ai.providers import ProviderError
-
-    _word_bank(cfg, monkeypatch, tmp_path, pseudo=None)
-    gateway = _fake_ai(client, monkeypatch)
-    assert client.post("/api/level/de/check").json()["passed"] is True
-    step = client.post("/api/level/de/vocab/start").json()
-    test_id = step["assessment_id"]
-    while step["item"]["kind"] == "choice":
-        step = client.post(f"/api/level/vocab/{test_id}/answer", json={"item_id": step["item"]["id"], "choice": None}).json()
-
-    def down(_req):
-        raise ProviderError("overloaded")
-    gateway.providers["cloud"].script = down
-    body = {"item_id": step["item"]["id"], "text": "banana"}
-    failed = client.post(f"/api/level/vocab/{test_id}/answer", json=body)
-    assert failed.status_code == 503 and "Send it again" in failed.json()["detail"]
-    gateway.providers["cloud"].script = _verdict
-    assert client.post(f"/api/level/vocab/{test_id}/answer", json=body).status_code == 200
+def test_finding_things_easy_raises_the_guess_and_hard_lowers_it(client, cfg) -> None:
+    client.put("/api/languages/de/level", json={"level": "A2"})
+    items = _watched(client, 2000, n=6)
+    with client.app.state.engine.begin() as conn:
+        sync_language(conn, cfg, "de")
+    unrated = _size(client)
+    assert unrated > 1500  # videos that need 2,000 words, watched to the end, pull A2 (1,500) up a little
+    for item in items:
+        assert client.put(f"/api/content/{item}/difficulty", json={"value": 1}).status_code == 200
+    easy = _size(client)
+    assert easy > unrated
+    for item in items:
+        client.put(f"/api/content/{item}/difficulty", json={"value": 5})
+    assert _size(client) < 1500 < easy
+    guess = client.get("/api/level/de/overview").json()["guess"]
+    assert guess["items_used"] == guess["items_rated"] == 6 and guess["confidence"] > 0.2
 
 
-def test_typed_answers_matching_the_dictionary_need_no_ai() -> None:
-    from app.level.grading import dictionary_match, is_blank
+def test_time_since_you_chose_a_level_moves_it_on(client, cfg) -> None:
+    client.put("/api/languages/de/level", json={"level": "A2"})
+    before = _size(client)
+    with client.app.state.engine.begin() as conn:
+        conn.execute(text("UPDATE app_settings SET updated_at = '2025-01-01T00:00:00.000Z' WHERE key = 'self_level.de'"))
+        conn.execute(text("INSERT INTO activity_sessions (language_code, activity, modality, tracking, started_at, ended_at, active_seconds, is_baseline, "
+                          "client_uuid) VALUES ('de', 'video', 'listening', 'manual', '2025-02-01T00:00:00.000Z', '2025-02-01T00:00:00.000Z', 720000, 0, 'x')"))
+        sync_language(conn, cfg, "de")
+    assert _size(client) > before + 300
 
-    assert dictionary_match("To write", ["to write", "to spell"])
-    assert dictionary_match("house; home", ["house", "home", "building"])
-    assert not dictionary_match("house, dog", ["house", "home"])
-    assert not dictionary_match("writer", ["to write"])
-    assert is_blank("  I don't know ") and is_blank("?") and is_blank(None) and not is_blank("dog")
+
+def test_a_finished_test_of_an_older_version_is_a_start_not_a_verdict(client, cfg) -> None:
+    client.put("/api/languages/de/level", json={"level": "A2"})
+    with client.app.state.engine.begin() as conn:
+        conn.execute(text("INSERT INTO assessments (language_code, skill, method, status, result_json, finished_at, client_uuid) VALUES "
+                          "('de', 'vocabulary', 'vocab_adaptive', 'done', '{\"vocabulary\": 5200}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'a1')"))
+        sync_language(conn, cfg, "de")
+        guess = level_guess(conn, cfg, "de")
+    assert guess["start_kind"] == "test" and guess["words"] == 5200 and guess["confidence"] == 0.45
+    items = _watched(client, 1000, n=8)
+    for item in items:
+        client.put(f"/api/content/{item}/difficulty", json={"value": 4})
+    assert _size(client) < 5200
+
+
+def test_what_the_content_says() -> None:
+    def item(need: int, rating: int | None, at: str = "2026-12-01", seconds: float = 900) -> dict:
+        return {"need": need, "rating": rating, "seconds": seconds, "at": at}
+
+    assert comfortable_vocabulary([]) is None
+    assert comfortable_vocabulary([item(2000, 1)]) == 3000 and comfortable_vocabulary([item(2000, 5)]) == 1200
+    # old, easier things don't hold back what you're comfortable with now
+    assert comfortable_vocabulary([item(800, None, "2026-01-01"), item(800, None, "2026-01-02"), item(2500, None)]) == 2500
+    words, confidence = blend_with_start(600, {"vocabulary_for_90_percent": 2400, "items_used": 1, "items_rated": 1})
+    assert (words, confidence) == (600, 0.2)  # one rating is not enough to go on
+    more = [blend_with_start(600, {"vocabulary_for_90_percent": 2400, "items_used": n, "items_rated": n}) for n in (3, 10, 40, 400)]
+    assert sorted(more) == more and more[-1][0] < 2400 and more[-1][1] == 0.45
 
 
 def test_a_custom_openai_compatible_provider_is_set_up_in_settings(client) -> None:
@@ -224,7 +157,7 @@ def test_a_custom_openai_compatible_provider_is_set_up_in_settings(client) -> No
     custom = next(p for p in saved["providers"] if p["id"] == "custom")
     assert custom["base_url"] == "http://localhost:11434/v1" and custom["model"] == "qwen3:8b" and custom["local"] is True
     client.put("/api/ai/choice", json={"provider": "custom"})
-    status = gateway.status("level.grade")
+    status = gateway.status("tutor.postprocess")
     assert status["enabled"] is True and status["provider_id"] == "custom" and status["model"] == "qwen3:8b"
     # a new gateway (a restart) reads it back
     again = Gateway(load_ai_config(cfg_root()), client.app.state.engine)

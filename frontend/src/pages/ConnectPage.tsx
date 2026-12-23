@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -91,12 +92,7 @@ function Connected({ onDisconnect }: { onDisconnect: () => void }) {
   const saved = new Set((packs.data ?? []).map((p) => p.item.id));
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <header className="px-1 pt-1">
-        <h1 className="text-[28px] font-bold tracking-tight">Phone sync</h1>
-        <p className="mt-1.5 text-sm text-ink-2">
-          Connected to {config?.hubName ?? "your Lingo OS"}.
-        </p>
-      </header>
+      <PageHeader title="Phone sync" intro={<>Connected to {config?.hubName ?? "your Lingo OS"}.</>} />
       <Panel>
         <PanelTitle
           aside={

@@ -343,7 +343,7 @@ def explain(word: WordMemory, prefs: dict[str, Any], now: datetime | None = None
     days = len(set(word.evidence_days))
     recall = word.recall(now)
     strength = "strong" if word.stability >= THRESHOLDS["known"] else "growing" if word.stability >= THRESHOLDS["familiar"] else "new"
-    by = {"manual": "You set this yourself.", "auto": "Moved here automatically.", "test": "From your Level Lab test.",
+    by = {"manual": "You set this yourself.", "auto": "Moved here automatically.", "test": "From a vocabulary test you took.",
           "sync": "Set on your phone."}[word.source]
     target = {"learning": "familiar", "familiar": "known"}.get(word.status)
     times = f"{word.lapses} time{'s' if word.lapses != 1 else ''}"

@@ -1,3 +1,6 @@
+import { useState } from "react";
+
+import { BottomSheet } from "./BottomSheet";
 import { PhoneRestoreFile } from "./BackupsPanel";
 import { Pairing } from "./Pairing";
 import { Logo } from "./Logo";
@@ -20,20 +23,21 @@ const STEPS = [
  * screen shows at once.
  */
 export function PhoneWelcome() {
+  const [sheet, setSheet] = useState<"pair" | "restore" | null>(null);
   return (
-    <div className="relative min-h-dvh">
-      <div className="ambient" aria-hidden="true" />
-      <main className="shell-pad anim-page relative mx-auto flex max-w-lg flex-col gap-5 !pb-12">
-        <header className="flex flex-col gap-3 px-1">
-          <Logo size={56} />
-          <h1 className="text-3xl font-bold tracking-tight">Welcome to Lingo OS</h1>
-          <p className="text-ink-2">
-            Read, listen and watch in the language you're learning, look up every word, and see your time and level grow. All of
-            it on this phone, nothing sent anywhere.
-          </p>
-        </header>
+    <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-between gap-10 px-6 pt-[calc(var(--inset-top)+4rem)] pb-[calc(var(--inset-bottom)+1.5rem)]">
+      <header className="flex flex-col gap-4">
+        <Logo size={72} />
+        <h1 className="mt-4 text-[34px] leading-tight font-bold tracking-tight">Welcome to Lingo OS</h1>
+        <p className="text-base leading-relaxed text-ink-2">
+          Read, listen and watch in the language you're learning, look up every word, and see your time and level grow. All of
+          it on this phone, nothing sent anywhere.
+        </p>
+      </header>
+      <div className="flex flex-col gap-3">
         <Button
           variant="primary"
+          className="min-h-14 text-base"
           onClick={() =>
             void import("../local/phone").then((m) => {
               m.startStandalone();
@@ -43,12 +47,17 @@ export function PhoneWelcome() {
         >
           Start on this phone
         </Button>
-        <section aria-labelledby="t-pair" className="flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <h2 id="t-pair" className="text-sm font-semibold text-ink">
-            Also use Lingo OS on a computer? <span className="font-normal text-ink-2">(optional)</span>
-          </h2>
+        <button type="button" className="btn-tonal min-h-14 text-base" onClick={() => setSheet("pair")}>
+          Pair with my computer
+        </button>
+        <button type="button" className="press min-h-12 rounded-full text-sm font-semibold text-accent" onClick={() => setSheet("restore")}>
+          Restore a backup
+        </button>
+      </div>
+      <BottomSheet open={sheet === "pair"} onClose={() => setSheet(null)} label="Pair with my computer" title="Pair with my computer">
+        <div className="flex flex-col gap-4 px-5">
           <p className="text-sm text-ink-2">
-            Pair them to share your study: time, words, level and what you saved. You can also pair later, from Settings.
+            It's optional: pairing shares your study (time, words, level and what you saved) between the two. You can also do it later, from Settings.
           </p>
           <ol className="flex flex-col gap-2">
             {STEPS.map((step, n) => (
@@ -60,15 +69,17 @@ export function PhoneWelcome() {
           </ol>
           {/* once paired, start the app afresh: its pages now come from this phone's copy, synced with that computer */}
           <Pairing intro={false} onPaired={() => window.location.replace("/")} />
-        </section>
-        <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-ink-2">
+        </div>
+      </BottomSheet>
+      <BottomSheet open={sheet === "restore"} onClose={() => setSheet(null)} label="Restore a backup" title="Restore a backup">
+        <div className="flex flex-col gap-4 px-5 text-sm text-ink-2">
           <p>
-            <strong className="text-ink">Setting up this phone again?</strong> Restore a backup this app made (in Documents/Lingo
-            OS, or wherever you kept it): the phone comes back exactly as it was then.
+            Setting up this phone again? Choose a backup this app made (in Documents/Lingo OS, or wherever you kept it): the
+            phone comes back exactly as it was then.
           </p>
           <PhoneRestoreFile />
         </div>
-      </main>
-    </div>
+      </BottomSheet>
+    </main>
   );
 }

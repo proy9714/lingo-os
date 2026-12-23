@@ -96,7 +96,7 @@ function LanguageCard({ lang, open, onOpen }: { lang: CatalogLanguage; open: boo
           <p className="mt-1.5 truncate text-xs text-ink-3">{String(lang.install?.result?.message ?? `Setting up ${lang.name}…`)}</p>
         </div>
       )}
-      {startError && <p role="alert" className="text-xs text-red-200">{startError} (you can set it in Settings later)</p>}
+      {startError && <p role="alert" className="text-xs text-red-200">{startError}</p>}
       {failed && !lang.installing && (
         <p role="alert" className="text-xs text-red-200">
           The download didn't finish ({lang.install?.error ?? "network error"}). Try again.
@@ -124,9 +124,9 @@ function LanguageCard({ lang, open, onOpen }: { lang: CatalogLanguage; open: boo
             </fieldset>
           )}
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-ink-2">Your level today (optional)</span>
-            <LevelChips lang={lang.code} value={level} onChange={setLevel} />
-            <span className="text-xs text-ink-3">Suggestions start from it; the Level Lab can measure you later.</span>
+            <span className="text-xs font-medium text-ink-2">Your level today</span>
+            <LevelChips lang={lang.code} value={level} onChange={(id) => setLevel(id === level ? null : id)} />
+            <span className="text-xs text-ink-3">Choose it now: it's asked once. After this the app works your level out from what you're comfortable with.</span>
           </div>
           <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-2">
             Hours you've already spent on {lang.name} (optional)

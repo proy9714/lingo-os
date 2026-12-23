@@ -55,6 +55,15 @@ def create(body: NewClip, conn: Connection = Depends(get_conn)) -> dict[str, Any
         if not cue:
             raise HTTPException(status_code=404, detail="no such transcript line")
         start_ms, end_ms = cue[0], cue[1]
+    elif body.content_item_id is not None and end_ms > start_ms:
+        # a phone names a line by its time (its transcript has numbers of its own): the same line here, if there is one
+        body.cue_id = conn.execute(
+            text(
+                "SELECT c.id FROM transcript_cues c JOIN transcripts t ON t.id = c.transcript_id "
+                "WHERE t.content_item_id = :i AND t.is_primary = 1 AND ABS(c.start_ms - :s) <= 60 ORDER BY ABS(c.start_ms - :s) LIMIT 1"
+            ),
+            {"i": body.content_item_id, "s": start_ms},
+        ).scalar()
     try:
         return shadowing.create_clip(
             conn, lang=body.lang, text_value=body.text, content_item_id=body.content_item_id, cue_id=body.cue_id,

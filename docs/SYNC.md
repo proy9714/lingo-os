@@ -14,7 +14,7 @@ file or through a shared folder (6), and every device backs itself up on a sched
 | 1 | Every change to your data is recorded, with ids that mean the same thing on every device | **done** |
 | 2 | Two-way sync: devices swap the entries the other is missing; merge rules for changes made on both sides | **done** |
 | 3 | The phone keeps its own full copy (same schema files) and answers the app's requests itself | **done** |
-| 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations, Level Lab | **done** |
+| 4 | The light engine on the phone: vocabulary model, level range, difficulty, recommendations | **done** |
 | 5 | The phone adds content itself: splitting words, simple discovery (RSS, podcasts, pasted links) | **done** |
 | 6 | More ways to swap entries: a shared folder (Syncthing, a cloud folder), a sync file sent any way you like | **done** |
 | 7 | Automatic backups on every device, to a folder you choose, and an exact restore | **done** |
@@ -45,7 +45,7 @@ each: see [PEERS.md](PEERS.md) (a proposal).
 ### What syncs, and what doesn't
 
 Everything in `ENTITIES` syncs: languages, settings, word statuses and their history, the sentences words were saved
-from, logged time, goals, interests, Level Lab, grammar progress, shadowing, the tutor, playlists and the library
+from, logged time, goals, interests, grammar progress, shadowing, the tutor, playlists and the library
 list (titles, status, progress, likes).
 
 `NOT_SYNCED` in the same file lists every other table and why. In short:
@@ -198,8 +198,7 @@ data and answers the app's requests as the computer's API does, then sends the p
 
 The phone works out your level and how hard a text is itself, with a TypeScript port of the computer's engine
 (`frontend/src/local/engine.ts`): the vocabulary model, the starting estimate from hours and the level
-you chose or the exam you passed, the profile, and the difficulty window and item scores. The Level Lab test itself
-runs on the computer only (it needs the AI that marks it); its results reach the phone with sync. The engine's settings
+you chose or the exam you passed, the profile, and the difficulty window and item scores. The engine's settings
 (the hours roadmap and vocabulary bands from `config/baselines.yaml`, the exams) come from the computer through `lingo phone export`, which also writes
 `frontend/tests/fixtures/engine-cases.json`: the computer's own answers for a set of cases, which the phone's port must
 give too (`npm test` in `frontend/`). Level estimates stay ranges with a confidence value.
@@ -212,13 +211,11 @@ with a version so an unchanged one isn't sent again:
 | Pack | What | Used for |
 |---|---|---|
 | `ranks` | the frequency list (50,000 words) | a word's rank and how likely you know it, in lookups and levels (the app carries its own copy until this arrives) |
-| `suggestions` | every item's level score, the first 300 suggestions of each shelf and Up next, as the computer ranked and presented them | the library shows each item's level; suggestions when the computer is out of reach |
+| `suggestions` | every item's level score, and what its words say about it (new words it teaches, fading ones it brings back, closeness to what you enjoyed, its subject); also the first 300 suggestions of each shelf, for older versions of the phone app | the library shows each item's level; the phone ranks with them |
 
-**Which answers where.** Your overview, the Level Lab overview and your starting point always come from the phone.
-The Level Lab test runs on the computer only. Setting your starting point and the suggestions go to the computer when it's in
+**Which answers where.** Your overview, your level and your starting point always come from the phone. Setting your starting point and the suggestions go to the computer when it's in
 reach (it weighs what you watched there and ranks with your taste) and come from the phone when it isn't, or when the
-phone is used alone: then the suggestions are the computer's last ranking, without what you've since watched,
-finished, dismissed or disliked, and with the texts and finds the phone scored itself placed by score.
+phone is used alone: the phone ranks by itself with the same rules (`frontend/src/local/ranking.ts`), from your whole history.
 
 Tests: `frontend/tests/engine.test.ts`, and `backend/tests/test_phone_copy.py`, which checks the phone's overview,
 level, starting point, library and suggestions against the computer's API on the same data.
@@ -349,8 +346,8 @@ read by Python, each kind refused on the other, an exact restore, then syncing t
 * **Phone outbox.** Changes an older phone app sends through the outbox (and a new one sends while its copy is
   still filling) are recorded on the computer as the computer's changes. Phones with their copy ready send log
   entries instead, under their own name.
-* **Suggestions offline** are the computer's last ranking: your taste and the variety rules are applied on the
-  computer only.
+* **How well you remember a word** is worked out more simply on the phone (from how often and how lately you met it), so
+  how much a text it analysed itself brings back your words can differ a little from the computer's answer.
 * **Text bodies.** The copy holds every item's details, but of the texts only those you added yourself. Out of the
   computer's reach the phone fetches an article or a YouTube video's subtitles from the web itself as you open it; a
   book, a manga volume or a file of your own needs the computer, or a copy saved offline.

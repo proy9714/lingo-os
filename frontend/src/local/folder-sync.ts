@@ -5,7 +5,7 @@
 // Inside it, `lingo-sync/<device>/` holds the sync files that device wrote; a device only ever writes into its own.
 // A sync reads every other file it hasn't read yet and merges the entries in, then writes one new file with what the
 // folder lacks. A computer also keeps `packs.lingosync` in its folder: the phone's offline packs (word ranks, the
-// Level Lab pool, suggestions), read again whenever it changes.
+// suggestions), read again whenever it changes.
 import { BundleError, pack, storePacks, unpack, type Bundle } from "./bundle.ts";
 import { device, missing, receive, versions, type Entry } from "./changelog.ts";
 import type { LocalDb } from "./db.ts";

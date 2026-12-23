@@ -1,4 +1,5 @@
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { usePhoneLayout } from "./layout";
 
 /**
  * A page's tab, kept in the address (?tab=…) so Back, reloads and links return to the same tab.
@@ -24,6 +25,8 @@ export function useTabParam<T extends string>(values: readonly T[]): [T, (tab: T
 export function BackLink({ to, label, className }: { to: "/watch" | "/listen" | "/read" | "/manga"; label: string; className?: string }) {
   const canGoBack = useCanGoBack();
   const router = useRouter();
+  const phone = usePhoneLayout();
+  if (phone) return null; // the app bar has the arrow
   return (
     <Link
       to={to}

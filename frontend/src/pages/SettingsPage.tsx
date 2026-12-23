@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 
 import {
   useActiveLanguage,
@@ -9,16 +9,20 @@ import {
   useUpdateSettings,
 } from "../api/hooks";
 import type { TrackerImportSummary } from "../api/types";
-import { Button, Chip, Panel, PanelTitle, Skeleton, cx } from "../components/ui";
+import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton, cx } from "../components/ui";
 import { formatDay, formatMinutes } from "../lib/format";
 import { useUi } from "../state/ui";
 import { AiPanel } from "../components/AiPanel";
 import { BackupsPanel } from "../components/BackupsPanel";
 import { isNativeApp, remoteConfig, usedAlone } from "../sync/remote";
 import { PhoneSyncCard } from "../components/SyncRing";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { Icon, type IconName } from "../components/Icon";
+import { PageHeader } from "../components/PageHeader";
+import { usePhoneLayout } from "../lib/layout";
 import { PhonePanel } from "../components/PhonePanel";
 import { SourcesPanel } from "../components/SourcesPanel";
+import { InterestsPanel } from "../components/Interests";
 import { LanguagesPanel } from "../components/LanguagesPanel";
 import { DictionariesPanel } from "../components/DictionariesPanel";
 import { StartingPointPanel } from "../components/StartingPoint";
@@ -30,37 +34,105 @@ export function SettingsPage() {
   // transcription, system checks) could only fail there, so they come with pairing
   const alone = usedAlone();
   const phone = isNativeApp() || Boolean(remoteConfig()) || alone;
+  const narrow = usePhoneLayout();
+  const sections: Section[] = [
+    { id: "languages", icon: "language", label: "Languages", note: "Add, remove or reorder", panel: <LanguagesPanel /> },
+    { id: "level", icon: "chart", label: "Your level", note: "The app's best guess", panel: <ActiveStartingPoint /> },
+    { id: "interests", icon: "heart", label: "Your interests", note: "What to suggest more, less or never", panel: <ActiveInterests /> },
+    { id: "goals", icon: "target", label: "Daily goals", note: "Minutes a day for each language", panel: <GoalsPanel /> },
+    { id: "content", icon: "sparkle", label: "New content", note: "Where videos and articles come from", panel: <SourcesSection /> },
+    ...(phone ? [{ id: "dictionaries", icon: "book", label: "Dictionaries", note: "Kept on this phone for looking words up", panel: <DictionariesPanel /> } as Section] : []),
+    ...(alone
+      ? []
+      : ([
+          { id: "ai", icon: "chip", label: "AI explanations", note: "Which AI explains words and sentences", panel: <AiPanel /> },
+          { id: "voices", icon: "volume", label: "Voices", note: "How words and sentences sound", panel: <VoicesPanel /> },
+          ...(isNativeApp() ? [] : [{ id: "whisper", icon: "mic", label: "Transcription", note: "Transcripts made on your computer", panel: <WhisperPanel /> }]),
+          { id: "tracker", icon: "download", label: "Immersion Tracker", note: "Your earlier history", panel: <TrackerPanel /> },
+        ] as Section[])),
+    { id: "sync", icon: "sync", label: phone ? "Sync with a computer" : "Phone", note: "Keep both up to date", panel: remoteConfig() ? <PhoneSyncPanel /> : alone ? <PairLaterPanel /> : <PhonePanel /> },
+    { id: "backups", icon: "cloud", label: "Backups", note: "Copies of your data", panel: <BackupsPanel /> },
+    ...(alone ? [] : [{ id: "system", icon: "settings", label: "System", note: "What your computer can do", panel: <SystemPanel /> } as Section]),
+  ];
+  if (narrow) return <PhoneSettings sections={sections} />;
+  const order = ["languages", "dictionaries", "level", "interests", "goals", "tracker", "ai", "voices", "whisper", "content", "system", "sync", "backups"];
   return (
     <div className="flex flex-col gap-4">
-      <header className="px-1 pt-1">
-        <h1 className="text-[28px] font-bold tracking-tight">Settings</h1>
-        <p className="mt-1.5 text-sm text-ink-2">
-          {alone
+      <PageHeader
+        title="Settings"
+        intro={
+          alone
             ? "Your languages, dictionaries, goals, new content and backups on this phone."
-            : "Your languages, goals, voices, your Immersion Tracker history, AI explanations, and what your computer can do."}
-        </p>
-      </header>
+            : "Your languages, goals, voices, your Immersion Tracker history, AI explanations, and what your computer can do."
+        }
+      />
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))]">
-        <LanguagesPanel />
-        {phone && <DictionariesPanel />}
-        <ActiveStartingPoint />
-        <GoalsPanel />
-        {!alone && <TrackerPanel />}
-        {!alone && <AiPanel />}
-        {!alone && <VoicesPanel />}
-        {!isNativeApp() && !alone && <WhisperPanel />}
-        <SourcesSection />
-        {!alone && <SystemPanel />}
-        {remoteConfig() ? <PhoneSyncPanel /> : usedAlone() ? <PairLaterPanel /> : <PhonePanel />}
-        <BackupsPanel />
+        {order.map((id) => {
+          const section = sections.find((s) => s.id === id);
+          return section ? <Fragment key={id}>{section.panel}</Fragment> : null;
+        })}
       </div>
     </div>
+  );
+}
+
+interface Section {
+  id: string;
+  icon: IconName;
+  label: string;
+  note: string;
+  panel: ReactNode;
+}
+
+// links from elsewhere in the app name a panel by its place on the desktop page (#start): on a phone it's a screen
+const HASHES: Record<string, string> = { start: "level", interests: "interests", languages: "languages", ai: "ai", "t-whisper": "whisper" };
+
+/** Settings on a phone: a list, and a screen for each. */
+function PhoneSettings({ sections }: { sections: Section[] }) {
+  const search = useSearch({ strict: false }) as { section?: string };
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const navigate = useNavigate();
+  const wanted = HASHES[hash];
+  useEffect(() => {
+    if (wanted) void navigate({ to: "/settings", search: { section: wanted } as never, hash: "", replace: true });
+  }, [wanted, navigate]);
+  const open = sections.find((s) => s.id === search.section);
+  if (open) {
+    return (
+      <div key={open.id} className="settings-screen anim-page flex flex-col gap-4">
+        <PageHeader title={open.label} />
+        {open.panel}
+      </div>
+    );
+  }
+  return (
+    <>
+      <PageHeader title="Settings" />
+      <ul className="list-group">
+        {sections.map((section) => (
+          <li key={section.id}>
+            <Link to="/settings" search={{ section: section.id } as never} className="press flex min-h-[72px] items-center gap-4 px-4">
+              <Icon name={section.icon} size={24} className="shrink-0 text-ink-2" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-base">{section.label}</span>
+                <span className="block truncate text-sm text-ink-3">{section.note}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
 function ActiveStartingPoint() {
   const { code, language } = useActiveLanguage();
   return code ? <StartingPointPanel key={code} lang={code} languageName={language?.name ?? code} /> : null;
+}
+
+function ActiveInterests() {
+  const { code } = useActiveLanguage();
+  return code ? <InterestsPanel key={code} lang={code} /> : null;
 }
 
 function GoalsPanel() {
@@ -192,6 +264,14 @@ function TrackerPanel() {
 
 function SystemPanel() {
   const status = useSystemStatus();
+  if (status.isError && !status.data) {
+    return (
+      <Panel>
+        <PanelTitle>System</PanelTitle>
+        <LoadError what="the computer's checks" error={status.error} onRetry={() => void status.refetch()} />
+      </Panel>
+    );
+  }
   if (!status.data) return <Skeleton className="h-64 rounded-[20px]" />;
   return (
     <Panel aria-labelledby="t-system">

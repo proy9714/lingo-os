@@ -8,7 +8,7 @@ A file is the gzip-compressed JSON
      "packs": {<language>: {<name>: {"version", "body"}}}}
 
 where `packs`, only in what a computer writes, are the phone's offline packs (phone_packs.py), so a phone that
-never reaches the computer over Wi-Fi still gets its word ranks, Level Lab pool and suggestions; a computer ignores them
+never reaches the computer over Wi-Fi still gets its word ranks and suggestions; a computer ignores them
 
 or, protected with a passphrase, the JSON
 

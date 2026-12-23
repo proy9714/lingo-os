@@ -239,7 +239,7 @@ def test_already_watched_leaves_the_suggestions_and_can_be_undone(client) -> Non
     engine = client.app.state.engine
     with engine.begin() as conn:
         a = _video(conn, "Reise 1", "Reisekanal", coverage=0.93, status="candidate", origin="scraper")
-        conn.execute(text("UPDATE content_items SET progress = 0.4 WHERE id = :i"), {"i": a})
+        conn.execute(text("UPDATE content_items SET progress = 0.03 WHERE id = :i"), {"i": a})
 
     def feed_ids() -> list[int]:
         return [i["id"] for i in client.get("/api/feed", params={"lang": "de", "shelf": "watch"}).json()["items"]]
@@ -254,7 +254,7 @@ def test_already_watched_leaves_the_suggestions_and_can_be_undone(client) -> Non
     assert a not in feed_ids() and a in watched_ids()
 
     undone = client.post(f"/api/content/{a}/watched", json={"watched": False}).json()
-    assert undone["status"] == "candidate" and undone["progress"] == 0.4 and "marked_watched" not in undone["metadata"]
+    assert undone["status"] == "candidate" and undone["progress"] == 0.03 and "marked_watched" not in undone["metadata"]
     assert a in feed_ids() and a not in watched_ids()
     assert client.post("/api/content/999999/watched", json={"watched": True}).status_code == 404
 
@@ -380,3 +380,15 @@ def test_rating_messages_name_what_they_tune_and_why_nothing_moved(client) -> No
         conn.execute(text("UPDATE content_items SET type = 'podcast_episode' WHERE id = :i"), {"i": vid})
     hard = client.put(f"/api/content/{vid}/difficulty", json={"value": 4}).json()
     assert "videos and episodes" in hard["message"] and "easier" in hard["message"]
+
+
+def test_hiding_something_can_be_undone(client) -> None:
+    item = client.post("/api/content/text", json={"lang": "de", "title": "Notiz", "text": "Die Kinder spielen im Park."}).json()["id"]
+    status = lambda: client.get(f"/api/content/{item}").json()["status"]  # noqa: E731
+    before = status()
+    client.post(f"/api/content/{item}/dismiss")
+    client.post(f"/api/content/{item}/dismiss")  # twice (a double tap) still remembers what it was
+    assert status() == "dismissed"
+    client.post(f"/api/content/{item}/dismiss", json={"dismissed": False})
+    assert status() == before
+    assert "dismissed_by_you" not in client.get(f"/api/content/{item}").json()["metadata"]

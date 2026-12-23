@@ -26,7 +26,7 @@
 3. **AI-agnostic and AI-optional.** Every AI feature sits behind an interface. Every feature has a non-AI fallback: dictionary-only lookups, metrics-only weekly reports, and so on.
 4. **Difficulty is measured, not labelled.** Difficulty comes from the item's *actual text* (subtitles, book text, OCR) compared against your word-level knowledge.
 5. **Evidence first, LLM second.** The profile is computed from logged evidence (`word_events`, `activity_sessions`). The LLM writes narratives and proposes changes, and deterministic guardrails decide what is applied.
-6. **No flashcards, ever.** There is no review queue, no spaced-repetition deck, no due counts and no Anki export. Saved words come back through *content*: the recommender favours items where your learning words reappear (§6.3), and the tutor works them into conversation. The Level Lab vocabulary test is a one-off measurement, not a drill.
+6. **No flashcards, ever.** There is no review queue, no spaced-repetition deck, no due counts and no Anki export. Saved words come back through *content*: the recommender favours items where your learning words reappear (§6.3), and the tutor works them into conversation.
 
 ---
 
@@ -228,7 +228,6 @@ my-languages/
 │     │  ├─ tutor/               # chat, voice loop, scenarios, session review
 │     │  ├─ shadowing/           # clip list, loop/record, dual waveform, pitch overlay
 │     │  ├─ imports/             # Immersion Tracker sync + CSV mapping wizard
-│     │  ├─ level/               # Level Lab: adaptive tests, skill profile, exam anchors
 │     │  ├─ stats/               # immersion & vocab charts
 │     │  └─ settings/            # providers status, voices, dictionaries, tracking
 │     ├─ sync/                   # outbox, push/pull, offline packs, QR pairing (Capacitor SQLite on Android)
@@ -282,9 +281,9 @@ my-languages/
 
 **Frequency model**, used for words you have never interacted with:
 `P(known | rank r) = 1 / (1 + exp(k · (ln r − ln r50)))`.
-`(r50, k)` are fitted per language by maximum likelihood over all evidence: Level Lab answers, explicit marks, lookups and exposures. `est_vocab_size = Σ P(r)` over the top 50k ranks. In SQL, this is a registered UDF `p_model(rank)`.
+`(r50, k)` are fitted per language by maximum likelihood over all evidence: explicit marks, lookups and exposures. `est_vocab_size = Σ P(r)` over the top 50k ranks. In SQL, this is a registered UDF `p_model(rank)`.
 
-**Starting point:** §6.11 explains how the first estimate is built from your CSVs, the videos you actually watched, and the Level Lab tests.
+**Starting point:** §6.11 explains how the first estimate is built from your CSVs, and what you watch and read comfortably.
 
 **Level estimate:** vocabulary size and comfort map to CEFR bands, plus JLPT for Japanese, using tables in `baselines.yaml`. The estimate is always shown with a confidence value, because it is a heuristic, not a test score.
 
@@ -416,7 +415,7 @@ Cleaning rules:
 `lingo import-csv` and `/lingo import` re-sync the tracker folder at any time, and any import batch can be reverted.
 
 ### 6.11 Initial level estimate from your CSVs
-Hours alone are a weak signal. The first estimate is built in four layers, and each layer narrows the range:
+Hours alone are a weak signal. The first estimate is built in three layers, and each layer narrows the range:
 
 1. **Hours prior, adjusted for language difficulty.** Total hours are converted to "Spanish-equivalent hours" with multipliers from `config/baselines.yaml`: es ×1.0, de ÷1.33, ja ÷3.0. These are the FSI course-length ratios for English speakers, and you can edit them. The result is placed on your tracker's 7-level roadmap (0/50/150/300/600/1000/1500 h), and the roadmap's word counts give the vocabulary prior. Confidence at this stage is low.
 2. **Content evidence from the videos you actually watched.** Subtitles are fetched for every logged `video_id` (yt-dlp, or Whisper on the GPU when none exist) and lemmatised. This produces three things:
@@ -426,9 +425,7 @@ Hours alone are a weak signal. The first estimate is built in four layers, and e
 
    Learner channels often show on-screen subtitles and translations, so this layer is treated as an upper bound.
 3. **Bayesian combination.** The hours prior and the content evidence are combined into `(r50, k)` with a confidence value, weighted by how much evidence each language has. German has about 160 tracked videos, Spanish 13, and Japanese none, so Japanese relies on hours only.
-4. **Level Lab tests (§6.12).** An adaptive test replaces guesses with measurements. Japanese needs them most, because it has no content evidence.
-
-Layers 1–3 produce a starting range, and layer 4 measures it. After that, how you use the app keeps the estimate current: lookups, finished and abandoned items, tutor turns, and the weekly `evolve` recalibration. Every estimate is shown as a range with a confidence value.
+Together they give a starting range. After that, how you use the app keeps the estimate current: lookups, finished and abandoned items, tutor turns, and the weekly `evolve` recalibration. Every estimate is shown as a range with a confidence value.
 
 ### 6.13 Laptop + Android phone, with sync
 > **Moving on (Dec 2026):** every device becomes a full peer with its own copy of your data, and devices swap a
@@ -462,35 +459,28 @@ Layers 1–3 produce a starting range, and layer 4 measures it. After that, how 
 
 Up Next's top picks can be packed automatically each night. YouTube videos only stream, so they cannot be saved offline. A manga volume pack is roughly 50–150 MB, and a book or article pack a few MB.
 
-**Needs the laptop:** importing and analysing new content, Whisper transcription, manga OCR, `update-content`, `evolve-profile`, and taking the Level Lab test.
+**Needs the laptop:** importing and analysing new content, Whisper transcription, manga OCR, `update-content` and `evolve-profile`.
 
 **Works without it:** reading and listening to offline packs, lookups, saving words, the timer and manual logging. Contextual glosses and the tutor can optionally call Gemini directly from the phone, using Android speech recognition, with the key stored only on that phone. Everything syncs when the laptop is back.
 
-### 6.12 Level Lab: measuring your level accurately
-No single "exact level" exists, so the Level Lab reports a range with a confidence, never one exact-looking label. It has
-**one test**, called simply *Test* in the app: the adaptive vocabulary test. Vocabulary size predicts reading level and
-coverage of real content well, so the reading band comes from the measured vocabulary; listening, reading and speaking are then followed through what you do in
-the app (coverage, ratings, lookups, the tutor's reviews), not through separate tests. The C-test, dictation and
-elicited-imitation checks of earlier versions were removed on 2026-12-03.
+### 6.12 Your level: the app's best guess
+There is no test. The adaptive one of earlier versions (the Level Lab) was removed in December 2026; a result someone already had
+still counts, as a dated starting point like an exam.
 
-| Test | What you do | Time | Why it is accurate |
-|---|---|---|---|
-| Test (vocabulary) | Adaptive test over the frequency list, easy words first, in three parts: pick each word's meaning from 4 options or say "I don't know"; type what words mean; translate short sentences built around test words. No grammar questions. Cognates, transparent compounds and names are left out, so a word's rank really is its difficulty. Made-up words measure guessing; answer time separates recognised words from worked-out ones. An AI that passed the marking check marks typed answers and translations. It also gives the CEFR (or JLPT) band. Runs on the computer only. Details: [LEVEL_LAB.md](LEVEL_LAB.md). | about 15 min | Each next word is the one that most narrows the vocabulary range. Typed and sentence answers can't be guessed; the marker's measured error is part of the model. The test stops when the 90% range is within ×1.5 and the band is settled, or at 100 questions. |
+**One choice, once.** A new learner picks a level when adding a language (or on Today, while nothing is known yet). After that it can't
+be changed: `PUT /api/languages/{code}/level` answers 409. An exam and the hours from before the app can still be added, as evidence.
 
-**The model behind it**
-- Each skill has a latent ability **θ with a standard error** (`skill_estimates`).
-- IRT chooses each next item where it is most informative and updates θ after every answer.
-- Between tests, θ drifts with immersion and behaviour evidence, while its uncertainty grows slowly. This works like a Kalman filter.
-- The app suggests a re-test when the uncertainty crosses a threshold, about monthly, rather than on a fixed calendar.
+**From then on the app works it out** (`app/engine/evidence.py`, `app/engine/profile.py`, ported to the phone in
+`frontend/src/local/engine.ts`):
+- *Starting point*: the latest of the chosen level, an exam or an old test, moved on by the hours tracked since.
+- *Comfortable vocabulary*: the items you finished or watched a good part of, each with the vocabulary its text needs. Items you rated
+  count most (Very easy above its need, Very hard well below), unrated ones less, and older ones fade over about four months.
+- The two are blended by how much of that evidence there is; the evidence never takes over completely.
 
-**Mapping to CEFR and JLPT**
-- θ is mapped to bands using anchors: graded content with known levels, the level labels on learner videos, and above all **official results**.
-- When you enter a Goethe, telc, DELE, SIELE or JLPT result, or an official placement-test score, that anchor re-calibrates the mapping for that language.
-- Without such anchors, the mapping uses published vocabulary-size and text-coverage thresholds, and the app shows lower confidence.
+A rating, a finished item or data arriving from another device runs it again.
 
-**What the app reports:** vocabulary size with an interval (for example *"≈ 4,300 words, 90% likely 3,800–4,900"*) and the band it suggests (*"B1, likely A2–B1"*). It never reports a single unexplained label.
-
-**Measured precision (simulations, version 3 of the test).** See the table in [LEVEL_LAB.md](LEVEL_LAB.md#how-accurate-it-is): on simulated learners from beginners to 15,000 words, with guessing up to 60%, markers wrong up to 10% of the time and starting estimates off by up to ×4, the median error is about 10% (version 2: about 17%), the 90th-percentile error about 31% (version 2: 61%), and the 90% range, about ×1.6 wide, holds the true size about 90% of the time. The range narrows with every retest, with lookup and reading evidence in the app, and with each official exam you add. The app always shows the range, not just the point estimate.
+**What the app reports:** a range with a confidence value (*"A2 to B1, fairly sure"*, 1,900–3,400 words) and what it rests on, on Today
+and, read-only, in Settings. Never one exact label.
 
 ---
 
@@ -612,12 +602,12 @@ Full DDL with comments: **[`schema.sql`](schema.sql)**. It has 44 tables in `lin
 |---|---|
 | Languages & settings | `languages`, `app_settings` |
 | Profile & progress | `proficiency_profiles`, `profile_snapshots`, `progress_reports`, `goals`, `interests` |
-| Level Lab | `assessments`, `assessment_items`, `skill_estimates` |
+| Level test of older versions (kept, no longer written) | `assessments`, `assessment_items`, `skill_estimates` |
 | Vocabulary | `lexemes`, `user_words`, `word_contexts`, `word_events` |
 | Dictionaries (`dictionaries.db`) | `dictionaries`, `dict_terms`, `dict_term_meta`, `dict_kanji` |
 | Library | `collections`, `content_sources`, `content_items`, `annotations` |
 | Text & media | `transcripts`, `transcript_cues`, `content_chunks` (+ `content_fts`), `manga_pages`, `manga_text_blocks` |
-| Analysis & ranking | `content_analysis`, `content_lemmas`, `content_scores` |
+| Analysis & ranking | `content_analysis`, `content_lemmas`, `content_scores`, `item_impressions`, `suggestion_log` (what each suggestion offered when shown) |
 | Tracking & import | `activity_sessions`, `import_batches`, `import_rows` |
 | Tutor & grammar | `tutor_instructions`, `tutor_sessions`, `tutor_messages`, `grammar_points`, `user_grammar`, `grammar_evidence` |
 | Shadowing | `shadow_clips`, `shadow_attempts` |
@@ -668,7 +658,7 @@ erDiagram
 | Router | Key endpoints |
 |---|---|
 | `/api/profile` | `GET /{lang}`, `POST /{lang}/recompute`, `GET /{lang}/history` |
-| `/api/level` | `POST /{lang}/{skill}/start`, `POST /assessments/{id}/answer` (returns the next adaptive item), `POST /{lang}/external-result`, `GET /{lang}/skills` |
+| `/api/level` | `GET /{lang}/overview` (the best guess of your level; read-only) |
 | `/api/imports` | `POST /csv` (upload → preview + guessed mapping), `POST /csv/{batch}/commit`, `POST /csv/{batch}/revert` |
 | `/api/content` | list/filter/rank, `GET /up-next?lang=&n=12` (≥10 diverse picks), `POST` (file / URL / YouTube), `GET /{id}`, progress, status, words-to-watch-for list |
 | `/api/media` | `GET /{id}/stream` (Range), `GET /{id}/transcripts`, `POST /{id}/transcribe` |
@@ -768,5 +758,5 @@ vocabulary curve from weekly evidence; the series coverage curve for manga.
 - **VRAM, 6 GB:** Whisper, mokuro OCR and a local LLM cannot all run at once. The GPU lane serialises them, and cloud LLMs avoid the conflict entirely.
 - **Dictionary licences:** JMdict/KANJIDIC (EDRDG) and Wiktionary data are CC BY-SA. That is fine for personal use, and attribution is stored per dictionary.
 - **Copyrighted media** stays in your local `data/` folder and is never uploaded anywhere. Only snippets needed for an AI task (a sentence, a tutor turn) go to a cloud provider, and local-only mode can disable even that.
-- **The CEFR/JLPT estimates are heuristics.** They are shown with confidence values, and the weekly loop and Level Lab retests keep them honest.
+- **The CEFR/JLPT estimates are heuristics.** They are shown with confidence values, and what you watch and read comfortably keeps them honest.
 - **Heavy work stays on the computer.** The phone keeps its own copy of your data and works alone, but search, Whisper, OCR and AI need the computer. With no server by design, devices that are never on together sync through a shared folder or a sync file ([SYNC.md](SYNC.md)).

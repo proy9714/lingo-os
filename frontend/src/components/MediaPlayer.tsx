@@ -38,6 +38,7 @@ export function MediaPlayer({ item, startMs, onReady, onTime, onPlaying }: Props
 function YouTube({ videoId, startMs, onReady, onTime, onPlaying }: Omit<Props, "item"> & { videoId: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const callbacks = useRef({ onReady, onTime, onPlaying });
   callbacks.current = { onReady, onTime, onPlaying };
 
@@ -45,6 +46,8 @@ function YouTube({ videoId, startMs, onReady, onTime, onPlaying }: Omit<Props, "
     let player: YTPlayer | null = null;
     let poll = 0;
     let cancelled = false;
+    setError(null);
+    const slow = window.setTimeout(() => setError("YouTube isn't answering. Check your connection."), 25_000);
     loadYouTubeApi()
       .then((YT) => {
         if (cancelled || !host.current) return;
@@ -55,6 +58,8 @@ function YouTube({ videoId, startMs, onReady, onTime, onPlaying }: Omit<Props, "
           playerVars: { rel: 0, playsinline: 1, modestbranding: 1, cc_load_policy: 0, start: Math.floor((startMs ?? 0) / 1000) },
           events: {
             onReady: () => {
+              window.clearTimeout(slow);
+              setError(null);
               const p = player as YTPlayer;
               callbacks.current.onReady({
                 play: () => p.playVideo(),
@@ -76,23 +81,30 @@ function YouTube({ videoId, startMs, onReady, onTime, onPlaying }: Omit<Props, "
           },
         });
       })
-      .catch((exc: Error) => setError(exc.message));
+      .catch((exc: Error) => {
+        window.clearTimeout(slow);
+        setError(exc.message);
+      });
     return () => {
       cancelled = true;
+      window.clearTimeout(slow);
       window.clearInterval(poll);
       player?.destroy();
       if (host.current) host.current.innerHTML = "";
     };
     // startMs is only used for the first load
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoId]);
+  }, [videoId, attempt]);
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-[18px] border border-white/10 bg-black">
+    <div className="relative aspect-video w-full overflow-hidden rounded-[18px] border border-white/10 bg-black phone:rounded-none phone:border-0">
       <div ref={host} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full" />
       {error && (
         <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center text-sm">
           <p>{error}</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-11 rounded-full bg-white/12 px-5 font-semibold">
+            Try again
+          </button>
           <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener" className="font-semibold text-accent underline">
             Open on YouTube
           </a>
@@ -111,7 +123,7 @@ export function useRecordingSrc(id: number, fallback = `/api/content/${id}/media
   useEffect(() => {
     let live = true;
     let url: string | null = null;
-    void getMedia(id).then((blob) => {
+    void getMedia(id).catch(() => undefined).then((blob) => {
       if (!live) return;
       if (blob) {
         url = URL.createObjectURL(blob);

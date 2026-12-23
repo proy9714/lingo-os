@@ -10,22 +10,31 @@ const SEND_AFTER_MS = 2500;
 
 const timers = new Map<Element, number>();
 const ids = new WeakMap<Element, number>();
-const pending = new Set<number>();
+const pending = new Map<number, string>();
 const sentThisVisit = new Set<number>();
 let sendTimer: number | null = null;
 let observer: IntersectionObserver | null = null;
 
 function send() {
   sendTimer = null;
-  const batch = [...pending].slice(0, 200);
-  batch.forEach((id) => pending.delete(id));
-  if (batch.length) void api.recommendSeen(batch).catch(() => undefined); // offline: nothing to learn from
+  const lists = new Map<string, number[]>();
+  for (const [id, surface] of [...pending].slice(0, 200)) {
+    lists.set(surface, [...(lists.get(surface) ?? []), id]);
+    pending.delete(id);
+  }
+  for (const [surface, batch] of lists) void api.recommendSeen(batch, surface).catch(() => undefined); // offline: nothing to learn from
+}
+
+/** Which list the card was in: Today's, a shelf's, or Up next beside something. */
+function surfaceNow(): string {
+  const [page, item] = window.location.pathname.split("/").filter(Boolean);
+  return !page ? "today" : item ? "related" : page;
 }
 
 function seen(id: number) {
   if (sentThisVisit.has(id)) return;
   sentThisVisit.add(id);
-  pending.add(id);
+  pending.set(id, surfaceNow());
   if (sendTimer === null) sendTimer = window.setTimeout(send, SEND_AFTER_MS);
 }
 

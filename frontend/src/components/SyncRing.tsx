@@ -101,12 +101,12 @@ function Badge({ to, state, fraction, label, title }: { to: "/connect" | "/setti
       aria-live="polite"
       title={title}
       className={cx(
-        "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+        "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold phone:size-10 phone:justify-center phone:bg-transparent phone:p-0",
         state === "done" ? "bg-emerald-400/15 text-good" : state === "interrupted" ? "bg-orange-400/15 text-warn" : "bg-white/5 text-ink",
       )}
     >
       <Ring fraction={fraction} state={state} size={18} stroke={2.5} />
-      <span className="tabular-nums">{label}</span>
+      <span className="tabular-nums phone:sr-only">{label}</span>
     </Link>
   );
 }

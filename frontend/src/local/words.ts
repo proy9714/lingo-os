@@ -97,7 +97,7 @@ function heardFor(db: LocalDb, lang: string, lemmas: string[]): Map<string, numb
 /** Tokens annotated with your knowledge: what the reader colours and makes clickable (services/annotate.py). */
 export function annotate(db: LocalDb, lang: string, text: string) {
   const { tokens, sentences } = analyze(lang, text);
-  const profile = getProfile(db, lang) ?? { r50: 500, k: DEFAULT_K, measured: false };
+  const profile = getProfile(db, lang) ?? { r50: 500, k: DEFAULT_K };
   const words = tokens.filter((t) => t.is_word);
   const stateOf = states(db, lang, words.map((t) => t.lemma));
   const heard = heardFor(db, lang, words.map((t) => t.lemma));
@@ -142,7 +142,6 @@ export function annotate(db: LocalDb, lang: string, text: string) {
       // and how much is likely known neither: none rather than "0%"
       known_share: running && ranked ? pyRound((pTotal + (running - learnable)) / running, 3) : null,
       new_words: fresh.size,
-      profile_measured: Boolean(profile.measured),
     },
   };
 }

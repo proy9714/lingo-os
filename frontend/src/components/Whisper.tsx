@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { WhisperSettings } from "../api/types";
-import { Button, Chip, Panel, PanelTitle, Skeleton, cx } from "./ui";
+import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton, cx } from "./ui";
 
 const downloading = (data: WhisperSettings | undefined) =>
   !!data?.download && ["queued", "running"].includes(data.download.status);
@@ -41,7 +41,9 @@ export function WhisperPanel() {
         Make a transcript on your computer (Whisper) for videos with no captions in your language and for your own audio and video
         files. Download a model once to make transcription possible; after that nothing is sent anywhere.
       </p>
-      {!data ? (
+      {settings.isError && !data ? (
+        <LoadError what="the transcription settings" error={settings.error} onRetry={() => void settings.refetch()} />
+      ) : !data ? (
         <Skeleton className="mt-3 h-20" />
       ) : (
         <div role="radiogroup" aria-label="Transcription model" className="mt-3 flex flex-col gap-2">

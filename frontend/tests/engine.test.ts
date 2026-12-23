@@ -7,7 +7,8 @@ import { test } from "node:test";
 
 import { answer } from "../src/local/api.ts";
 import {
-  bandAndFit, bandForSize, examWeight, expectedVocabulary, hoursEstimate, knowledgeP, pKnown, solveR50,
+  bandAndFit, bandForSize, blendWithStart, comfortableVocabulary, examWeight, expectedVocabulary, hoursEstimate, knowledgeP, pKnown, roundWords,
+  solveR50, wordsRange,
 } from "../src/local/engine.ts";
 import { storePack } from "../src/local/packs.ts";
 import type { LocalDb } from "../src/local/db.ts";
@@ -27,8 +28,8 @@ test("the vocabulary model matches the computer's", () => {
 });
 
 test("hours, bands, the difficulty window and exams match the computer's", () => {
-  for (const [lang, hours, words, label, expected] of CASES.hours_estimate) {
-    assert.deepEqual(hoursEstimate(lang, hours, { startWords: words, startLabel: label }), expected, `${lang} ${hours}h`);
+  for (const [lang, hours, words, label, since, expected] of CASES.hours_estimate) {
+    assert.deepEqual(hoursEstimate(lang, hours, { startWords: words, startLabel: label, hoursSince: since }), expected, `${lang} ${hours}h`);
   }
   for (const [lang, size, expected] of CASES.band_for_size) assert.deepEqual(bandForSize(lang, size), expected, `${lang} ${size}`);
   for (const [coverage, lo, hi, expected] of CASES.band_and_fit) assert.deepEqual(bandAndFit(coverage, lo, hi), expected, `${coverage}`);
@@ -40,20 +41,52 @@ const call = (db: LocalDb, method: string, path: string, body: Record<string, un
   return answer(db, method, url.pathname, url.searchParams, body, ctx) as Promise<Record<string, unknown>>;
 };
 
-test("the phone never runs the Level Lab test: it is the computer's alone, and the phone shows its results", async () => {
+test("what you watched and how it felt move the estimate as on the computer", () => {
+  for (const [items, expected] of CASES.comfortable_vocabulary) assert.equal(comfortableVocabulary(items), expected);
+  for (const [start, need, used, rated, [words, confidence]] of CASES.blend_with_start) {
+    const got = blendWithStart(start, { vocabulary_for_90_percent: need, items_used: used, items_rated: rated });
+    close(got[0], words, 1e-12, `blend ${need}`);
+    assert.equal(got[1], confidence);
+  }
+  for (const [size, confidence, expected] of CASES.words_range) assert.deepEqual(wordsRange(size, confidence).map(roundWords), expected);
+});
+
+test("a level is chosen once on the phone too", async () => {
   const db = phone("PHONE");
   addGerman(db);
   const { LocalApiError } = await import("../src/local/router.ts");
-  for (const ctx of [{}, { alone: true }]) {
-    await assert.rejects(call(db, "POST", "/api/level/de/vocab/start", null, ctx), LocalApiError);
-    await assert.rejects(call(db, "POST", "/api/level/vocab/1/answer", { item_id: 1, choice: 0 }, ctx), LocalApiError);
-    await assert.rejects(call(db, "POST", "/api/level/vocab/1/finish", null, ctx), LocalApiError);
-  }
-  const overview = await call(db, "GET", "/api/level/de/overview");
-  assert.equal((overview.test as Record<string, unknown>).ready, false);
+  assert.equal((await call(db, "PUT", "/api/languages/de/level", { level: "A2" })).can_choose_level, false);
+  assert.equal((await call(db, "PUT", "/api/languages/de/level", { level: "A2" })).self_level, "A2");
+  await assert.rejects(call(db, "PUT", "/api/languages/de/level", { level: "C1" }), LocalApiError);
+  await assert.rejects(call(db, "PUT", "/api/languages/de/level", { level: null }), LocalApiError);
 });
 
-test("choosing a level on the phone moves the starting estimate, and suggestions come from the computer's ranking", async () => {
+test("rating things on a phone used alone moves the best guess of your level", async () => {
+  const db = phone("PHONE");
+  addGerman(db);
+  await call(db, "PUT", "/api/languages/de/level", { level: "A2" }, { alone: true });
+  db.run("INSERT INTO lexemes (language_code, lemma, reading, freq_rank) VALUES ('de', 'wort', '', 2000)");
+  const word = db.value("SELECT id FROM lexemes WHERE lemma = 'wort'");
+  const ids = [1, 2, 3, 4].map((n) => {
+    const id = Number(db.run(
+      "INSERT INTO content_items (language_code, type, title, origin, source, external_id, gid, word_count, duration_sec) VALUES ('de', 'youtube', 'x', 'user_added', 'youtube', ?, ?, 100, 900)",
+      [`e${n}`, `g${n}`],
+    ).lastId);
+    db.run("INSERT INTO content_analysis (content_item_id, token_count, unique_lemmas, text_source, analyzer_version) VALUES (?, 100, 1, 'captions', 'test')", [id]);
+    db.run("INSERT INTO content_lemmas (content_item_id, lexeme_id, count) VALUES (?, ?, 100)", [id, word]);
+    return id;
+  });
+  const size = async () => ((await call(db, "GET", "/api/level/de/overview")).profile as { vocab_size: number }).vocab_size;
+  const before = await size();
+  for (const id of ids) await call(db, "PUT", `/api/content/${id}/difficulty`, { value: 1 }, { alone: true });
+  const easy = await size();
+  assert.ok(easy > before, `${easy} > ${before}`);
+  for (const id of ids) await call(db, "PUT", `/api/content/${id}/difficulty`, { value: 5 }, { alone: true });
+  assert.ok((await size()) < before);
+  assert.equal((await call(db, "GET", `/api/content/${ids[0]}?peek=true`)).difficulty, 5);
+});
+
+test("choosing a level on the phone moves the starting estimate, and suggestions are ranked with the levels the computer measured", async () => {
   const db = phone("PHONE");
   addGerman(db);
   const start = await call(db, "PUT", "/api/languages/de/level", { level: "B1" });
@@ -76,7 +109,7 @@ test("choosing a level on the phone moves the starting estimate, and suggestions
   const id = (gid: string) => db.value<number>("SELECT id FROM content_items WHERE gid = ?", [gid]);
   db.run("UPDATE content_items SET status = 'dismissed' WHERE gid = 'xc'");
   const feed = await call(db, "GET", "/api/feed?lang=de&shelf=watch");
-  assert.deepEqual((feed.items as { id: number }[]).map((i) => i.id), [id("xb"), id("xa")]);
+  assert.deepEqual((feed.items as { id: number }[]).map((i) => i.id), [id("xa"), id("xb")]); // ranked here: what fits first, then the easy one
   const right = await call(db, "GET", "/api/feed?lang=de&shelf=watch&level=right");
   assert.deepEqual((right.items as { id: number }[]).map((i) => i.id), [id("xa")]);
   const next = await call(db, "GET", "/api/recommend?lang=de&n=2");

@@ -2,13 +2,9 @@ import { Link } from "@tanstack/react-router";
 
 import { useTaste } from "../api/hooks";
 import type { TasteSummary } from "../api/types";
+import { formatsName, lower, subjectName } from "../lib/topics";
 import { Chip, Panel, PanelTitle, Skeleton } from "./ui";
 
-const FORMAT_NAMES: Record<string, string> = {
-  lesson: "lessons", news: "news", documentary: "documentaries", interview: "interviews", vlog: "vlogs", travel: "travel",
-  cooking: "cooking", science: "science", history: "history", story: "stories", music: "music", comedy: "comedy",
-  sport: "sport", tech: "tech", culture: "culture", talk: "talk shows", encyclopedia: "encyclopedia articles",
-};
 const KIND_NAMES = { video: "Videos", podcast: "Podcasts", reading: "Reading", manga: "Manga" } as const;
 const KIND_TONES = { video: "bg-accent", podcast: "bg-emerald-400", reading: "bg-sky-400", manga: "bg-fuchsia-400" } as const;
 
@@ -32,13 +28,15 @@ function KindMix({ kinds }: { kinds: NonNullable<TasteSummary["kinds"]> }) {
 
 /** What the suggestions have learned from you: channels and topics you enjoy, and your calibrated level. */
 export function TasteCard({ lang }: { lang: string }) {
-  const taste = useTaste(lang).data;
+  const query = useTaste(lang);
+  const taste = query.data;
+  if (query.isError && !taste) return null;
   if (!taste) return <Skeleton className="h-[300px] rounded-[20px]" />;
   const listening = taste.calibration.listening;
   const reading = taste.calibration.reading;
   return (
     <Panel aria-labelledby="t-taste">
-      <PanelTitle id="t-taste" aside={<Chip>{taste.signals} signals</Chip>}>
+      <PanelTitle id="t-taste" aside={<Chip>{taste.signals} {taste.signals === 1 ? "signal" : "signals"}</Chip>}>
         What your suggestions learned
       </PanelTitle>
       {taste.signals === 0 ? (
@@ -59,9 +57,18 @@ export function TasteCard({ lang }: { lang: string }) {
               </div>
             </div>
           )}
+          {(taste.subjects?.length ?? 0) > 0 && (
+            <div>
+              <h3 className="mb-1.5 text-xs font-semibold text-ink-3">Subjects you take to</h3>
+              <p className="text-ink-2">
+                {taste.subjects!.map((s) => subjectName(s.subject)).join(" · ")}
+                {(taste.fewer_subjects?.length ?? 0) > 0 && <span className="text-ink-3"> · less {taste.fewer_subjects!.map((s) => lower(subjectName(s.subject))).join(", ")}</span>}
+              </p>
+            </div>
+          )}
           {taste.topics.length > 0 && (
             <div>
-              <h3 className="mb-1.5 text-xs font-semibold text-ink-3">Topics you enjoy</h3>
+              <h3 className="mb-1.5 text-xs font-semibold text-ink-3">Words from what you enjoy</h3>
               <p lang={lang} className="text-ink-2">
                 {taste.topics.slice(0, 10).join(" · ")}
               </p>
@@ -78,8 +85,8 @@ export function TasteCard({ lang }: { lang: string }) {
           {(taste.kinds?.length ?? 0) > 0 && <KindMix kinds={taste.kinds!} />}
           {((taste.formats?.length ?? 0) > 0 || taste.native_share !== undefined) && (
             <p className="text-xs text-ink-3">
-              {(taste.formats?.length ?? 0) > 0 && `You finish: ${taste.formats!.map((f) => FORMAT_NAMES[f.format] ?? f.format).join(", ")}. `}
-              {(taste.fewer_formats?.length ?? 0) > 0 && `Less often: ${taste.fewer_formats!.map((f) => FORMAT_NAMES[f.format] ?? f.format).join(", ")}. `}
+              {(taste.formats?.length ?? 0) > 0 && `You finish: ${taste.formats!.map((f) => lower(formatsName(f.format))).join(", ")}. `}
+              {(taste.fewer_formats?.length ?? 0) > 0 && `Less often: ${taste.fewer_formats!.map((f) => lower(formatsName(f.format))).join(", ")}. `}
               {taste.native_share !== undefined &&
                 `Your lists aim for about ${Math.round(taste.native_share * 100)}% made for native speakers`}
               {taste.explore_every ? `, and one place in ${taste.explore_every} for something new to try.` : "."}
@@ -105,9 +112,14 @@ export function TasteCard({ lang }: { lang: string }) {
           <div className="text-[11px] text-ink-3">{reading.ratings ? `from ${reading.ratings} rating${reading.ratings === 1 ? "" : "s"}` : "default: rate texts to tune"}</div>
         </div>
       </div>
-      <Link to="/watch" className="mt-3 inline-block text-sm font-semibold text-accent hover:underline">
-        Rate videos you've watched →
-      </Link>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-accent">
+        <Link to="/settings" hash="interests" className="inline-flex min-h-10 items-center hover:underline">
+          Tell it what you like →
+        </Link>
+        <Link to="/watch" className="inline-flex min-h-10 items-center hover:underline">
+          Rate videos you've watched →
+        </Link>
+      </div>
     </Panel>
   );
 }

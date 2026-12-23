@@ -544,13 +544,15 @@ def to_transcribe(conn: Connection, lang: str, limit: int = 2, order: list[int] 
     """The episodes still without a transcript (their level only estimated) that Whisper measures first: in the order
     of your own Listen list when `order` gives it (item ids, best first: what you're most likely to play), else by how
     well their estimated level fits. Episodes not on your list come after the ones that are."""
+    from app.services.history import SEEN_SQL
+
     if limit <= 0:
         return []
     rows = conn.execute(
         text(
             "SELECT ci.id FROM content_items ci JOIN content_scores cs ON cs.content_item_id = ci.id "
             "WHERE ci.language_code = :l AND ci.type = 'podcast_episode' AND cs.estimated = 1 "
-            "AND ci.status NOT IN ('dismissed', 'archived', 'finished') "
+            f"AND ci.status NOT IN ('dismissed', 'archived', 'finished') AND NOT {SEEN_SQL} "
             "AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = 'transcribe' AND json_extract(j.payload_json, '$.item_id') = ci.id) "
             "ORDER BY cs.i1_score DESC, ci.published_at DESC"
         ),

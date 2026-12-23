@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
+
+import { useBackHandler } from "../lib/back";
+import { Icon, type IconName } from "./Icon";
+import { cx } from "./ui";
+
+/**
+ * A sheet from the bottom of the phone's screen. Drag its top down, tap outside, or press Back to close it.
+ * `modal={false}` leaves the page behind usable (a word's lookup over the text).
+ */
+export function BottomSheet({
+  open,
+  onClose,
+  label,
+  title,
+  modal = true,
+  children,
+  sheetRef,
+}: {
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  title?: ReactNode;
+  modal?: boolean;
+  children: ReactNode;
+  sheetRef?: Ref<HTMLElement>;
+}) {
+  useBackHandler(open, onClose);
+  const [drag, setDrag] = useState(0);
+  const from = useRef<number | null>(null);
+  const returnFocus = useRef<Element | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setDrag(0);
+    returnFocus.current = document.activeElement;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    if (modal) document.documentElement.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (modal) document.documentElement.style.overflow = "";
+      (returnFocus.current as HTMLElement | null)?.focus?.({ preventScroll: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, modal]);
+
+  if (!open) return null;
+  const start = (event: PointerEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest("button, a, input, select")) return;
+    from.current = event.clientY;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const move = (event: PointerEvent<HTMLElement>) => {
+    if (from.current !== null) setDrag(Math.max(0, event.clientY - from.current));
+  };
+  const end = () => {
+    if (from.current === null) return;
+    from.current = null;
+    if (drag > 90) onClose();
+    else setDrag(0);
+  };
+  return createPortal(
+    <>
+      {modal && <div aria-hidden="true" className="anim-fade fixed inset-0 z-50 bg-black/60" onClick={onClose} />}
+      <aside
+        ref={sheetRef}
+        role={modal ? "dialog" : undefined}
+        aria-modal={modal || undefined}
+        aria-label={label}
+        className={cx("sheet anim-sheet fixed inset-x-0 bottom-0 mx-auto flex max-w-xl flex-col rounded-t-[28px]", modal ? "z-50 max-h-[88dvh]" : "z-40 max-h-[62dvh]")}
+        style={drag ? { transform: `translateY(${drag}px)`, transition: "none" } : { transition: "transform 0.2s var(--ease-out)" }}
+      >
+        <div className="shrink-0 cursor-grab touch-none pt-3" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+          <span aria-hidden="true" className="mx-auto block h-1 w-9 rounded-full bg-white/30" />
+          {title ? <div className="px-5 pt-4 pb-3 text-lg font-semibold">{title}</div> : <div className="h-3" />}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--inset-bottom)+1rem)]">{children}</div>
+      </aside>
+    </>,
+    document.body,
+  );
+}
+
+/** One line of a sheet's menu. */
+export function SheetAction({ icon, children, note, onClick, active, disabled }: { icon: IconName; children: ReactNode; note?: string; onClick: () => void; active?: boolean; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className="press flex min-h-14 w-full items-center gap-5 px-6 text-left disabled:opacity-50">
+      <Icon name={icon} size={24} className={cx("shrink-0", active ? "fill-current text-accent" : "text-ink-2")} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-base">{children}</span>
+        {note && <span className="block text-[13px] text-ink-3">{note}</span>}
+      </span>
+    </button>
+  );
+}

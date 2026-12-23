@@ -180,19 +180,54 @@ PREFER = 1.5  # how strongly a format you finish pulls the searches toward it (a
 
 def _preferred(options: list[str], formats: dict[str, float], seed: str) -> list[str]:
     """`options` (search templates or topics) in a weighted random order: the ones whose format you finish (from the
-    taste model: documentaries, interviews, cooking, sport …) are more likely to come first, the others still can."""
+    taste model: documentaries, interviews …) and whose subject you enjoy or asked for (cooking, history …) are more
+    likely to come first, the others still can; what you said you never want isn't looked for."""
     import math
     import random
 
-    from app.services import variety
+    from app.services import subjects, variety
 
     rng = random.Random(seed)
     keyed = []
     for option in options:
-        fmt = variety._labels_of(option.replace("{topic}", " ").replace("{level}", " "))[1]
-        weight = math.exp(PREFER * formats.get(fmt, 0.0)) if fmt else 1.0
+        words = option.replace("{topic}", " ").replace("{level}", " ")
+        pulls = [formats.get(name, 0.0) for name in (variety._labels_of(words)[1], subjects.subject_in(words)) if name]
+        if pulls and min(pulls) <= -1.0:
+            continue
+        weight = math.exp(PREFER * sum(pulls))
         keyed.append((rng.random() ** (1.0 / weight), option))  # a weighted shuffle (Efraimidis–Spirakis)
-    return [option for _, option in sorted(keyed, reverse=True)]
+    return [option for _, option in sorted(keyed, reverse=True)] or list(options)
+
+
+CROWDED = 1 / 3  # a format, subject or site with more than this of a shelf's best places has enough of them
+CROWD_DEPTH = 90
+
+
+def crowding(conn: Connection, lang: str, shelf: str) -> tuple[dict[str, float], dict[str, float]]:
+    """What a shelf's best places are made of: (share per format and subject, share per channel or site by its key).
+    Discovery looks elsewhere where one of them passes CROWDED: variety in a list can only come from what's there."""
+    from collections import Counter
+
+    from app.services import recommend, taste
+
+    items = recommend.ranked(conn, lang, shelf)[:CROWD_DEPTH]
+    if len(items) < 20:
+        return {}, {}
+    traits: Counter[str] = Counter()
+    owners: Counter[str] = Counter()
+    for item in items:
+        traits.update(name for name in (item.get("format"), item.get("subject")) if name)
+        owners[catalog.name_key(taste.owner_of(item["type"], item.get("creator"), item.get("site")) or "")] += 1
+    return {k: v / len(items) for k, v in traits.items()}, {k: v / len(items) for k, v in owners.items() if k}
+
+
+def widened(leanings: dict[str, float], shares: dict[str, float]) -> dict[str, float]:
+    """Your leanings, turned away from what the shelf is already full of (never below "less", never as far as never)."""
+    out = dict(leanings)
+    for name, share in shares.items():
+        if share > CROWDED:
+            out[name] = max(-0.95, out.get(name, 0.0) - 2 * (share - CROWDED) - 0.3) if out.get(name, 0.0) > -1 else -1.0
+    return out
 
 
 def _queries(spec: dict[str, Any], level: str, run_number: int, count: int = 3, formats: dict[str, float] | None = None) -> list[str]:
@@ -207,6 +242,8 @@ def _queries(spec: dict[str, Any], level: str, run_number: int, count: int = 3, 
     if not native_templates:
         return _templated(learner_templates, spec.get("topics") or [""], level, run_number, count)
     learner = max(1, count // 3) if count >= 2 else run_number % 2
+    if formats and formats.get("lesson", 0.0) <= -0.3:
+        learner = 0 if count < 3 else run_number % 2  # enough lessons waiting, or you asked for fewer
     native = count - learner if learner_templates else count
     native_topics = spec.get("native_topics") or spec.get("topics") or [""]
     lessons = _templated(learner_templates, spec.get("topics") or [""], level, run_number, learner)
@@ -262,7 +299,9 @@ def ai_queries(engine: Engine, cfg: AppConfig, lang: str, level: str) -> list[st
         "language": language, "level": level or "beginner", "count": AI_QUERIES,
         "topics": ", ".join(summary["topics"][:12]) or "everyday life",
         "channels": ", ".join(c["name"] for c in summary["channels"][:5]) or "none yet",
-        "formats": ", ".join(f["format"] for f in summary.get("formats", [])[:4]) or "not known yet",
+        "formats": ", ".join([f["format"] for f in summary.get("formats", [])[:4]]
+                             + [s["subject"] for s in summary.get("subjects", [])[:4]]
+                             + [name for kind in ("subject", "format") for name, w in profile.wishes.get(kind, {}).items() if w > 0]) or "not known yet",
     }
     try:
         result, _meta = Gateway(load_ai_config(cfg.root), engine).structured("content.query_gen", "query_gen", variables, Queries)
@@ -429,6 +468,7 @@ def _discover_videos(
     written = background.submit(ai_queries, engine, cfg, lang, level) if use_ai else None
     with engine.connect() as conn:
         profile = taste.profile(conn, lang)
+        leanings = widened(profile.leanings(), crowding(conn, lang, "watch")[0])
     # 1. Channels: the ones you watch, then list many uploads from each (cheap: no per-video request).
     say(0.02, "finding channels you watch")
     stats["channels_added"] = catalog.resolve_history_channels(engine, lang, fetchers)
@@ -442,14 +482,14 @@ def _discover_videos(
     # 2. Searches at your level: new channels come from here.
     if not refused:
         # two template searches, then up to two written by your AI provider from what you enjoy
-        searches = _queries(spec, level, run_number, count=2 if use_ai else 3, formats=profile.formats)
+        searches = _queries(spec, level, run_number, count=2 if use_ai else 3, formats=leanings)
         if written is not None:
             say(0.37, "using your AI provider's searches")
             try:
                 ai = written.result()
             except Exception:  # noqa: BLE001 - the template searches are enough without it
                 ai = []
-            searches += [q for q in ai[run_number % 2 :: 2][:2] if q not in searches] or _queries(spec, level, run_number + 7, 1, profile.formats)
+            searches += [q for q in ai[run_number % 2 :: 2][:2] if q not in searches] or _queries(spec, level, run_number + 7, 1, leanings)
         listings: list[tuple[youtube.Listing, str]] = []
         say(0.38, f"searching YouTube ({len(searches)} searches)")
         for query, found, error in fan_out(
@@ -525,17 +565,30 @@ def _discover_articles(
     with engine.connect() as conn:
         history = feed_stats(conn, lang)
         profile = taste.profile(conn, lang)
+        leanings = profile.leanings()
+        shares, owners = crowding(conn, lang, "read")
+        full = widened({}, shares)
+
+    def kind_of_feed(feed: dict[str, Any]) -> list[str]:
+        """What a feed carries: its subject (`about` in sources.yaml), or news."""
+        return [feed.get("about") or "news"]
 
     def worth_reading(feed: dict[str, Any]) -> bool:
         entry = history.get(feed["url"], {})
+        if profile.wish("channel", feed.get("name")) == -1.0 or any(leanings.get(name, 0.0) <= -1.0 for name in kind_of_feed(feed)):
+            return False
         return entry.get("tried", 0) < FEED_TRIES or _keep_rate(entry) >= FEED_MIN_RATE or run_number % FEED_RETRY_EVERY == 0
 
     def weight(feed: dict[str, Any]) -> float:
         """How many of this run's articles a feed gets: how often its articles land at your level, times how much you
-        read the site (a site whose articles you finish gets up to about twice its share, one you leave less)."""
+        read the site (a site whose articles you finish gets up to about twice its share, one you leave less), and less
+        for a site, format or subject the shelf already has more than a third of."""
         import math
 
-        return _keep_rate(history.get(feed["url"], {})) * math.exp(SITE_TASTE * profile.channel_affinity(feed.get("name") or feed["url"]))
+        name = feed.get("name") or feed["url"]
+        pull = profile.channel_affinity(name) + sum(leanings.get(k, 0.0) + full.get(k, 0.0) for k in kind_of_feed(feed))
+        crowd = max(0.0, owners.get(catalog.name_key(name), 0.0) - CROWDED)
+        return _keep_rate(history.get(feed["url"], {})) * math.exp(SITE_TASTE * pull - 3 * crowd)
 
     ordered = sorted((f for f in configured if worth_reading(f)), key=lambda f: -weight(f))
     weights = {f["url"]: weight(f) for f in ordered}

@@ -106,7 +106,7 @@ CREATE TABLE profile_snapshots (
   UNIQUE (language_code, profile_version)
 );
 
--- ---------- Level Lab (ARCHITECTURE §6.12) ----------
+-- ---------- The level test of older versions: kept so past results still count (ARCHITECTURE §6.12) ----------
 -- One row per test session. Skills are measured separately; θ is an IRT
 -- ability estimate on that skill's scale, with its standard error.
 CREATE TABLE assessments (
@@ -137,7 +137,7 @@ CREATE TABLE assessment_items (
   item_type        TEXT NOT NULL CHECK (item_type IN
                    ('yes_no','pseudo_word','meaning_choice','reading_input','dictation',
                     'c_gap','comprehension_choice','imitation','grammar_choice',
-                    'meaning_typed','sentence_translation')),       -- 0012: the Level Lab test, version 3
+                    'meaning_typed','sentence_translation')),       -- 0012: version 3 of that test
   lexeme_id        INTEGER REFERENCES lexemes(id) ON DELETE SET NULL,
   difficulty       REAL,                                 -- IRT b-parameter (rank, speed, length ...)
   prompt_json      TEXT NOT NULL CHECK (json_valid(prompt_json)),
@@ -531,6 +531,21 @@ CREATE TABLE item_impressions (
   first_shown_at   TEXT,
   last_shown_at    TEXT
 );
+
+-- What each suggestion offered when it was on screen (services/history.py): with what you did next, what the ranking
+-- learns from. One row per showing, at most every 6 hours per item; kept for 540 days.
+CREATE TABLE suggestion_log (
+  id               INTEGER PRIMARY KEY,
+  language_code    TEXT NOT NULL REFERENCES languages(code),
+  content_item_id  INTEGER NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+  shown_at         TEXT NOT NULL,
+  surface          TEXT NOT NULL DEFAULT '',         -- where: 'today', 'watch', 'listen', 'read', 'related'
+  place            INTEGER,                          -- how far down the list, 0 first
+  offered_json     TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(offered_json)), -- what the ranking knew of it then
+  client_uuid      TEXT UNIQUE                       -- global id, the same on every device
+);
+CREATE INDEX ix_suggestion_log_lang ON suggestion_log(language_code, shown_at);
+CREATE INDEX ix_suggestion_log_item ON suggestion_log(content_item_id, shown_at);
 
 -- Materialised ranking, recomputed when the profile version changes.
 CREATE TABLE content_scores (

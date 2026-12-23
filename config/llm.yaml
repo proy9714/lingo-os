@@ -51,8 +51,6 @@ tasks:
   content.tagging:       { tier: fast }
   content.translate:     { tier: fast, temperature: 0.2, thinking: "off", timeout: 60 }
   level.speaking_rubric: { tier: smart, temperature: 0 }
-  level.grade:           { tier: smart, temperature: 0, timeout: 90 }     # Level Lab: marks typed meanings and translations
-  level.sentence:        { tier: smart, temperature: 0.8, timeout: 90 }   # Level Lab: writes sentences around test words
   profile.evolve:        { tier: smart }
 
 stt:

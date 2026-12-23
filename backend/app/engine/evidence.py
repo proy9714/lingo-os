@@ -1,9 +1,15 @@
-"""Layer 2 of the level estimate (ARCHITECTURE §6.11): what the videos you watched actually contained."""
+"""Layer 2 of the level estimate (ARCHITECTURE §6.11): what you watched and read, and how comfortable you were with it.
+
+Each video, episode or text you got through says roughly how many words you know: enough for 90% of what's in it. Your
+difficulty ratings correct that: "very easy" means you know clearly more words than it needs, "very hard" fewer. Rated
+items count double and unrated ones for less, recent ones more than old ones. The app's best guess of your level is
+the typical item's figure, blended with where you started (blend_with_start)."""
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
+from datetime import date
 from itertools import islice
 from threading import Lock
 from typing import Any
@@ -19,6 +25,16 @@ WATCHES = (
     "JOIN content_items ci ON ci.id = s.content_item_id WHERE s.is_baseline = 0 GROUP BY s.content_item_id"
 )
 COVERAGE_TARGET = 0.90
+UNRANKED = 100_000  # the rank given to a word outside the frequency list
+# how your vocabulary compares with what an item needs, by how it felt: 1 very easy … 3 comfortable … 5 very hard
+COMFORT = {1: 1.5, 2: 1.2, 3: 1.0, 4: 0.8, 5: 0.6}
+RATED_WEIGHT = 2.0  # an item you rated counts for this much, against 1 for one you only watched
+UNRATED_SHARE = 0.4  # as evidence that the estimate can be trusted, an unrated item is worth this much of a rated one
+SUBSTANTIAL = 0.3  # an unrated item counts once you got through this much of it: one you gave up on says little
+RECENCY_DAYS = 120.0  # an item's weight halves for every so many days before the latest one
+MIN_ITEMS = 1.5  # below this much evidence (two ratings, say) the estimate stays where you started
+BLEND_HALF = 15.0  # with this much evidence your content decides half of the estimate
+MAX_BLEND = 0.75
 
 
 def heard_for(conn: Connection, lang: str, lemmas: list[str]) -> dict[tuple[str, str], int]:
@@ -142,7 +158,9 @@ def content_evidence(conn: Connection, lang: str) -> dict[str, Any]:
                 "(SELECT COUNT(*) FROM content_analysis), (SELECT MAX(analyzed_at) FROM content_analysis), "
                 "(SELECT COUNT(*) FROM content_lemmas WHERE content_item_id = (SELECT MAX(content_item_id) FROM activity_sessions)), "
                 "(SELECT COUNT(*) FROM content_items WHERE language_code = :l), "
-                "(SELECT TOTAL(duration_sec) + TOTAL(word_count) FROM content_items WHERE language_code = :l)"
+                "(SELECT TOTAL(duration_sec) + TOTAL(word_count) FROM content_items WHERE language_code = :l), "
+                "(SELECT TOTAL(perceived_difficulty * id) FROM content_items WHERE language_code = :l AND perceived_difficulty IS NOT NULL), "
+                "(SELECT COUNT(*) FROM content_items WHERE language_code = :l AND status = 'finished')"
             ),
             {"l": lang},
         ).one()
@@ -179,9 +197,8 @@ def _measure_evidence(conn: Connection, lang: str) -> dict[str, Any]:
     ).all()
     heard = [int(r[0]) for r in heard_rows]
 
-    needed = _needs_of(conn, [r[0] for r in analysed])
-    needs = [(needed[item_id], seconds or 0) for item_id, _watches, seconds, _tokens in analysed if needed.get(item_id)]
-    typical_need = _weighted_median(needs)
+    comfort = comfort_items(conn, lang)
+    rated = sum(1 for c in comfort if c["rating"])
     return {
         "videos_watched": len(watched),
         "videos_analysed": len(analysed),
@@ -189,9 +206,47 @@ def _measure_evidence(conn: Connection, lang: str) -> dict[str, Any]:
         "lemmas_heard": len(heard),
         "lemmas_heard_10_plus": sum(1 for h in heard if h >= 10),
         "lemmas_heard_3_to_9": sum(1 for h in heard if 3 <= h < 10),
-        "vocabulary_for_90_percent": typical_need,
+        "vocabulary_for_90_percent": comfortable_vocabulary(comfort),
+        "items_used": len(comfort),
+        "items_rated": rated,
         "coverage_target": COVERAGE_TARGET,
     }
+
+
+def comfort_items(conn: Connection, lang: str) -> list[dict[str, Any]]:
+    """The analysed items that say something about your level: the ones you rated, and the ones you got through."""
+    rows = conn.execute(
+        text(
+            f"SELECT ci.id, COALESCE(w.watches, 0), COALESCE(w.seconds, 0), ci.perceived_difficulty, ci.status, "
+            "COALESCE(ci.duration_sec, ci.word_count * 0.4, 600), "
+            "COALESCE((SELECT MAX(s.started_at) FROM activity_sessions s WHERE s.content_item_id = ci.id), "
+            "json_extract(ci.metadata_json, '$.rated_at'), ci.added_at) "
+            f"FROM content_items ci JOIN content_analysis ca ON ca.content_item_id = ci.id LEFT JOIN ({WATCHES}) w "
+            "ON w.content_item_id = ci.id WHERE ci.language_code = :l AND ca.token_count > 0 "
+            "AND (ci.perceived_difficulty IS NOT NULL OR w.watches IS NOT NULL) ORDER BY ci.id"
+        ),
+        {"l": lang},
+    ).all()
+    used = [r for r in rows if r[3] or r[4] == "finished" or r[1] >= SUBSTANTIAL]
+    needs = _needs_of(conn, [r[0] for r in used])
+    return [
+        {"need": needs[r[0]], "rating": r[3], "seconds": float(r[2] or r[5] or 600), "at": str(r[6])[:10]}
+        for r in used if 0 < (needs.get(r[0]) or 0) < UNRANKED  # it needs a word with no rank: no telling how many
+    ]
+
+
+def comfortable_vocabulary(items: list[dict[str, Any]]) -> int | None:
+    """The vocabulary at which the content you've been through is comfortable: the weighted middle of what each item
+    says. `items`: need (words for 90% of it), rating (1–5 or None), seconds spent, at (YYYY-MM-DD)."""
+    if not items:
+        return None
+    latest = date.fromisoformat(max(i["at"] for i in items))
+    values = []
+    for item in items:
+        age = (latest - date.fromisoformat(item["at"])).days
+        weight = max(60.0, item["seconds"]) * (RATED_WEIGHT if item["rating"] else 1.0) * 0.5 ** (age / RECENCY_DAYS)
+        values.append((round(item["need"] * COMFORT.get(item["rating"], 1.0)), weight))
+    return _weighted_median(values)
 
 
 def _weighted_median(values: list[tuple[int, float]]) -> int | None:
@@ -207,12 +262,14 @@ def _weighted_median(values: list[tuple[int, float]]) -> int | None:
     return values[-1][0]
 
 
-def blend_with_hours(hours_words: float, evidence: dict[str, Any]) -> tuple[float, float]:
-    """Combine the hours prior with what your content needed. Returns (words, confidence)."""
+def blend_with_start(start_words: float, evidence: dict[str, Any]) -> tuple[float, float]:
+    """Where you started, moved toward the vocabulary your content points to; more so the more of it there is.
+    Returns (words, confidence)."""
     need = evidence.get("vocabulary_for_90_percent")
-    analysed = evidence.get("videos_analysed", 0)
-    if not need or analysed < 10:
-        return hours_words, 0.2
-    weight = min(0.6, analysed / 250)  # content you watch with on-screen subtitles is an upper-bound signal
-    words = math.exp((1 - weight) * math.log(hours_words) + weight * math.log(need))
-    return words, round(0.2 + 0.15 * weight / 0.6, 3)
+    rated = evidence.get("items_rated", 0)
+    amount = rated + UNRATED_SHARE * (evidence.get("items_used", 0) - rated)
+    if not need or amount < MIN_ITEMS:
+        return start_words, 0.2
+    weight = min(MAX_BLEND, amount / (amount + BLEND_HALF))
+    words = math.exp((1 - weight) * math.log(start_words) + weight * math.log(need))
+    return words, round(0.2 + 0.25 * weight / MAX_BLEND, 3)

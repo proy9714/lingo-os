@@ -82,7 +82,6 @@ def annotate(conn: Connection, lang: str, text: str) -> dict[str, Any]:
             "running_words": running,
             "known_share": round((p_total + others) / running, 3) if running else None,
             "new_words": len(new_keys),
-            "profile_measured": bool(profile.get("measured")),
         },
     }
 

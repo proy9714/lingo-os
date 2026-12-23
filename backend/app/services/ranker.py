@@ -18,15 +18,16 @@ enjoy it, and is it at a level you can follow? A suggestion's score is
   recent     news and podcast episodes from the last few weeks
   skipped    a card you scrolled past several times without opening sinks; the evidence fades after a few weeks
 
-The weights start from hand-set values and are then learned from what you do (fit_weights): what the cards you were
-shown led to (not opened, opened and left, watched through: outcome()), recent cards counting more (half-life 60 days),
-a regularised logistic regression pulled toward the hand-set values until there's enough evidence, refitted at most
-daily.
+The weights start from hand-set values and are then learned from what you do (fit_weights): what each card offered when
+you were shown it (kept in your suggestion history, services/history.py) and what it led to (not opened, opened and
+left, watched through: outcome()), recent cards counting more (half-life 60 days), with the level fit, your taste and the
+place in the list accounted for; a regularised logistic regression pulled toward the hand-set values until there's enough
+evidence, refitted at most daily.
 
 Then the list is built place by place (diversify): each place goes to the suggestion with the best score after a
 penalty for looking like the ones just placed (same channel, similar topic, same length, same kind), for bringing back
-words the list already brings back and, within a screenful, for each item already placed from the same channel or
-site. The best waiting item of each of the next few channels competes for every place, so a channel far down the list
+words the list already brings back, for a format or subject past its share of the list (mix_targets) and, within a
+screenful, for each item already placed from the same channel or site. The best waiting item of each of the next few channels competes for every place, so a channel far down the list
 still reaches the first screen. Exploring places (every 4th to 8th, from the third: as often as new channels tend to
 work out for you, taste.py) go to the most promising item the model knows least about (estimated, or a channel or show
 you haven't tried), so the model keeps learning what you like. Today's short list also prefers what fits the minutes
@@ -61,7 +62,7 @@ MMR_LAMBDA, MMR_WINDOW, MMR_TOP, MMR_LOOKAHEAD = 0.7, 5, 200, 40
 TAIL_LOOKAHEAD = 12  # past the top, places are chosen among fewer items, without topic vectors (cheap for long lists)
 # Learner and native content both keep a place: whichever the last BALANCE_WINDOW places have less of than its share
 # (NATIVE_SHARE for native content) gets up to BALANCE_BONUS added to its log-score.
-BALANCE_WINDOW, NATIVE_SHARE, BALANCE_BONUS = 10, 0.5, 1.4
+BALANCE_WINDOW, NATIVE_SHARE, BALANCE_BONUS = 10, 0.5, 1.8
 OWNER_WINDOW, OWNER_CAP = 8, 2  # one channel or site: at most 2 of any 8 neighbouring places while others wait
 # Channel fatigue: within a screenful (OWNER_SCREEN places), each item already placed from the same channel or site costs
 # OWNER_FATIGUE of log-score, so a favourite comes back two or three times a screen, not every fourth place forever.
@@ -72,7 +73,13 @@ EXPLORE_RESERVE = 4  # at an exploring place, the best 4 waiting items the model
 WORD_OVERLAP_PENALTY = 0.35
 EXPLORE_FIRST, EXPLORE_EVERY, EXPLORE_BONUS = 2, 7, 0.8
 FIT_EVERY = timedelta(days=1)
-MIN_IMPRESSIONS = 30
+MIN_IMPRESSIONS, MIN_OPENED = 60, 8  # showings, and opened ones among them, before the weights move at all
+FIT_VERSION = 2  # 1 was fitted to what the cards were worth afterwards, when a watched item's words are no longer new
+# A mixed list: a format or subject may take its share of your time (within MIX_RANGE, more or less if you said so) of the
+# last MIX_WINDOW places; each place beyond that costs its next item MIX_COST × the excess share
+MIX_WINDOW, MIX_RANGE, MIX_COST, MIX_PRIOR_MINUTES = 12, (0.22, 0.5), 2.0, 20.0
+# "More familiar ↔ more surprising" (Settings): (variety penalty, places between exploring ones relative to what's learned)
+SURPRISE = {"familiar": (0.5, 3), "balanced": (0.7, 0), "surprising": (0.95, -2)}
 FIT_HALF_LIFE_DAYS = 60.0  # a card shown two months ago counts half as much as one shown today when the weights are fitted
 
 
@@ -156,10 +163,13 @@ def comfort_wpm(conn: Connection, lang: str) -> float | None:
     return speeds[int(len(speeds) * 0.75)]  # comfortable up to what most of your finished videos reach
 
 
-def record_seen(conn: Connection, item_ids: list[int]) -> int:
-    """Cards that were on screen. Each counts at most once every 6 hours."""
+def record_seen(conn: Connection, item_ids: list[int], offered: dict[int, dict[str, Any]] | None = None, surface: str = "") -> int:
+    """Cards that were on screen. Each counts at most once every 6 hours, and is kept with what the ranking knew of it
+    (`offered`: recommend.offered) in your history, which the weights are learned from."""
+    from app.services import history
+
     now = utc_now()
-    counted = 0
+    counted: list[int] = []
     for item_id in dict.fromkeys(item_ids):
         result = conn.execute(
             text(
@@ -170,8 +180,10 @@ def record_seen(conn: Connection, item_ids: list[int]) -> int:
             ),
             {"i": item_id, "now": to_iso(now), "before": to_iso(now - SEEN_EVERY)},
         )
-        counted += result.rowcount or 0
-    return counted
+        if result.rowcount:
+            counted.append(item_id)
+    history.record(conn, counted, offered or {}, surface)
+    return len(counted)
 
 
 def skipped_owners(conn: Connection, lang: str) -> dict[str, float]:
@@ -341,6 +353,7 @@ def parts(item: dict[str, Any], ctx: dict[str, Any]) -> dict[str, float]:
         out["skipped"] = max(SKIP_FLOOR, -SKIP_STEP * (shown - SKIP_FREE))
     item["_due_words"] = sum(1 for f in faded if f >= 0.5)  # words that have faded enough to say so
     item["_learn"] = learn
+    item["_need"] = need
     item["_series"] = out["series"] > 0
     return out
 
@@ -405,7 +418,9 @@ def boost(item: dict[str, Any], ctx: dict[str, Any]) -> float:
 def fitted_weights(conn: Connection, lang: str) -> dict[str, float]:
     from app.db import settings_store
 
-    stored = settings_store.get(conn, f"reco_weights.{lang}") or {}
+    stored = settings_store.get(conn, f"daily.weights.{lang}") or {}
+    if stored.get("version") != FIT_VERSION:
+        return dict(WEIGHTS)
     return {k: float(stored.get("weights", {}).get(k, v)) for k, v in WEIGHTS.items()}
 
 
@@ -431,21 +446,26 @@ def fit_weights(conn: Connection, lang: str, rows: list[tuple], *, force: bool =
 
     from app.db import settings_store
 
-    key = f"reco_weights.{lang}"
+    key = f"daily.weights.{lang}"
     stored = settings_store.get(conn, key) or {}
+    if stored.get("version") != FIT_VERSION:
+        stored = {}
     if not force and stored.get("fitted_at") and utc_now() - from_iso(stored["fitted_at"]) < FIT_EVERY:
         return stored
     labels = [float(row[1]) for row in rows]
-    if len(rows) < MIN_IMPRESSIONS or not any(y > 0 for y in labels) or not any(y == 0 for y in labels):
-        out = {"fitted_at": to_iso(utc_now()), "weights": dict(WEIGHTS), "impressions": len(rows), "fitted": False}
+    if len(rows) < MIN_IMPRESSIONS or sum(y > 0 for y in labels) < MIN_OPENED or not any(y == 0 for y in labels):
+        out = {"version": FIT_VERSION, "fitted_at": to_iso(utc_now()), "weights": dict(WEIGHTS), "impressions": len(rows), "fitted": False}
         settings_store.put_now(conn, key, out)
         return out
+    # The level fit, your taste and the place in the list also decide what gets opened: they're in the fit so that the
+    # parts aren't credited with their work, and left out of the result.
     names = list(LEARNED)
-    x = np.array([[1.0] + [row[0].get(n, 0.0) for n in names] for row in rows])
+    beside = {"level": 1.0, "taste": 1.0, "place": -0.3}
+    x = np.array([[1.0] + [row[0].get(n, 0.0) for n in (*names, *beside)] for row in rows])
     y = np.array(labels)
     s = np.array([float(row[2]) if len(row) > 2 else 1.0 for row in rows])
-    prior = np.array([0.0] + [WEIGHTS[n] for n in names])
-    precision = np.array([1e-4] + [4.0] * len(names))  # how firmly the weights hold to the hand-set values
+    prior = np.array([0.0] + [WEIGHTS[n] for n in names] + list(beside.values()))
+    precision = np.array([1e-4] + [4.0] * (len(names) + len(beside)))  # how firmly the weights hold to the hand-set values
     beta = prior.copy()
     base_rate = min(0.95, max(0.05, float((s * y).sum() / max(s.sum(), 1e-9))))
     beta[0] = math.log(base_rate / (1 - base_rate))
@@ -462,6 +482,7 @@ def fit_weights(conn: Connection, lang: str, rows: list[tuple], *, force: bool =
         low, high = WEIGHTS[n] * WEIGHT_RANGE[0], WEIGHTS[n] * WEIGHT_RANGE[1]
         weights[n] = round(float(min(high, max(low, value))), 4)
     out = {
+        "version": FIT_VERSION,
         "fitted_at": to_iso(utc_now()),
         "weights": weights,
         "impressions": len(rows),
@@ -494,11 +515,11 @@ def _traits(item: dict[str, Any], vectors: dict[int, dict[int, float]] | None) -
     owner = owner_of(item["type"], item.get("creator"), item.get("site"))
     bucket = length_bucket(item["type"], item.get("duration_sec"), item.get("word_count"))
     vector = vectors.get(item["id"]) if vectors else None
-    return owner, name_key(owner or ""), vector, bucket, item.get("kind"), item.get("format"), item.get("audience")
+    return owner, name_key(owner or ""), vector, bucket, item.get("kind"), item.get("format"), item.get("audience"), item.get("subject")
 
 
 def _alike(a: tuple, b: tuple) -> float:
-    owner, key, vector, bucket, kind, fmt, audience = a
+    owner, key, vector, bucket, kind, fmt, audience, subject = a
     sim = 0.0
     if owner and key == b[1]:
         sim += 1.0
@@ -509,6 +530,8 @@ def _alike(a: tuple, b: tuple) -> float:
     if kind and kind == b[4]:
         sim += 0.15
     if fmt and fmt == b[5]:
+        sim += 0.3
+    if subject and subject == b[7]:
         sim += 0.35
     if audience and audience == b[6]:
         sim += 0.1
@@ -529,6 +552,22 @@ def is_uncertain(item: dict[str, Any], tried: set[str]) -> bool:
         return True
     owner = owner_of(item["type"], item.get("creator"), item.get("site"))
     return bool(owner) and name_key(owner) not in tried
+
+
+def mix_targets(minutes: dict[str, dict[str, float]], wishes: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    """The share of a list each format and subject may take before its next item starts to cost: a bit more than its
+    share of your recent time, within MIX_RANGE. {trait: {name: share, "": the share of one you haven't spent time on}}"""
+    out: dict[str, dict[str, float]] = {}
+    for trait in ("format", "subject"):
+        spent, said = minutes.get(trait, {}), wishes.get(trait, {})
+        total = sum(spent.values()) + MIX_PRIOR_MINUTES * (len(spent) + 1)
+        targets = {"": MIX_RANGE[0]}
+        for name in {*spent, *said}:
+            share = 1.3 * (spent.get(name, 0.0) + MIX_PRIOR_MINUTES) / total
+            wish = said.get(name, 0)
+            targets[name] = max(MIX_RANGE[0], min(MIX_RANGE[1], share)) * (1.4 if wish > 0 else 0.5 if wish < 0 else 1.0)
+        out[trait] = targets
+    return out
 
 
 def diversify(
@@ -576,8 +615,10 @@ def _place(
     placed there costs OWNER_FATIGUE. Without it, the one channel you like most (or the one channel made for native
     speakers that measures near your level) would take its OWNER_CAP of every OWNER_WINDOW places, all the way down.
 
-    `ctx` may carry what was learned about you: `native_share` (the share of native content you engage with) and
-    `explore_every` (how often a place explores)."""
+    `ctx` may carry what was learned about you: `native_share` (the share of native content you engage with),
+    `explore_every` (how often a place explores), `mix` (mix_targets: how much of a list each format and subject may
+    take) and `variety` (how much looking like its neighbours costs). Every other exploring place goes to something
+    whose level is only estimated, when there is one: measured finds from new channels would take them all."""
     import heapq
     from collections import Counter, deque
     from itertools import islice
@@ -588,12 +629,14 @@ def _place(
     tried = (ctx or {}).get("tried", set())
     native_share = float((ctx or {}).get("native_share", NATIVE_SHARE))
     explore_every = max(2, int((ctx or {}).get("explore_every", EXPLORE_EVERY)))
+    variety_cost = float((ctx or {}).get("variety", MMR_LAMBDA))
+    mix = (ctx or {}).get("mix") if balance else None
     covered: set[int] = set()
     out: list[dict[str, Any]] = []
     # each pair is compared several times as the list is built: remember the traits and the comparisons
     traits = {id(item): _traits(item, vectors) for item in order}
     plain_traits = {key: value[:2] + (None,) + value[3:] for key, value in traits.items()} if vectors else traits
-    keep = max(MMR_WINDOW, OWNER_WINDOW, BALANCE_WINDOW)
+    keep = max(MMR_WINDOW, OWNER_WINDOW, BALANCE_WINDOW, MIX_WINDOW)
     compared: dict[tuple[int, int, bool], float] = {}
 
     def owner_key(item: dict[str, Any]) -> str:
@@ -615,6 +658,7 @@ def _place(
     value_of = {id(item): math.log(max(score_of(item), 1e-6)) for item in order}
     uncertain = {id(item) for item in order if is_uncertain(item, tried)} if explore and ctx is not None else set()
     unsure: deque = deque(item for item in order if id(item) in uncertain)  # best first, like `order`
+    unmeasured: deque = deque(item for item in unsure if item.get("estimated"))
     by_audience: dict[str, deque] = {}
     by_owner: dict[str, deque] = {}  # each channel or site's items, best first: where an uncrowded one is found
     for item in order:
@@ -677,10 +721,16 @@ def _place(
                     window.append(item)
                     in_window.add(id(item))
 
+        only_estimated = False
         if exploring:
             while unsure and id(unsure[0]) in placed:
                 unsure.popleft()
             bring(list(islice((i for i in unsure if id(i) not in placed), EXPLORE_RESERVE)))
+            while unmeasured and id(unmeasured[0]) in placed:
+                unmeasured.popleft()
+            if ((position - EXPLORE_FIRST) // explore_every) % 2 == 1 and unmeasured:
+                only_estimated = True
+                bring(list(islice((i for i in unmeasured if id(i) not in placed), EXPLORE_RESERVE)))
         crowded: set[str] = set()
         bonus = {"learner": 0.0, "native": 0.0}
         if balance:
@@ -712,6 +762,15 @@ def _place(
                     native = sum(1 for a in seen if a == "native") / len(seen)
                     bonus["native"] = BALANCE_BONUS * 2 * max(0.0, native_share - native)
                     bonus["learner"] = BALANCE_BONUS * 2 * max(0.0, native - native_share)
+        over: dict[tuple[str, str], float] = {}  # what a format or subject already past its share costs here
+        if mix and position >= 3:
+            for trait in ("format", "subject"):
+                last = [i.get(trait) for i in recent_all[-(MIX_WINDOW - 1):]]
+                targets = mix.get(trait, {})
+                for name in {n for n in last if n}:
+                    excess = (last.count(name) + 1) / (len(last) + 1) - targets.get(name, targets.get("", MIX_RANGE[0]))
+                    if excess > 0:
+                        over[(trait, name)] = MIX_COST * excess * min(1.0, len(last) / 6)
         best, best_value = None, -math.inf
         plain, plain_value = None, -math.inf
         for item in window:
@@ -720,13 +779,15 @@ def _place(
                 continue
             words = learning.get(item["id"], [])
             overlap = (sum(1 for w in words if w in covered) / len(words)) if words else 0.0
-            value = (value_of[id(item)] - MMR_LAMBDA * resemblance(item, recent, topics) - WORD_OVERLAP_PENALTY * overlap
+            value = (value_of[id(item)] - variety_cost * resemblance(item, recent, topics) - WORD_OVERLAP_PENALTY * overlap
                      + bonus.get(item.get("audience") or "", 0.0))
+            if over:
+                value -= over.get(("format", item.get("format") or ""), 0.0) + over.get(("subject", item.get("subject") or ""), 0.0)
             if balance and key[0]:
                 value -= OWNER_FATIGUE * on_screen[key[1]]
             if value > plain_value:
                 plain, plain_value = item, value
-            if exploring and id(item) in uncertain and value + EXPLORE_BONUS > best_value:
+            if exploring and id(item) in uncertain and (item.get("estimated") or not only_estimated) and value + EXPLORE_BONUS > best_value:
                 best, best_value = item, value + EXPLORE_BONUS
         if best is None:  # not an exploring place, or nothing uncertain near the top: an ordinary place
             best, exploring = plain, False

@@ -79,7 +79,7 @@ export function useMediaUrl(path: string): string | undefined {
     setUrl(undefined);
     mediaUrl(path)
       .then((u) => live && setUrl(u))
-      .catch(() => undefined);
+      .catch(() => live && setUrl(path)); // it fails visibly there (the picture's text), not as an endless blank
     return () => {
       live = false;
     };

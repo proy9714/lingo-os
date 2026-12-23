@@ -1,12 +1,13 @@
+import { usePageTitle } from "../state/page";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FuriganaToggle } from "../lib/furigana";
+import { saveProgress } from "../lib/readProgress";
 import { CompletedButton } from "../components/CompletedButton";
 import { OpinionButtons } from "../components/OpinionButtons";
 import { LaterButton } from "../components/cards";
 import { BackLink } from "../lib/nav";
-import { api } from "../api/client";
 import { useContentItem, usePageList, useReaderPage } from "../api/hooks";
 import { DifficultyRating } from "../components/DifficultyRating";
 import type { ReaderParagraph } from "../api/types";
@@ -57,12 +58,12 @@ export function ReaderPage() {
   const go = (next: number) => {
     const target = Math.max(1, Math.min(total, next));
     if (target === current) return;
-    if (target > current) void api.readProgress(id, current, total).catch(() => undefined);
+    if (target > current) void saveProgress(id, current, total).catch(() => undefined);
     closeLookup();
     setPage(target);
     top.current?.scrollIntoView({ block: "start" });
   };
-  const finish = () => void api.readProgress(id, total, total).catch(() => undefined);
+  const finish = () => void saveProgress(id, total, total).catch(() => undefined);
 
   // Left/right arrow keys turn pages (not while typing).
   useEffect(() => {
@@ -107,6 +108,7 @@ export function ReaderPage() {
     );
   }
 
+  usePageTitle(item.data?.creator ?? "Read");
   const data = reader.data;
   const share = data?.summary?.known_share;
   return (
@@ -117,7 +119,7 @@ export function ReaderPage() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight">{item.data?.title ?? " "}</h1>
           {item.data?.creator && <p className="mt-1 text-sm text-ink-2">{item.data.creator}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="action-strip flex flex-wrap items-center gap-1.5">
           {item.data && <DownloadButton item={item.data} compact />}
           {item.data && (
             <LaterButton id={item.data.id} title={item.data.title} later={Boolean(item.data.metadata?.saved_at)} kind="reading" variant="plain" />
@@ -160,7 +162,7 @@ export function ReaderPage() {
       ) : (
         <article
           className={cx(
-            "rounded-[20px] bg-[#f6f2ea] px-5 py-8 text-[#1f1d1a] shadow-[0_30px_60px_rgb(0_0_0/0.35)] transition-opacity md:px-14 md:py-12",
+            "reading-page rounded-[20px] bg-[#f6f2ea] px-5 py-8 text-[#1f1d1a] shadow-[0_30px_60px_rgb(0_0_0/0.35)] transition-opacity md:px-14 md:py-12",
             reader.isPlaceholderData && "opacity-60",
           )}
         >

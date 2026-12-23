@@ -238,10 +238,10 @@ def item_progress(conn: Connection, item_id: int) -> list[dict[str, Any]]:
     """For each line of an item you've shadowed: its clip, how many tries and your best score."""
     rows = conn.execute(
         text(
-            "SELECT sc.cue_id, sc.id, COUNT(sa.id), MAX(sa.text_similarity) FROM shadow_clips sc "
+            "SELECT sc.cue_id, sc.id, COUNT(sa.id), MAX(sa.text_similarity), sc.start_ms FROM shadow_clips sc "
             "LEFT JOIN shadow_attempts sa ON sa.clip_id = sc.id WHERE sc.content_item_id = :i AND sc.cue_id IS NOT NULL "
             "GROUP BY sc.id"
         ),
         {"i": item_id},
     ).all()
-    return [{"cue_id": r[0], "clip_id": r[1], "attempts": r[2], "best": r[3]} for r in rows]
+    return [{"cue_id": r[0], "clip_id": r[1], "attempts": r[2], "best": r[3], "start_ms": r[4]} for r in rows]

@@ -84,19 +84,21 @@ def history_template() -> PlainTextResponse:
 
 
 @router.get("/{code}/start")
-def start(code: str, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
-    return starting.summary(conn, _known(conn, code))
+def start(code: str, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
+    return starting.summary(conn, cfg, _known(conn, code))
 
 
 class LevelBody(BaseModel):
-    level: str | None = Field(default=None, max_length=4)
+    level: str = Field(max_length=4)
 
 
 @router.put("/{code}/level")
 def set_level(code: str, body: LevelBody, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> dict[str, Any]:
-    """The level you think you're at (CEFR, or JLPT for Japanese); null clears it."""
+    """The level a new learner starts from (CEFR, or JLPT for Japanese). Chosen once; the app works it out after that."""
     try:
         return starting.set_level(conn, cfg, _known(conn, code), body.level)
+    except starting.LevelIsSet as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except starting.StartingPointError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

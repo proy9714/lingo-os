@@ -1,4 +1,11 @@
 import type {
+  ContinueList,
+  DismissAbout,
+  DismissReason,
+  Interest,
+  Interests,
+  Surprise,
+  Wish,
   Annotation,
   ContentItem,
   Opinion,
@@ -52,13 +59,9 @@ import type {
   UpNext,
   RelatedList,
   Language,
-  LevelCheck,
-  LevelChecks,
   LevelOverview,
-  LevelTestLock,
   LookupResult,
   ManualLogInput,
-  VocabStep,
   WordDetail,
   WordListItem,
   WordState,
@@ -197,6 +200,14 @@ async function unreachable<T>(method: string, path: string, rawBody?: RequestIni
   throw new ApiError(0, "Can't reach Lingo OS on this computer. Is it running?");
 }
 
+/** The phone answering from its own copy: said plainly when it takes too long, never a page that loads for good. */
+function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
+  return withTimeout(work, ms).catch((error: unknown) => {
+    if (error instanceof Error && error.message === "timed out") throw new ApiError(0, "This is taking too long. Try again in a moment.");
+    throw error;
+  });
+}
+
 const json = (body: unknown): RequestInit["body"] => JSON.stringify(body);
 
 /** On the phone: the same API, through the encrypted channel to the laptop; offline answers come from packs. */
@@ -210,7 +221,7 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
     // answered from the phone's own copy when it can (and its changes sync to the computer later)
     const local = await localCopy();
     try {
-      const found = await local.localAnswer(method, url.pathname, url.searchParams, body);
+      const found = await inTime(local.localAnswer(method, url.pathname, url.searchParams, body), timeoutFor(url.pathname, method));
       if (found) return found.data as T;
     } catch (error) {
       if (error instanceof local.LocalApiError) throw new ApiError(error.status, error.message);
@@ -218,8 +229,9 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
     }
     if (!remoteConfig()) throw new ApiError(0, "The phone can't do this on its own yet. A computer you pair (optional, under Settings) can do it for you.");
     // the computer may number this item differently: name it by its global id
-    const m = url.pathname.match(/^\/api\/(?:content|manga|packs)\/(-?\d+)/);
-    if (m) contentGid = await local.gidOf(Number(m[1]));
+    const m = url.pathname.match(/^\/api\/(?:content|manga|packs|shadow\/items)\/(-?\d+)/);
+    const about = m ? Number(m[1]) : typeof body?.content_item_id === "number" ? body.content_item_id : null;
+    if (about !== null) contentGid = await local.gidOf(about);
   }
   try {
     const result = await rpc(method, url.pathname, Object.keys(query).length ? query : null, body, url.pathname.startsWith("/api/packs") ? 180_000 : 30_000, contentGid);
@@ -227,7 +239,10 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
       const detail = (result.json as { detail?: unknown } | undefined)?.detail;
       throw new ApiError(result.status, typeof detail === "string" ? detail : `Request failed (${result.status})`);
     }
-    const data = (result.json ?? result.text) as T;
+    // ... and its answers name items by theirs: put this phone's numbers in
+    const data = (result.json !== undefined && usesLocalCopy()
+      ? await (await localCopy()).withLocalIds(url.pathname, result.json)
+      : (result.json ?? result.text)) as T;
     if (method === "GET") remember(url.pathname + url.search, data);
     void flush().catch(() => undefined); // back in reach: send what was queued
     return data;
@@ -347,7 +362,7 @@ export const api = {
     request<Pick<WordModel, "preferences">>("/api/vocab/model", { method: "PUT", body: json(prefs) }),
   wordMoves: (lang: string) => request<{ at: string | null; moves: WordMove[] }>(`/api/vocab/moves?lang=${encodeURIComponent(lang)}`),
   languageStart: (code: string) => request<StartingPoint>(`/api/languages/${encodeURIComponent(code)}/start`),
-  setLanguageLevel: (code: string, level: string | null) =>
+  setLanguageLevel: (code: string, level: string) =>
     request<StartingPoint>(`/api/languages/${encodeURIComponent(code)}/level`, { method: "PUT", body: json({ level }) }),
   setLanguageExam: (code: string, exam: { exam: string; level: string; passed_on?: string } | null) =>
     request<StartingPoint>(`/api/languages/${encodeURIComponent(code)}/exam`, {
@@ -409,16 +424,6 @@ export const api = {
     request<WordState>(`/api/vocab/words/${id}`, { method: "PATCH", body: json(patch) }),
   vocabSummary: (lang: string) => request<Record<string, number>>(`/api/vocab/summary?lang=${encodeURIComponent(lang)}`),
   levelOverview: (lang: string) => request<LevelOverview>(`/api/level/${encodeURIComponent(lang)}/overview`),
-  vocabTestStart: (lang: string) =>
-    request<VocabStep & { assessment_id: number }>(`/api/level/${encodeURIComponent(lang)}/vocab/start`, { method: "POST" }),
-  /** One answer: the meaning chosen (null = "I don't know"), or the typed meaning or translation, and how long it took. */
-  vocabTestAnswer: (id: number, itemId: number, answer: { choice?: number | null; text?: string | null }, ms: number | null) =>
-    request<VocabStep>(`/api/level/vocab/${id}/answer`, { method: "POST", body: json({ item_id: itemId, ...answer, ms }) }),
-  levelChecks: () => request<LevelChecks>("/api/level/check"),
-  /** Check the chosen AI for the Level Lab in one language (about a minute). */
-  levelCheck: (lang: string) =>
-    request<LevelCheck & { language: string; state: LevelTestLock }>(`/api/level/${encodeURIComponent(lang)}/check`, { method: "POST" }),
-  vocabTestFinish: (id: number) => request<VocabStep>(`/api/level/vocab/${id}/finish`, { method: "POST" }),
 
   // Phase 2
   content: (
@@ -474,7 +479,8 @@ export const api = {
   chooseWhisper: (model: string | null) => request<WhisperSettings>("/api/whisper", { method: "PUT", body: json({ model }) }),
   downloadWhisper: (model: string) =>
     request<WhisperSettings>("/api/whisper/download", { method: "POST", body: json({ model }) }),
-  recommendSeen: (ids: number[]) => request<{ counted: number }>("/api/recommend/seen", { method: "POST", body: json({ ids }) }),
+  recommendSeen: (ids: number[], surface: string) =>
+    request<{ counted: number }>("/api/recommend/seen", { method: "POST", body: json({ ids, surface }) }),
   restoreBackup: async (file: File) => {
     // replacing the computer's data stays on the computer (the hub refuses /api/data); the phone restores its own copy
     if (remoteConfig() || usesLocalCopy()) {
@@ -499,7 +505,8 @@ export const api = {
   readerPage: (id: number, page: number) => request<ReaderPage>(`/api/content/${id}/page/${page}`),
   readProgress: (id: number, page: number, total: number) =>
     request<{ ok: boolean }>(`/api/content/${id}/read-progress`, { method: "POST", body: json({ page, total }) }),
-  dismiss: (id: number) => request<{ ok: boolean }>(`/api/content/${id}/dismiss`, { method: "POST" }),
+  dismiss: (id: number, dismissed = true, reason?: DismissReason) =>
+    request<{ ok: boolean; about?: DismissAbout }>(`/api/content/${id}/dismiss`, { method: "POST", body: json({ dismissed, reason }) }),
   ttsVoices: (lang: string) => request<VoiceList>(`/api/tts/voices?lang=${encodeURIComponent(lang)}`),
   saveTts: (body: { engine?: "neural" | "device"; lang?: string; voice?: string }) =>
     request<{ engine: "neural" | "device" }>("/api/tts/settings", { method: "PUT", body: json(body) }),
@@ -601,7 +608,8 @@ export const api = {
   shadowItemProgress: (itemId: number) => request<ShadowLineProgress[]>(`/api/shadow/items/${itemId}`),
   shadowClip: (id: number) => request<ShadowClip>(`/api/shadow/clips/${id}`),
   shadowCreate: (body: { lang: string; text: string; content_item_id?: number; cue_id?: number; start_ms?: number; end_ms?: number }) =>
-    request<ShadowClip>("/api/shadow/clips", { method: "POST", body: json(body) }),
+    // (a line's number is this device's own: a phone names the line by its time instead)
+    request<ShadowClip>("/api/shadow/clips", { method: "POST", body: json(usesLocalCopy() ? { ...body, cue_id: undefined } : body) }),
   shadowFavorite: (id: number, favorite: boolean) =>
     request<ShadowClip>(`/api/shadow/clips/${id}`, { method: "PATCH", body: json({ favorite }) }),
   shadowDelete: (id: number) => request<{ deleted: boolean }>(`/api/shadow/clips/${id}`, { method: "DELETE" }),
@@ -628,6 +636,11 @@ export const api = {
     }),
   rateDifficulty: (id: number, value: number | null) =>
     request<DifficultyResult>(`/api/content/${id}/difficulty`, { method: "PUT", body: json({ value }) }),
+  continuing: (lang: string) => request<ContinueList>(`/api/continue?lang=${encodeURIComponent(lang)}`),
+  interests: (lang: string) => request<Interests>(`/api/interests?lang=${encodeURIComponent(lang)}`),
+  setInterest: (body: { lang: string; kind: Interest["kind"]; name: string; wish: Wish | null }) =>
+    request<Interests>("/api/interests", { method: "PUT", body: json(body) }),
+  setSurprise: (surprise: Surprise) => request<{ surprise: Surprise }>("/api/interests/surprise", { method: "PUT", body: json({ surprise }) }),
   taste: (lang: string) => request<TasteSummary>(`/api/taste?lang=${encodeURIComponent(lang)}`),
   grammarReference: (lang: string) => request<GrammarReference>(`/api/tutor/reference/${encodeURIComponent(lang)}`),
   grammarWeakSpots: (lang: string) =>

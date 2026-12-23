@@ -28,7 +28,7 @@ def import_tracker(
         raise HTTPException(status_code=422, detail="No Immersion Tracker folder configured (immersion_tracker.path in config/app.local.yaml)")
     try:
         summary = tracker.import_tracker_folder(conn, cfg.data_dir, folder, cfg.language_codes)
-        sync_baselines(conn, cfg)  # new hours can move an untested starting estimate
+        sync_baselines(conn, cfg)  # new hours move the level estimate
         return summary
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

@@ -1,22 +1,24 @@
-"""What to watch and read next: matched to your level and your taste, never something you've already watched.
+"""What to watch and read next: matched to your level and your taste, never something you've already watched, read or heard.
 
-score = level fit × freshness × confidence × taste × what it's worth to you now (Comprehensible Input Value)
+score = level fit × confidence × taste × what it's worth to you now (Comprehensible Input Value)
   level fit      how close the item is to your "just right" coverage, calibrated by your difficulty ratings; a bit too
                  easy costs less than a bit too hard (services/calibration.py)
-  freshness      unfinished books and manga you started get a boost
   confidence     measured items count fully; items whose level is estimated from their channel count a little less
   taste          what you tend to finish, come back to or dismiss: channels (sampled, so new ones get tried), sites,
                  formats, length, and topics (long-term, lately, and close to one thing you enjoyed: "because you
-                 watched …"; a likely re-upload of something you watched sinks) (services/taste.py)
+                 watched …"), and what you said you want more or less of (services/taste.py, preferences.py)
   worth          learnable new words per minute, words you're learning that have started to fade, speech speed, the
                  next episode of a series, how recent news and podcasts are, cards you keep passing by; the weights
-                 are learned from how much of each card you watched, recent ones counting most (services/ranker.py)
-The list is then built place by place for variety (channel, topic, length, kind, format, learner and native content,
-words brought back), with some places for exploring and regular places for content above or below your level, which is
-never dropped (services/variety.py); Today keeps that order and prefers what fits the minutes left in your daily goal.
+                 are learned from your suggestion history: what each card offered when you saw it, and what you did
+                 with it (services/ranker.py, history.py)
+The list is then built place by place for variety (channel, topic, length, kind, format, subject, learner and native
+content, words brought back), with some places for exploring and regular places for content above or below your level,
+which is never dropped (services/variety.py); a series has one card at a time. Today keeps that order and prefers what
+fits the minutes left in your daily goal.
 docs/RECOMMENDATION.md explains it all with examples.
-Never suggested: videos you've watched (tracked in the app or imported from the Immersion Tracker CSVs) and anything
-you've finished, dismissed or archived.
+Never suggested: anything you've had already (a minute of it, 5% of it, finished, marked, or in an imported history), nor
+another copy of it (services/history.py); what you dismissed, disliked or archived; what you said you never want. What
+you started and didn't finish has its own list (continuing), apart from the suggestions.
 
 Three views of the same ranking:
   up_next  a short mixed list (Today): each kind (video, podcast, reading, manga) gets places in proportion to your
@@ -41,11 +43,9 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
-from app.services import content, ranker, taste, variety
+from app.services import content, history, ranker, subjects, taste, variety
 from app.services.catalog import CONFIDENCE
 from app.services.content import MANGA_TYPES, PODCAST_TYPES, READ_TYPES, SHELVES, WATCH_TYPES
-
-WATCHED_TYPES = ", ".join(f"'{t}'" for t in WATCH_TYPES)
 
 KIND_LIMIT, CREATOR_LIMIT = 4, 2
 # Today's places per kind follow your recent minutes on each (kind_quotas): 30 minutes of every kind are assumed, so
@@ -57,13 +57,13 @@ RANK_CACHE_SECONDS = 90.0
 _KEYS = (
     "id", "type", "title", "creator", "source", "external_id", "url", "duration_sec", "word_count", "status",
     "progress", "origin", "metadata", "coverage", "i1_score", "band", "expected_unknown", "estimated", "learning_words",
-    "watched", "speech_wpm", "collection_id", "collection_index",
+    "watched", "speech_wpm", "collection_id", "collection_index", "published_at",
 )
 
 
-def candidates(conn: Connection, lang: str, shelf: str | None = None, *, shown_only: bool = False) -> list[dict[str, Any]]:
-    """Everything that may be suggested, with its score inputs. `shelf` limits it to 'watch', 'listen', 'read' or
-    'manga'. `shown_only` instead lists every card you've been shown, whatever became of it (to learn from)."""
+def candidates(conn: Connection, lang: str, shelf: str | None = None, *, ids: list[int] | None = None) -> list[dict[str, Any]]:
+    """Everything that may be suggested, with its score inputs: never what you've had already. `shelf` limits it to
+    'watch', 'listen', 'read' or 'manga'. `ids` instead asks for these items, whatever became of them."""
     types = SHELVES.get(shelf) if shelf else WATCH_TYPES + READ_TYPES + MANGA_TYPES
     type_list = ", ".join(f"'{t}'" for t in types or ())
     rows = conn.execute(
@@ -74,32 +74,25 @@ def candidates(conn: Connection, lang: str, shelf: str | None = None, *, shown_o
             "CASE WHEN cs.estimated = 1 THEN 0 ELSE (SELECT COUNT(*) FROM content_lemmas cl JOIN user_words w "
             " ON w.lexeme_id = cl.lexeme_id WHERE cl.content_item_id = ci.id AND w.status IN ('learning', 'familiar')) END AS learning_words, "
             "(SELECT COUNT(*) FROM activity_sessions s WHERE s.content_item_id = ci.id AND s.is_baseline = 0) AS watched, "
-            "ca.speech_wpm, ci.collection_id, ci.collection_index"
-            + (", (ci.last_opened_at IS NOT NULL OR EXISTS (SELECT 1 FROM activity_sessions s2 WHERE s2.content_item_id = ci.id)), "
-               "(SELECT COALESCE(SUM(s3.active_seconds), 0) FROM activity_sessions s3 WHERE s3.content_item_id = ci.id), "
-               "(SELECT ii2.last_shown_at FROM item_impressions ii2 WHERE ii2.content_item_id = ci.id) " if shown_only else " ")
-            + "FROM content_items ci JOIN content_scores cs ON cs.content_item_id = ci.id "
+            "ca.speech_wpm, ci.collection_id, ci.collection_index, ci.published_at "
+            f"FROM content_items ci {'JOIN' if ids is None else 'LEFT JOIN'} content_scores cs ON cs.content_item_id = ci.id "
             "LEFT JOIN content_analysis ca ON ca.content_item_id = ci.id "
             f"WHERE ci.language_code = :l AND ci.type IN ({type_list}) "
             + (
-                "AND EXISTS (SELECT 1 FROM item_impressions ii WHERE ii.content_item_id = ci.id) "
-                if shown_only
+                f"AND ci.id IN ({','.join(str(int(i)) for i in ids)})"
+                if ids is not None
                 else "AND ci.status NOT IN ('dismissed', 'archived', 'finished') "
                 "AND COALESCE(json_extract(ci.metadata_json, '$.opinion'), '') <> 'dislike' "
                 "AND (ci.analysis_status = 'done' OR cs.estimated = 1) "
-                f"AND NOT (ci.type IN ({WATCHED_TYPES}) AND {content.WATCHED_SQL})"
+                f"AND NOT {history.SEEN_SQL}"
             )
         ),
         {"l": lang},
     ).all()
     out = []
     for row in rows:
-        item = dict(zip(_KEYS + ("opened", "seconds", "last_shown_at"), row)) if shown_only else dict(zip(_KEYS, row))
+        item = dict(zip(_KEYS, row))
         meta = json.loads(item.pop("metadata") or "{}")
-        if shown_only:
-            item["_dismissed"] = bool(meta.get("dismissed_by_you"))
-            item["_marked"] = bool(meta.get("marked_watched"))
-            item["_opinion"] = meta.get("opinion")
         item["image"] = meta.get("image")
         item["site"] = meta.get("site")
         item["later"] = bool(meta.get("saved_at"))  # saved to watch, read or listen to later
@@ -120,10 +113,11 @@ def kind_of(item: dict[str, Any]) -> str:
 
 
 def _base(item: dict[str, Any]) -> float:
-    fit = item["i1_score"] or 0.0
-    freshness = 1.25 if item["status"] == "in_progress" and (item["progress"] or 0) < 0.9 else 1.0
-    confidence = CONFIDENCE.get(item["level_basis"] or "", 0.8) if item["estimated"] else 1.0
-    return fit * freshness * confidence
+    return (item["i1_score"] or 0.0) * _confidence(item)
+
+
+def _confidence(item: dict[str, Any]) -> float:
+    return CONFIDENCE.get(item["level_basis"] or "", 0.8) if item["estimated"] else 1.0
 
 
 def _score(item: dict[str, Any]) -> float:
@@ -131,9 +125,7 @@ def _score(item: dict[str, Any]) -> float:
 
 
 def _reasons(item: dict[str, Any]) -> list[str]:
-    reasons = [f"≈ {round((item['coverage'] or 0) * 100)}% known"]
-    if item["status"] == "in_progress" and (item["progress"] or 0) < 0.9:
-        reasons.append("continue where you left off")
+    reasons = [f"≈ {round((item['coverage'] or 0) * 100)}% known"] if item["coverage"] is not None else ["level not measured yet"]
     if item.get("_series"):
         reasons.append("the next one in a series you're following")
     reasons += item.get("_taste_reasons", [])
@@ -167,16 +159,15 @@ def _reasons(item: dict[str, Any]) -> list[str]:
 
 
 def explain(item: dict[str, Any]) -> dict[str, Any]:
-    """The score taken apart: level fit × freshness × confidence × taste × exp(Σ weight · part)."""
-    freshness = 1.25 if item["status"] == "in_progress" and (item["progress"] or 0) < 0.9 else 1.0
-    confidence = CONFIDENCE.get(item["level_basis"] or "", 0.8) if item["estimated"] else 1.0
+    """The score taken apart: level fit × confidence × taste × exp(Σ weight · part). `topic` is the part
+    of taste that comes from its words, which the phone can't work out itself (docs/PHONE.md)."""
     return {
         "fit": round(item["i1_score"] or 0.0, 3),
-        "freshness": freshness,
-        "confidence": confidence,
+        "confidence": _confidence(item),
         "taste": item.get("_taste", 1.0),
         "parts": item.get("_parts", {}),
         "weights": item.get("_weights", {}),
+        "topic": item.get("_topic", 0.0),
         "explore": bool(item.get("_explore")),
     }
 
@@ -199,7 +190,10 @@ def _apply_taste(conn: Connection, lang: str, items: list[dict[str, Any]]) -> tu
         item["_taste_reasons"] = reasons
     # what was learned about the kind of content you consume shapes the lists built from these scores
     ctx["native_share"] = prof.native_share
-    ctx["explore_every"] = prof.explore_every
+    ctx["variety"], further = ranker.SURPRISE[prof.surprise]
+    ctx["explore_every"] = max(3, prof.explore_every + further)
+    ctx["mix"] = ranker.mix_targets(prof.mix, prof.wishes)
+    ctx["muted"] = prof.muted
     ctx["kind_minutes"] = dict(prof.kind_minutes)
     return vecs, ctx
 
@@ -259,12 +253,13 @@ def _version(conn: Connection, lang: str) -> tuple:
                 "SELECT (SELECT MAX(id) FROM content_items), (SELECT COUNT(*) FROM content_items WHERE language_code = :l "
                 "AND status IN ('dismissed', 'finished')), (SELECT MAX(computed_at) FROM content_scores), "
                 "(SELECT MAX(id) FROM activity_sessions), "
-                "(SELECT group_concat(key || '=' || value_json) FROM app_settings WHERE key IN (:k1, :k2, :k3, :k4)), "
+                "(SELECT group_concat(key || '=' || value_json) FROM app_settings WHERE key IN (:k1, :k2, :k3, :k4, 'reco.surprise')), "
+                "(SELECT COUNT(*) || '/' || COALESCE(MAX(updated_at), '') || '/' || COALESCE(SUM(weight), 0) FROM interests), "
                 "(SELECT MAX(status_changed_at) FROM user_words), (SELECT COUNT(*) FROM user_words)"
             ),
             {
                 "l": lang, "k1": f"calibration.{lang}.listening", "k2": f"calibration.{lang}.reading",
-                "k3": f"band_shift.{lang}", "k4": f"reco_weights.{lang}",
+                "k3": f"band_shift.{lang}", "k4": f"daily.weights.{lang}",
             },
         ).first()
         or ()
@@ -283,7 +278,13 @@ def in_band(item: dict[str, Any]) -> bool:
 
 def ranked(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:
     """Every suggestion for a shelf (None = all), best first, creators spread out."""
-    return _ranking(conn, lang, shelf).items
+    return _current(conn, lang, shelf).items
+
+
+def _current(conn: Connection, lang: str, shelf: str | None) -> Ranking:
+    """The order, without anything you've had, finished or put away since it was worked out: what you watched a minute of
+    just now is gone from the very next list."""
+    return _still_wanted(conn, lang, _ranking(conn, lang, shelf))
 
 
 def _ranking(conn: Connection, lang: str, shelf: str | None) -> Ranking:
@@ -307,7 +308,6 @@ def _ranking(conn: Connection, lang: str, shelf: str | None) -> Ranking:
             pass
         except Exception:  # noqa: BLE001 - the previous order still stands
             logging.getLogger(__name__).exception("ranking again failed")
-        return _still_wanted(conn, lang, cached)
     return cached
 
 
@@ -327,11 +327,12 @@ def _refresh(engine: Engine, lang: str, shelf: str | None) -> Future:
 
 
 def _still_wanted(conn: Connection, lang: str, ranking: Ranking) -> Ranking:
-    """The previous order without what was finished, dismissed or put away since."""
+    """An order without what you've had, dismissed or put away since."""
     gone = {
         row[0]
         for row in conn.execute(
-            text("SELECT id FROM content_items WHERE language_code = :l AND status IN ('dismissed', 'archived', 'finished')"), {"l": lang}
+            text(f"SELECT ci.id FROM content_items ci WHERE ci.language_code = :l AND (ci.status IN ('dismissed', 'archived') OR {history.SEEN_SQL})"),
+            {"l": lang},
         )
     }
     left = frozenset(i["id"] for i in ranking.everything if i["id"] in gone)
@@ -350,12 +351,48 @@ def _rank(conn: Connection, lang: str, shelf: str | None, version: tuple) -> Ran
     learn_weights(conn, lang)
     items = candidates(conn, lang, shelf)
     owners = variety.learner_owners(conn, lang)
-    variety.label(items, owners)  # the format is part of your taste, so it's known before scoring
+    variety.label(items, owners)  # what each is, and what it's about, are part of your taste: known before scoring
+    subjects.label(conn, lang, items)
     vectors, ctx = _apply_taste(conn, lang, items)
     items.sort(key=lambda i: (-_score(i), i["id"]))
-    result = compose(items, vectors, ctx, owners)
-    _RANKED[key] = Ranking(time.monotonic(), version, result, items, vectors, ctx)
+    # another copy of something you've had, by its title or its words, is something you've had; and never means never
+    muted = ctx.pop("muted")
+    ctx["copies"] = [i["id"] for i in items if i.get("_copy")]
+    items = [i for i in history.without_copies(items, history.seen_titles(conn, lang)) if not i.get("_copy") and not muted(i)]
+    items, later_parts = variety.one_per_series(items, history.series_had(conn, lang))
+    result = compose(items, vectors, ctx, owners) + later_parts
+    for place, item in enumerate(result):
+        item["_place"] = place
+    _RANKED[key] = Ranking(time.monotonic(), version, result, items + later_parts, vectors, ctx)
     return _RANKED[key]
+
+
+def offered(ids: list[int]) -> dict[int, dict[str, Any]]:
+    """What the current orders know of these cards, as your suggestion history keeps it (history.record)."""
+    out: dict[int, dict[str, Any]] = {}
+    for (lang, shelf), ranking in list(_RANKED.items()):
+        wanted = set(ids) - out.keys() if shelf == "all" else set(ids)  # a shelf's own place says more than the mixed list's
+        for item in ranking.items if wanted else ():
+            if item["id"] in wanted and "_place" in item:
+                out[item["id"]] = {"lang": lang, "place": item["_place"], "parts": {
+                    **item.get("_parts", {}),
+                    "level": round(math.log(max(_base(item), 1e-3)), 3),
+                    "taste": round(math.log(max(item.get("_taste", 1.0), 1e-3)), 3),
+                    "estimated": int(item["estimated"]), "format": item.get("format"), "subject": item.get("subject"),
+                    "explore": int(bool(item.get("_explore"))),
+                }}
+    return out
+
+
+def continuing(conn: Connection, lang: str) -> dict[str, Any]:
+    """What you're in the middle of, the latest first: its own list, never mixed into the suggestions."""
+    ids = history.unfinished(conn, lang)
+    items = {i["id"]: i for i in candidates(conn, lang, ids=ids)} if ids else {}
+    found = [items[i] for i in ids if i in items]
+    variety.label(found, variety.learner_owners(conn, lang))
+    for item in found:
+        item["reach"] = None
+    return {"language": lang, "items": [_present(item) for item in found]}
 
 
 def compose(items: list[dict[str, Any]], vectors: dict[int, dict[int, float]], ctx: dict[str, Any],
@@ -366,6 +403,13 @@ def compose(items: list[dict[str, Any]], vectors: dict[int, dict[int, float]], c
     variety.label(items, owners)
     near = [i for i in items if in_band(i)]
     off = [i for i in items if not in_band(i)]
+    if len(near) >= MIN_IN_BAND and not any(i["reach"] == "challenge" for i in off):
+        # nothing far above your level: the upper edge of what fits is the challenge, at the same regular places
+        edge = [i for i in near if i["band"] == "stretch"][: len(near) // variety.REACH_EVERY]
+        for item in edge:
+            item["reach"] = "challenge"
+        near = [i for i in near if i["reach"] is None]
+        off = sorted(off + edge, key=lambda i: (-_score(i), i["id"]))
     if len(near) < MIN_IN_BAND:
         for item in off:
             item["_fill"] = True  # little fits your level yet: the closest found so far fill the list
@@ -376,36 +420,32 @@ def compose(items: list[dict[str, Any]], vectors: dict[int, dict[int, float]], c
 def ranked_all(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:
     """Every candidate for a shelf, best first: ranked() plus the items too far from your level for the default
     lists (the level filter can ask for them)."""
-    ranking = _ranking(conn, lang, shelf)
+    ranking = _current(conn, lang, shelf)
     ids = {i["id"] for i in ranking.items}
     return ranking.items + [i for i in ranking.everything if i["id"] not in ids]
 
 
 def learn_weights(conn: Connection, lang: str, *, force: bool = False) -> dict[str, Any]:
-    """Refit the part weights to which cards you opened (at most once a day; ranker.fit_weights)."""
+    """Refit the part weights to your suggestion history: what each card offered when you saw it, and what you did with
+    it (at most once a day; ranker.fit_weights)."""
     from app.db import settings_store
     from app.timeutil import from_iso, utc_now
 
-    stored = settings_store.get(conn, f"reco_weights.{lang}") or {}
-    if not force and stored.get("fitted_at") and utc_now() - from_iso(stored["fitted_at"]) < ranker.FIT_EVERY:
+    stored = settings_store.get(conn, f"daily.weights.{lang}") or {}
+    if (not force and stored.get("version") == ranker.FIT_VERSION and stored.get("fitted_at")
+            and utc_now() - from_iso(stored["fitted_at"]) < ranker.FIT_EVERY):
         return stored
-    shown = candidates(conn, lang, None, shown_only=True)
-    if not shown:
+    lessons = history.lessons(conn, lang)
+    if not lessons:
         return ranker.fit_weights(conn, lang, [], force=True)
-    ctx = ranker.context(conn, lang, shown)
-    ctx["shown"] = {}  # being passed by is the outcome here, not a feature
-    now = utc_now()
+    went = {i["id"]: taste.engagement(i) for i in taste._signals(conn, lang)}
+    times = Counter(row["item"] for row in lessons)
     rows = []
-    for item in shown:
-        opened = bool(item.get("opened"))
-        engaged = taste.engagement({
-            "type": item["type"], "dismissed_by_you": item["_dismissed"], "opinion": item["_opinion"], "seconds": item["seconds"],
-            "marked": item["_marked"],
-            "opened": opened, "duration_sec": item["duration_sec"], "status": item["status"], "sessions": item["watched"],
-            "progress": item["progress"],
-        }) if opened else None
-        age = max(0.0, (now - from_iso(item["last_shown_at"])).total_seconds() / 86400) if item.get("last_shown_at") else 0.0
-        rows.append((ranker.parts(item, ctx), ranker.outcome(opened, engaged), 0.5 ** (age / ranker.FIT_HALF_LIFE_DAYS)))
+    for row in lessons:
+        parts = {**row["parts"], "place": math.log1p(row["place"] or 0) / math.log(25)}
+        # a card shown five times and passed by isn't five separate verdicts
+        weight = 0.5 ** (row["age_days"] / ranker.FIT_HALF_LIFE_DAYS) * (1.0 if row["opened"] else times[row["item"]] ** -0.5)
+        rows.append((parts, ranker.outcome(row["opened"], went.get(row["item"])), weight))
     return ranker.fit_weights(conn, lang, rows, force=True)
 
 
@@ -456,7 +496,7 @@ def kind_quotas(minutes: dict[str, float], present: set[str], n: int) -> dict[st
 
 def up_next(conn: Connection, lang: str, n: int = 12) -> dict[str, Any]:
     minutes_left = _minutes_left(conn, lang)
-    ranking = _ranking(conn, lang, None)
+    ranking = _current(conn, lang, None)
     asked = (n, minutes_left)
     with ranking.building:
         if asked not in ranking.up_next:
@@ -574,7 +614,7 @@ def related(conn: Connection, item_id: int, n: int = 8) -> dict[str, Any]:
     if row is None:
         raise content.ContentError("no such item")
     lang, item_type, creator, site, collection, index = row
-    ranking = _ranking(conn, lang, None)
+    ranking = _current(conn, lang, None)
     kind = taste.kind_of_type(item_type)
     owner = name_key(taste.owner_of(item_type, creator, site) or "")
     prof = taste.profile(conn, lang)

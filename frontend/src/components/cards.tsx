@@ -1,14 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import { useDismiss, useLater, useMarkWatched } from "../api/hooks";
+import { useLater, useMarkWatched } from "../api/hooks";
 import type { UpNextPick } from "../api/types";
+import { useHide } from "../lib/dismiss";
 import { displayTitle } from "../lib/nav";
 import { useSeen } from "../lib/seen";
+import { formatName, subjectName } from "../lib/topics";
 import { useUi } from "../state/ui";
 import { Icon } from "./Icon";
 import { cx } from "./ui";
 import { WhyThis } from "./WhyThis";
+import { PhoneFeatured, PhonePickCard, PhonePickRow } from "./PhoneCards";
+import { usePhoneLayout } from "../lib/layout";
 
 /** How an item sits against your level, in plain words, with a colour. */
 export const BANDS: Record<string, { label: string; tone: string; hint: string }> = {
@@ -92,7 +96,7 @@ export function GeneratedCover({ pick, className }: { pick: UpNextPick; classNam
   );
 }
 
-function Picture({ pick, size = "mq" }: { pick: UpNextPick; size?: "mq" | "hq" | "maxres" }) {
+export function Picture({ pick, size = "mq" }: { pick: UpNextPick; size?: "mq" | "hq" | "maxres" }) {
   const [failed, setFailed] = useState(0);
   const sources = [
     pick.kind === "video" ? videoThumb(pick, size) : pick.image,
@@ -130,28 +134,24 @@ function leave(target: EventTarget): Promise<() => void> {
     ],
     { duration: 220, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
   );
-  return animation.finished.then(
-    () => () => animation.cancel(),
-    () => () => animation.cancel(),
-  );
+  // (never waits long: a phone that has paused animations must still hide the card)
+  const done = animation.finished.then(() => undefined, () => undefined);
+  const limit = new Promise<void>((resolve) => window.setTimeout(resolve, 300));
+  return Promise.race([done, limit]).then(() => () => animation.cancel());
 }
 
 function DismissButton({ pick, className, labelled }: { pick: UpNextPick; className?: string; labelled?: boolean }) {
-  const dismiss = useDismiss();
-  const showToast = useUi((s) => s.showToast);
+  const { hide, busy } = useHide(pick);
   return (
     <button
       type="button"
       onClick={async (event) => {
         const restore = await leave(event.currentTarget);
-        dismiss.mutate(pick.id, {
-          onSuccess: () => showToast("Hidden. You won't see it again."),
-          onError: (error) => showToast(`Couldn't hide it: ${error.message}`),
-          // the card has left its list by now; if React reuses its element for the next item, it must not stay faded
-          onSettled: () => restore(),
-        });
+        await hide();
+        // the card has left its list by now; if React reuses its element for the next item, it must not stay faded
+        restore();
       }}
-      disabled={dismiss.isPending}
+      disabled={busy}
       aria-label={labelled ? undefined : `Not interested in ${pick.title}`}
       title="Not interested: hide it"
       className={cx(
@@ -181,19 +181,16 @@ export function WatchedButton({ pick, className, labelled }: { pick: UpNextPick;
       type="button"
       onClick={async (event) => {
         const restore = await leave(event.currentTarget);
-        mark.mutate(
-          { id: pick.id, watched: true },
-          {
-            onSuccess: () =>
-              showToast(
-                pick.kind === "video" ? "Moved to Watched." : pick.kind === "podcast" ? "Moved to Listened." : "Marked as read.",
-                { label: "Undo", run: () => mark.mutate({ id: pick.id, watched: false }) },
-                { itemId: pick.id, kind: pick.kind === "video" || pick.kind === "podcast" ? "video" : "text" },
-              ),
-            onError: (error) => showToast(`Couldn't mark it: ${error.message}`),
-            onSettled: () => restore(), // as for "Not interested": never leave a faded element behind
-          },
+        await mark.mutateAsync({ id: pick.id, watched: true }).then(
+          () =>
+            showToast(
+              pick.kind === "video" ? "Moved to Watched." : pick.kind === "podcast" ? "Moved to Listened." : "Marked as read.",
+              { label: "Undo", run: () => mark.mutate({ id: pick.id, watched: false }) },
+              { itemId: pick.id, kind: pick.kind === "video" || pick.kind === "podcast" ? "video" : "text" },
+            ),
+          (error: Error) => showToast(`Couldn't mark it: ${error.message}`),
         );
+        restore(); // as for "Not interested": never leave a faded element behind
       }}
       disabled={mark.isPending}
       aria-label={labelled ? undefined : `${label}: ${pick.title}`}
@@ -287,7 +284,11 @@ function CardActions({ pick }: { pick: UpNextPick }) {
 }
 
 /** The card used in every suggestion grid and row: a big picture, the level, the title, why it was picked. */
-export function PickCard({ pick, className }: { pick: UpNextPick; className?: string }) {
+export function PickCard(props: { pick: UpNextPick; className?: string }) {
+  return usePhoneLayout() ? <PhonePickCard {...props} /> : <DeskPickCard {...props} />;
+}
+
+function DeskPickCard({ pick, className }: { pick: UpNextPick; className?: string }) {
   const length = lengthLabel(pick);
   const inProgress = (pick.progress ?? 0) > 0.02 && (pick.progress ?? 0) < 0.9;
   const card = useRef<HTMLElement>(null);
@@ -330,32 +331,11 @@ export function PickCard({ pick, className }: { pick: UpNextPick; className?: st
   );
 }
 
-// backend services/variety.py FORMAT_WORDS, plus talk (podcasts) and encyclopedia (Wikipedia)
-const FORMATS: Record<string, string> = {
-  lesson: "Lesson",
-  news: "News",
-  documentary: "Documentary",
-  interview: "Interview",
-  vlog: "Vlog",
-  travel: "Travel",
-  cooking: "Cooking",
-  science: "Science",
-  history: "History",
-  story: "Story",
-  music: "Music",
-  comedy: "Comedy",
-  sport: "Sport",
-  tech: "Tech",
-  culture: "Culture",
-  talk: "Talk",
-  encyclopedia: "Encyclopedia",
-};
-
 /**
- * What kind of thing it is, so a varied list reads as varied: made for learners or for native speakers, its format,
+ * What kind of thing it is, so a varied list reads as varied: made for learners or for native speakers, its format and subject,
  * and whether it sits off your level on purpose (a challenge above it, or easy practice).
  */
-function VarietyTags({ pick }: { pick: UpNextPick }) {
+export function VarietyTags({ pick }: { pick: UpNextPick }) {
   const tags: { text: string; hint: string; tone: string }[] = [];
   if (pick.reach === "challenge") {
     tags.push({ text: "Challenge", hint: "Above your level, shown on purpose: worth a try when you want to stretch", tone: "bg-amber-400/15 text-amber-200" });
@@ -367,10 +347,11 @@ function VarietyTags({ pick }: { pick: UpNextPick }) {
   } else if (pick.audience === "learner") {
     tags.push({ text: "For learners", hint: "Made for people learning the language", tone: "bg-white/8 text-ink-2" });
   }
-  const format = pick.format ? (FORMATS[pick.format] ?? pick.format.charAt(0).toUpperCase() + pick.format.slice(1)) : null;
+  const format = pick.format ? formatName(pick.format) : null;
   if (format && !(format === "Lesson" && pick.audience === "learner")) {
     tags.push({ text: format, hint: "Format", tone: "bg-white/8 text-ink-2" });
   }
+  if (pick.subject) tags.push({ text: subjectName(pick.subject), hint: "What it's about", tone: "bg-white/8 text-ink-2" });
   if (!tags.length) return null;
   return (
     <ul aria-label="About this suggestion" className="flex flex-wrap gap-1 pt-0.5">
@@ -383,7 +364,7 @@ function VarietyTags({ pick }: { pick: UpNextPick }) {
   );
 }
 
-function reasonLine(pick: UpNextPick): string {
+export function reasonLine(pick: UpNextPick): string {
   // the % known and "estimated" are already on the picture
   const rest = pick.reasons.filter((r) => !r.endsWith("% known") && !r.startsWith("level estimated"));
   if (rest.length) return rest.join(" · ");
@@ -393,6 +374,10 @@ function reasonLine(pick: UpNextPick): string {
 
 /** The big card at the top of Today. */
 export function FeaturedCard({ pick }: { pick: UpNextPick }) {
+  return usePhoneLayout() ? <PhoneFeatured pick={pick} /> : <DeskFeatured pick={pick} />;
+}
+
+function DeskFeatured({ pick }: { pick: UpNextPick }) {
   const length = lengthLabel(pick);
   const verb = pick.kind === "video" ? "Watch now" : pick.kind === "podcast" ? "Listen now" : pick.kind === "manga" ? "Read the volume" : "Read now";
   const inProgress = (pick.progress ?? 0) > 0.02 && (pick.progress ?? 0) < 0.9;
@@ -436,6 +421,10 @@ export function FeaturedCard({ pick }: { pick: UpNextPick }) {
 
 /** A compact row: thumbnail, title, level. Used beside the featured card. */
 export function PickRow({ pick }: { pick: UpNextPick }) {
+  return usePhoneLayout() ? <PhonePickRow pick={pick} /> : <DeskPickRow pick={pick} />;
+}
+
+function DeskPickRow({ pick }: { pick: UpNextPick }) {
   const length = lengthLabel(pick);
   const card = useRef<HTMLElement>(null);
   useSeen(card, pick.id);

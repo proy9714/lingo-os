@@ -1,12 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { api } from "../api/client";
+import { api, usesLocalCopy } from "../api/client";
 import { useAiStatus, useLanguageCatalog, useSetStatus, useWordProgress } from "../api/hooks";
 import type { GrammarBreakdown, LookupResult, WordStatus } from "../api/types";
 import { canSpeak, speak } from "../lib/speech";
 import { useLookupStore } from "../state/lookup";
 import { usedAlone } from "../sync/remote";
+import { usePhoneLayout } from "../lib/layout";
+import { BottomSheet } from "./BottomSheet";
 import { Icon } from "./Icon";
 import { Button, Chip, cx } from "./ui";
 
@@ -45,6 +47,7 @@ export function LookupPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
+  const phone = usePhoneLayout();
   const sheet = useRef<HTMLElement>(null);
   useEffect(() => {
     const panel = sheet.current;
@@ -76,13 +79,9 @@ export function LookupPanel() {
     );
 
   const inflection = result?.inflections[0];
-  return (
-    <aside
-      ref={sheet}
-      aria-label="Word lookup"
-      className="anim-panel edge-sheet fixed z-40 flex max-h-[72dvh] flex-col overflow-hidden rounded-3xl border border-white/16 bg-[#121726]/95 shadow-[0_24px_48px_rgb(0_0_0/0.45)] backdrop-blur-xl md:inset-x-auto md:top-4 md:right-4 md:bottom-4 md:max-h-none md:w-[380px]"
-    >
-      <div className="flex items-start justify-between gap-3 p-5 pb-3">
+  const body = (
+    <>
+      <div className={cx("flex items-start justify-between gap-3 p-5 pb-3", phone && "pt-0")}>
         <div className="min-w-0">
           {token.reading && token.reading !== token.display && <div className="text-sm text-ink-2">{token.reading}</div>}
           <div className="flex items-center gap-2">
@@ -178,8 +177,8 @@ export function LookupPanel() {
           <p className="well rounded-xl p-3 text-sm text-ink-2">
             {catalog?.find((l) => l.code === lang)?.installing
               ? "The dictionary for this language is still downloading. It will be ready in a few minutes."
-              : usedAlone()
-                ? "No dictionary for this language on this phone yet: download it under Settings → Dictionaries."
+              : usesLocalCopy()
+                ? <DownloadHere lang={lang} />
                 : "No dictionary for this language here yet: download it under Settings → Languages."}
           </p>
         )}
@@ -244,6 +243,22 @@ export function LookupPanel() {
           </section>
         )}
       </div>
+    </>
+  );
+  if (phone) {
+    return (
+      <BottomSheet open onClose={close} label="Word lookup" modal={false} sheetRef={sheet}>
+        {body}
+      </BottomSheet>
+    );
+  }
+  return (
+    <aside
+      ref={sheet}
+      aria-label="Word lookup"
+      className="anim-panel fixed top-4 right-4 bottom-4 z-40 flex w-[380px] flex-col overflow-hidden rounded-3xl border border-white/16 bg-[#121726]/95 shadow-[0_24px_48px_rgb(0_0_0/0.45)] backdrop-blur-xl"
+    >
+      {body}
     </aside>
   );
 }
@@ -257,7 +272,7 @@ const FOLLOW_MS = 4000;
  * at the bottom while the sheet is open so a word near the end can come up too. Returns the clean-up.
  */
 function keepWordInSight(panel: HTMLElement): (() => void) | undefined {
-  if (window.matchMedia("(min-width: 768px)").matches) return undefined; // a side panel there, beside the text
+  if (!panel.classList.contains("sheet")) return undefined; // a side panel there, beside the text
   const until = Date.now() + FOLLOW_MS;
   const body = document.body;
   const place = () => {
@@ -436,4 +451,33 @@ function WordStanding({ id, status }: { id: number | undefined; status: WordStat
   const progress = useWordProgress(id, status);
   if (!progress.data) return null;
   return <p className="text-xs leading-relaxed text-ink-2">{progress.data.message}</p>;
+}
+
+/** The phone keeps its own dictionaries: the missing one is a tap away, right where it's missed. */
+function DownloadHere({ lang }: { lang: string }) {
+  const [state, setState] = useState<{ status: string; progress: number; message: string; error: string | null } | null>(null);
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void import("../local/langstore").then((m) => {
+      if (gone) return;
+      const read = () => setState(m.installState(lang) ?? null);
+      read();
+      stop = m.subscribe(read);
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, [lang]);
+  if (state?.status === "running") return <>Downloading the dictionary ({Math.round(state.progress * 100)}%). Look the word up again once it's done.</>;
+  if (state?.status === "done") return <>The dictionary is ready. Tap the word again to look it up.</>;
+  return (
+    <span className="flex flex-col items-start gap-2">
+      <span>{state?.error ?? "This phone has no dictionary for this language yet. It's downloaded once, then works with no connection."}</span>
+      <Button variant="primary" onClick={() => void import("../local/langstore").then((m) => m.installDictionary(lang))}>
+        Download the dictionary
+      </Button>
+    </span>
+  );
 }

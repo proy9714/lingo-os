@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState } from "react";
 
 import {
@@ -11,7 +12,7 @@ import {
   useWords,
 } from "../api/hooks";
 import type { WordListItem, WordPace, WordStatus } from "../api/types";
-import { Button, Chip, Panel, Skeleton, cx } from "../components/ui";
+import { LoadError, Button, Chip, Panel, Skeleton, cx } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
 
 const FILTERS: { key: string; label: string }[] = [
@@ -58,14 +59,9 @@ export function WordsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <header className="px-1 pt-1">
-        <h1 className="text-[28px] font-bold tracking-tight">Words</h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-          Every word you looked up or saved, with the sentence you met it in. A browser, not flashcards: saved words come back
-          through what you read and watch.
-        </p>
-        <AutoMoves lang={code} />
-      </header>
+      <PageHeader title="Words" intro={<>Every word you looked up or saved, with the sentence you met it in. A browser, not flashcards: saved words come back
+          through what you read and watch.</>} />
+      <AutoMoves lang={code} />
 
       <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-2.5">
         <div role="group" aria-label="Filter words" className="flex flex-wrap gap-1.5">
@@ -165,6 +161,13 @@ function WordDetailPanel({ id, lang }: { id: number; lang: string }) {
     if (detail.data) setNote(detail.data.user_note ?? "");
   }, [detail.data]);
 
+  if (detail.isError && !detail.data) {
+    return (
+      <div className="px-3 pb-3">
+        <LoadError what="this word" error={detail.error} onRetry={() => void detail.refetch()} />
+      </div>
+    );
+  }
   if (!detail.data) return <Skeleton className="mx-3 mb-3 h-24" />;
   const word = detail.data;
   return (

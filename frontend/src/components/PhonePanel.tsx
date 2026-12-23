@@ -10,7 +10,7 @@ import { isNativeApp } from "../sync/remote";
 import { SyncFilesPanel } from "./SyncFilesPanel";
 import { SyncProblems } from "./SyncProblems";
 import { ComputerSyncStatus } from "./SyncRing";
-import { Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
+import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton } from "./ui";
 
 /**
  * Settings → Phone on the computer: let a phone sync over the home Wi-Fi (or Tailscale), pair it, list or remove it.
@@ -48,7 +48,9 @@ export function PhonePanel() {
       <PanelTitle id="t-phone" aside={chip}>
         Phone
       </PanelTitle>
-      {!data ? (
+      {status.isError && !data ? (
+        <LoadError what="the phone settings" error={status.error} onRetry={() => void status.refetch()} />
+      ) : !data ? (
         <Skeleton className="h-28" />
       ) : (
         <div className="flex flex-col gap-3 text-sm">

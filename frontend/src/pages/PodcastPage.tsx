@@ -1,4 +1,6 @@
+import { usePageTitle } from "../state/page";
 // Podcasts: episodes suggested at your level from the shows you follow; find and follow shows; what you've heard.
+import { PageHeader } from "../components/PageHeader";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
@@ -18,7 +20,7 @@ import { Icon } from "../components/Icon";
 import { BANDS, LaterButton } from "../components/cards";
 import { LaterList } from "../components/Later";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
-import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx, tapOrClick } from "../components/ui";
+import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx, tapOrClick } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
 import { BackLink, displayTitle, useTabParam } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
@@ -31,21 +33,17 @@ type PodcastTab = "for-you" | "later" | "shows" | "listened";
 export function PodcastPage() {
   const { code, language } = useActiveLanguage();
   const [tab, setTab] = useTabParam<PodcastTab>(["for-you", "later", "shows", "listened"]);
-  const shows = usePodcastShows(code).data?.shows;
+  const showList = usePodcastShows(code);
+  const shows = showList.data?.shows;
   usePodcastRefresh(code);
   const following = shows?.length ?? 0;
   const later = useLibrary(code, "listen", "later", "").data?.pages[0]?.total;
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="px-1 pt-1">
-        <h1 className="text-[28px] font-bold tracking-tight">Podcasts</h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-          {language?.name} podcasts picked for your level from the shows you follow. Episodes with a transcript are measured
+      <PageHeader title="Podcasts" intro={<>{language?.name} podcasts picked for your level from the shows you follow. Episodes with a transcript are measured
           like videos ({tapOrClick()} any word); the others get one from Whisper when transcription is on. Listening time counts while
-          an episode plays, and you can download episodes to listen offline.
-        </p>
-      </header>
+          an episode plays, and you can download episodes to listen offline.</>} />
       <Tabs<PodcastTab>
         label="Podcasts"
         value={tab}
@@ -75,7 +73,7 @@ export function PodcastPage() {
         ) : tab === "later" ? (
           <LaterList lang={code} shelf="listen" />
         ) : tab === "shows" ? (
-          <ShowsTab lang={code} shows={shows} />
+          <ShowsTab lang={code} shows={shows} failed={showList.error} />
         ) : (
           <ListenedTab lang={code} />
         )}
@@ -112,10 +110,12 @@ function showFacts(show: PodcastShow): string {
     .join(" · ");
 }
 
-function ShowsTab({ lang, shows }: { lang: string; shows: PodcastShow[] | undefined }) {
+function ShowsTab({ lang, shows, failed }: { lang: string; shows: PodcastShow[] | undefined; failed: Error | null }) {
   return (
     <div className="flex flex-col gap-5">
-      {shows === undefined ? (
+      {failed && !shows ? (
+        <LoadError what="your shows" error={failed} />
+      ) : shows === undefined ? (
         <div className={GRID}>
           {Array.from({ length: 3 }, (_, i) => (
             <Skeleton key={i} className="h-44 rounded-2xl" />
@@ -140,6 +140,7 @@ function ShowsTab({ lang, shows }: { lang: string; shows: PodcastShow[] | undefi
 
 /** A followed show: artwork, what it's about, how much of it you've heard; opens the show's page. */
 function ShowCard({ show }: { show: PodcastShow }) {
+  usePageTitle("Podcast");
   const about = plainText(show.description);
   return (
     <Link
@@ -405,6 +406,7 @@ function ListenedTab({ lang }: { lang: string }) {
   const library = useLibrary(lang, "listen", "watched", "");
   const items = library.data?.pages.flatMap((p) => p.items) ?? [];
   if (library.isPending) return <Skeleton className="h-32" />;
+  if (library.isError && !library.data) return <LoadError what="the episodes you heard" error={library.error} onRetry={() => void library.refetch()} />;
   if (!items.length) return <p className="px-1 text-sm text-ink-2">Episodes you listen to show up here.</p>;
   return (
     <ul className="flex flex-col divide-y divide-white/8">

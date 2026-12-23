@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import base64
 import hmac
-import re
 import threading
 import time
 from typing import Any
@@ -44,7 +43,7 @@ from app.db import settings_store
 from app.sync import apply as sync_apply
 from app.sync import activity
 from app.sync import changelog
-from app.sync import hub
+from app.sync import hub, item_ids
 from app.sync.crypto import EnvelopeError, hash_token, open_envelope, seal
 from app.sync.hub import SyncAuthError, authenticate, confirm_pairing, device_key, pending_key
 
@@ -170,13 +169,13 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
         with engine.connect() as conn:
             return sync_apply.changes_since(conn, message.get("since"))
 
-    def _by_gid(path: str, gid: str) -> str | None:
-        match = re.match(r"^/api/(content|manga|packs)/(-?\d+)(.*)$", path)
-        if not match:
-            return path
+    def _resolve(path: str, body: Any, gid: str) -> tuple[str, Any] | None:
         with engine.connect() as conn:
-            local = conn.execute(text("SELECT id FROM content_items WHERE gid = :g"), {"g": gid}).scalar()
-        return None if local is None else f"/api/{match.group(1)}/{local}{match.group(3)}"
+            return item_ids.resolve(conn, path, body, gid)
+
+    def _named(path: str, data: Any) -> Any:
+        with engine.connect() as conn:
+            return item_ids.name_items(conn, path, data)
 
     def _copy(device: str, message: dict[str, Any]) -> None:
         """The phone's copy of your data (sent with a sync's first page): older pairings of it are retired."""
@@ -301,9 +300,10 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
             return seal(key, device, {"status": 403, "json": {"detail": "not available from the phone"}})
         gid = message.get("content_gid")
         if isinstance(gid, str) and gid:  # a phone with its own copy names the item by its global id (docs/SYNC.md)
-            path = await run_in_threadpool(_by_gid, path, gid)
-            if path is None:
+            found = await run_in_threadpool(_resolve, path, message.get("body"), gid)
+            if found is None:
                 return seal(key, device, {"status": 404, "json": {"detail": "not on the computer yet: sync and try again"}})
+            path, message["body"] = found
         form = message.get("form")
         if form is not None:  # a file upload: sent on as the multipart form the API takes
             try:
@@ -320,7 +320,7 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
             )
         kind = response.headers.get("content-type", "")
         if kind.startswith("application/json"):
-            out: dict[str, Any] = {"status": response.status_code, "json": response.json()}
+            out: dict[str, Any] = {"status": response.status_code, "json": await run_in_threadpool(_named, path, response.json())}
         elif kind.startswith("text/"):
             out = {"status": response.status_code, "text": response.text}
         else:

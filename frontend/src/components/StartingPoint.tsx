@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import { useImportHistory, useImportHistoryList, useSetBaseline, useSetExam, useSetLevel, useStartingPoint } from "../api/hooks";
+import { useImportHistory, useImportHistoryList, useSetBaseline, useSetExam, useStartingPoint } from "../api/hooks";
 import type { StartingPoint } from "../api/types";
 import type { HistoryImportReport } from "../api/types";
 import { formatDay, localDayOf } from "../lib/format";
 import { usedAlone } from "../sync/remote";
-import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "./ui";
+import { ChooseLevel, LevelGuessBody } from "./LevelGuess";
+import { Button, LoadError, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "./ui";
 
 const CEFR: [string, string, string][] = [
   ["A0", "New to it", "You're starting from zero, or know a handful of words."],
@@ -27,8 +28,8 @@ const JLPT: [string, string, string][] = [
 
 export const levelChoices = (lang: string) => (lang === "ja" ? JLPT : CEFR);
 
-/** Your level today, as you'd describe it: a starting estimate until a Level Lab test measures it. */
-export function LevelChips({ lang, value, onChange, disabled }: { lang: string; value: string | null; onChange: (level: string | null) => void; disabled?: boolean }) {
+/** The level you start a language at. Asked once, for a new learner; after that the app works it out (LevelGuess). */
+export function LevelChips({ lang, value, onChange, disabled }: { lang: string; value: string | null; onChange: (level: string) => void; disabled?: boolean }) {
   return (
     <div role="radiogroup" aria-label="Your level today" className="flex flex-wrap gap-1.5">
       {levelChoices(lang).map(([id, label, hint]) => (
@@ -39,9 +40,9 @@ export function LevelChips({ lang, value, onChange, disabled }: { lang: string; 
           aria-checked={value === id}
           title={hint}
           disabled={disabled}
-          onClick={() => onChange(value === id ? null : id)}
+          onClick={() => onChange(id)}
           className={cx(
-            "min-h-9 rounded-full px-3 text-[13px] font-semibold transition disabled:opacity-50",
+            "min-h-10 rounded-full px-3.5 text-[13px] font-semibold transition disabled:opacity-50",
             value === id ? "bg-accent text-accent-ink" : "border border-white/14 text-ink-2 hover:bg-white/8",
           )}
         >
@@ -189,40 +190,33 @@ function VideoAnalysis({ lang }: { lang: string }) {
   );
 }
 
-/** Settings: your level, hours before Lingo OS, and imported history, for the active language. */
+/** Settings: the app's best guess of your level (read-only), what it can also go on: an exam, hours before Lingo OS, and imported history, for the active language. */
 export function StartingPointPanel({ lang, languageName }: { lang: string; languageName: string }) {
   const start = useStartingPoint(lang);
-  const setLevel = useSetLevel();
   const setBaseline = useSetBaseline();
   const [hours, setHours] = useState("");
   useEffect(() => {
     if (start.data) setHours(String(start.data.baseline_hours || ""));
   }, [start.data]);
   if (start.isPending) return <Skeleton className="h-64 rounded-[20px]" />;
-  if (start.isError) return null;
+  if (start.isError) {
+    return (
+      <Panel role="alert" className="[grid-column:1/-1]">
+        <LoadError what="your level" error={start.error} onRetry={() => void start.refetch()} />
+      </Panel>
+    );
+  }
   const data = start.data;
   const parsed = Number(hours.replace(",", "."));
   const valid = hours.trim() === "" || (Number.isFinite(parsed) && parsed >= 0 && parsed <= 20000);
   return (
     <Panel id="start" aria-labelledby="t-start" className="scroll-mt-4 [grid-column:1/-1]">
-      <PanelTitle id="t-start" aside={<Chip tone={data.measured ? "good" : "neutral"}>{data.measured ? "level measured" : "starting estimate"}</Chip>}>
-        Your starting point · {languageName}
-      </PanelTitle>
+      <PanelTitle id="t-start">Your level · {languageName}</PanelTitle>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
-          <div>
-            <h3 className="mb-1 text-sm font-semibold">Your level today</h3>
-            <p className="mb-2 text-xs text-ink-3">
-              {data.measured
-                ? "Your Level Lab test result is used; this choice no longer changes your estimate."
-                : "Your best guess. Suggestions start from it until a Level Lab test measures you."}
-            </p>
-            <LevelChips
-              lang={lang}
-              value={data.self_level}
-              disabled={setLevel.isPending}
-              onChange={(level) => setLevel.mutate({ code: lang, level })}
-            />
+          <div className="flex flex-col gap-4">
+            <LevelGuessBody guess={data.guess} />
+            {data.can_choose_level && <ChooseLevel lang={lang} languageName={languageName} />}
           </div>
           <ExamPicker lang={lang} data={data} />
           <form
@@ -276,7 +270,7 @@ export function StartingPointPanel({ lang, languageName }: { lang: string; langu
   );
 }
 
-/** A passed official exam: a firmer starting point than your own guess (a Level Lab test still measures you now). */
+/** A passed official exam: firmer evidence for the app's estimate than the level you said you had. */
 function ExamPicker({ lang, data }: { lang: string; data: StartingPoint }) {
   const save = useSetExam();
   const [exam, setExam] = useState(data.exam?.exam ?? "");
@@ -292,8 +286,8 @@ function ExamPicker({ lang, data }: { lang: string; data: StartingPoint }) {
       <h3 className="mb-1 text-sm font-semibold">Passed an exam?</h3>
       <p className="mb-2 text-xs text-ink-3">
         {data.exam
-          ? `${data.exam.name} ${data.exam.label}${data.exam.passed_on ? ` (${data.exam.passed_on})` : ""} anchors your starting estimate${data.measured ? "; your Level Lab result now counts instead" : ""}.`
-          : "An official certificate is firmer evidence than a guess. It counts fully for two years, then less."}
+          ? `${data.exam.name} ${data.exam.label}${data.exam.passed_on ? ` (${data.exam.passed_on})` : ""} anchors the app's estimate.`
+          : "An official certificate is firm evidence for the app's estimate. It counts fully for two years, then less."}
       </p>
       <form
         className="flex flex-wrap items-center gap-2"

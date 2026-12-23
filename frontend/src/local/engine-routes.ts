@@ -1,15 +1,17 @@
-// The phone's answers that use its light engine (docs/SYNC.md, phase 4): your overview, the Level Lab, your starting
+// The phone's answers that use its light engine (docs/SYNC.md, phase 4): your overview, your level, your starting
 // point, and suggestions while the computer is out of reach. Each mirrors a handler of the computer's API
 // (backend/app/api/stats.py, level.py, languages.py, content.py) and gives the same answer from the same data.
-import { newUlid } from "./api.ts";
+import { newUlid, WATCHED_SQL } from "./api.ts";
 import type { LocalDb } from "./db.ts";
 import {
-  examCatalogue, examResult, getProfile, resolveExam, scoreItems, SELF_LEVEL_WORDS, selfLevel, startingEstimate, syncLanguage,
+  examCatalogue, examResult, getProfile, levelGuess, rateDifficulty, resolveExam, scoreItems, SELF_LEVEL_WORDS, selfLevel, startingEstimate, syncLanguage,
 } from "./engine.ts";
-import { pack, type Suggestions } from "./packs.ts";
+import { overview, setSurprise, setWish } from "./preferences.ts";
+import { continuing, currentTaste, feed, recordSeen, related, upNext } from "./ranking.ts";
 import {
   addedCodes, hours, int, localDay, LocalApiError, nowOf, putSetting, pyRound, requireLanguage, route, type Context,
 } from "./router.ts";
+import { tasteSummary } from "./taste.ts";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localMonth = (value: string) => {
@@ -62,52 +64,18 @@ function languageOverview(db: LocalDb, ctx: Context, language: string) {
 
 route("GET", /^\/api\/stats\/overview$/, (db, _m, _q, _b, ctx) => ({ languages: addedCodes(db).map((code) => languageOverview(db, ctx, code)) }));
 
-// ------------------------------------------------------------------------------------------------ Level Lab
-
-const COMPUTER_ONLY = "The Level Lab test runs on the computer. Its results reach this phone with the next sync.";
+// ------------------------------------------------------------------------------------------------ your level
 
 route("GET", /^\/api\/level\/([^/]+)\/overview$/, (db, m, _q, _b, ctx) => {
   const lang = requireLanguage(db, decodeURIComponent(m[1]));
-  const skills: Record<string, Record<string, unknown>> = {};
-  for (const r of db.all<Record<string, unknown>>(
-    "SELECT skill, band, band_low, band_high, last_tested_at FROM skill_estimates WHERE language_code = ? AND skill = 'vocabulary'",
-    [lang],
-  )) {
-    skills[String(r.skill)] = { band: r.band, band_low: r.band_low, band_high: r.band_high, last_tested_at: r.last_tested_at };
-  }
-  const history = db
-    .all<Record<string, unknown>>(
-      "SELECT id, skill, method, result_json, finished_at FROM assessments WHERE language_code = ? AND skill = 'vocabulary' " +
-        "AND status = 'done' ORDER BY finished_at DESC LIMIT 10",
-      [lang],
-    )
-    .map((r) => ({ id: r.id, skill: r.skill, method: r.method, result: JSON.parse(String(r.result_json || "{}")), finished_at: r.finished_at }));
-  for (const entry of history) {
-    const skill = (skills[String(entry.skill)] ??= {});
-    if (!("result" in skill)) skill.result = entry.result;
-  }
   return {
-    language: lang,
-    profile: getProfile(db, lang),
-    hours_estimate: startingEstimate(db, lang, today(ctx)),
-    skills,
-    history,
-    // the Level Lab test runs only on the computer (docs/LEVEL_LAB.md); the phone shows its results
-    test: { ready: false, reason: COMPUTER_ONLY, where: "phone" },
+    language: lang, profile: getProfile(db, lang), guess: levelGuess(db, lang, today(ctx)), hours_estimate: startingEstimate(db, lang, today(ctx)),
   };
-});
-
-/** The test itself is the computer's alone: the phone never starts, answers or finishes one, nor passes it on. */
-route("POST", /^\/api\/level\/([^/]+)\/vocab\/start$/, () => {
-  throw new LocalApiError(409, COMPUTER_ONLY);
-});
-route("POST", /^\/api\/level\/vocab\/(\d+)\/(answer|finish)$/, () => {
-  throw new LocalApiError(409, COMPUTER_ONLY);
 });
 
 // ------------------------------------------------------------------------------------------------ starting point
 
-function startSummary(db: LocalDb, lang: string) {
+function startSummary(db: LocalDb, lang: string, ctx: Context) {
   const by = new Map(
     db.rows(
       "SELECT tracking, COALESCE(SUM(active_seconds), 0) FROM activity_sessions WHERE language_code = ? AND is_baseline = 1 GROUP BY tracking",
@@ -121,22 +89,26 @@ function startSummary(db: LocalDb, lang: string) {
     ).map(([imported, s]) => [Number(imported), Number(s)]),
   );
   const [tracked, importedSessions] = [sessions.get(0) ?? 0, sessions.get(1) ?? 0];
-  const profile = getProfile(db, lang);
+  const [chosen, exam] = [selfLevel(db, lang), examResult(db, lang)];
   const baseline = [...by.values()].reduce((a, b) => a + b, 0);
   return {
     language: lang,
-    self_level: selfLevel(db, lang),
+    self_level: chosen,
+    can_choose_level: !chosen && !exam && tracked < CHOOSE_BEFORE_HOURS * 3600,
+    guess: levelGuess(db, lang, today(ctx)),
     levels: Object.keys(SELF_LEVEL_WORDS),
-    exam: examResult(db, lang),
+    exam,
     exams: examCatalogue(lang),
-    measured: Boolean(profile?.measured),
     baseline_hours: pyRound(baseline / 3600, 1),
     imported_baseline_hours: pyRound((by.get("import") ?? 0) / 3600, 1),
     tracked_hours: pyRound(tracked / 3600, 1),
     imported_session_hours: pyRound(importedSessions / 3600, 1),
-    has_start: Boolean(selfLevel(db, lang) || examResult(db, lang) || by.size || tracked || importedSessions || profile?.measured),
+    has_start: Boolean(chosen || exam || by.size || tracked || importedSessions),
   };
 }
+
+const CHOOSE_BEFORE_HOURS = 1; // tracked in the app: after this the estimate has something of its own to go on
+const LEVEL_IS_SET = "You choose a level once, when you start a language. Now the app works it out from what you're comfortable with.";
 
 /** A new starting point: the estimate again, and the texts the phone analysed itself scored again. */
 export function refresh(db: LocalDb, lang: string, ctx: Context) {
@@ -145,17 +117,20 @@ export function refresh(db: LocalDb, lang: string, ctx: Context) {
   scoreItems(db, lang, own.map((r) => Number(r[0])));
 }
 
-route("GET", /^\/api\/languages\/([^/]+)\/start$/, (db, m) => startSummary(db, known(db, decodeURIComponent(m[1]))));
+route("GET", /^\/api\/languages\/([^/]+)\/start$/, (db, m, _q, _b, ctx) => startSummary(db, known(db, decodeURIComponent(m[1])), ctx));
 
 // Setting your starting point goes to the computer when it's in reach: it also weighs what you watched there.
 route("PUT", /^\/api\/languages\/([^/]+)\/level$/, (db, m, _q, body, ctx) => {
   const lang = known(db, decodeURIComponent(m[1]));
-  const level = (body?.level as string | null | undefined) ?? null;
-  if (level !== null && !(level in SELF_LEVEL_WORDS)) throw new LocalApiError(422, `unknown level '${level}'`);
+  const level = String(body?.level ?? "");
+  if (!(level in SELF_LEVEL_WORDS)) throw new LocalApiError(422, `unknown level '${level}'`);
+  const now = startSummary(db, lang, ctx);
+  if (now.self_level === level) return now; // sent twice (a retry): nothing to change
+  if (!now.can_choose_level) throw new LocalApiError(409, LEVEL_IS_SET);
   return db.tx(() => {
     putSetting(db, `self_level.${lang}`, level);
     refresh(db, lang, ctx);
-    return startSummary(db, lang);
+    return startSummary(db, lang, ctx);
   });
 }, "offline");
 
@@ -179,7 +154,7 @@ route("PUT", /^\/api\/languages\/([^/]+)\/exam$/, (db, m, _q, body, ctx) => {
       putSetting(db, `exam.${lang}`, stored);
     }
     refresh(db, lang, ctx);
-    return startSummary(db, lang);
+    return startSummary(db, lang, ctx);
   });
 }, "offline");
 
@@ -205,192 +180,98 @@ route("PUT", /^\/api\/languages\/([^/]+)\/baseline$/, (db, m, _q, body, ctx) => 
       );
     }
     refresh(db, lang, ctx);
-    return startSummary(db, lang);
+    return startSummary(db, lang, ctx);
   });
 }, "offline");
+
+// How hard something felt moves what's "just right" for you, and the app's best guess of your level. With a computer, the
+// guess is worked out there once this arrives: it has the words of everything you watched, the phone only of its own.
+route("PUT", /^\/api\/content\/(-?\d+)\/difficulty$/, (db, m, _q, body, ctx) => {
+  const id = Number(m[1]);
+  const value = (body?.value as number | null | undefined) ?? null;
+  if (value !== null && ![1, 2, 3, 4, 5].includes(value)) throw new LocalApiError(422, "a rating goes from 1 (very easy) to 5 (very hard)");
+  if (db.value("SELECT 1 FROM content_items WHERE id = ?", [id]) === null) throw new LocalApiError(404, "no such item");
+  return db.tx(() => {
+    const result = rateDifficulty(db, id, value, nowOf(ctx));
+    if (ctx.alone) refresh(db, result.language, ctx);
+    return result;
+  });
+});
 
 // ------------------------------------------------------------------------------------------------ suggestions
 
-const SHELF_TYPES: Record<string, string[]> = {
-  watch: ["youtube", "video", "audio"],
-  listen: ["podcast_episode"],
-  read: ["epub", "pdf", "article", "text"],
-};
-const WATCHED_TYPES = ["youtube", "video", "audio", "podcast_episode"];
-const READ_TYPES = SHELF_TYPES.read;
-const LEVEL_FILTER: Record<string, string[]> = { easy: ["too_easy", "comfortable"], right: ["i_plus_1"], hard: ["stretch", "too_hard"] };
-
-interface Row {
-  id: number;
-  gid: string | null;
-  type: string;
-  origin: string;
-  analysed: number;
-  creator: string | null;
-  status: string;
-  progress: number;
-  metadata_json: string;
-  watched: number;
-  imported: number;
-}
-
-/** What's suggestible now: never anything you watched, finished, dismissed, archived or disliked. */
-function suggestible(db: LocalDb, lang: string, types: string[]): Map<string, Row & { band: string | null }> {
-  const marks = types.map(() => "?").join(", ");
-  const rows = db.all<Row & { band: string | null }>(
-    "SELECT ci.id, ci.gid, ci.type, ci.origin, ci.creator, ci.status, ci.progress, ci.metadata_json, cs.band, " +
-      "EXISTS (SELECT 1 FROM content_analysis ca WHERE ca.content_item_id = ci.id) AS analysed, " +
-      "(SELECT COUNT(*) FROM activity_sessions s WHERE s.content_item_id = ci.id AND s.is_baseline = 0) AS watched, " +
-      "EXISTS (SELECT 1 FROM activity_sessions ws WHERE ws.content_item_id = ci.id AND ws.tracking = 'import') AS imported " +
-      `FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id WHERE ci.language_code = ? AND ci.type IN (${marks}) ` +
-      "AND ci.status NOT IN ('dismissed', 'archived', 'finished') AND COALESCE(json_extract(ci.metadata_json, '$.opinion'), '') <> 'dislike'",
-    [lang, ...types],
-  );
-  const out = new Map<string, Row & { band: string | null }>();
-  for (const row of rows) {
-    if (WATCHED_TYPES.includes(row.type) && row.imported) continue;
-    out.set(row.gid ?? `#${row.id}`, row);
-  }
-  return out;
-}
-
-const kindOf = (type: string) => (type === "manga_volume" ? "manga" : type === "podcast_episode" ? "podcast" : READ_TYPES.includes(type) ? "reading" : "video");
-
-/** A suggestion as the computer presented it, brought up to date with what changed on the phone since. */
-function present(card: Record<string, unknown>, row: Row) {
-  const meta = JSON.parse(row.metadata_json || "{}") as Record<string, unknown>;
-  return { ...card, id: row.id, status: row.status, progress: row.progress, later: Boolean(meta.saved_at), watched: row.watched };
-}
-
-/** One the phone scored itself (a text it analysed): as the computer would present it, without your taste. Used alone,
- * with no frequency list, a text has no score: it comes with no level and no share known (scoreItems), and last. */
-function presentOwn(db: LocalDb, row: Row) {
-  const item = db.get<Record<string, unknown>>(
-    "SELECT ci.id, ci.type, ci.title, ci.creator, ci.source, ci.external_id, ci.source_url AS url, ci.duration_sec, ci.word_count, ci.status, " +
-      "ci.progress, ci.origin, cs.coverage, cs.i1_score, cs.band, cs.expected_unknown, cs.estimated, ci.collection_id, ci.collection_index " +
-      "FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id WHERE ci.id = ?",
-    [row.id],
-  );
-  if (!item) return null;
-  const meta = JSON.parse(row.metadata_json || "{}") as Record<string, unknown>;
-  const fit = Number(item.i1_score) || 0;
-  const continuing = item.status === "in_progress" && Number(item.progress || 0) < 0.9;
-  const freshness = continuing ? 1.25 : 1;
-  const added = item.type === "podcast_episode" ? "from a show you follow" : item.origin === "scraper" ? "found for you" : "you added it";
-  // a level can't be measured without the language's frequency list
-  const reasons = item.coverage === null ? [added, "level not measured yet"] : [`≈ ${Math.round(Number(item.coverage) * 100)}% known`];
-  if (continuing) reasons.push("continue where you left off");
-  return {
-    ...item,
-    learning_words: Number(
-      db.value(
-        "SELECT COUNT(*) FROM content_lemmas cl JOIN user_words w ON w.lexeme_id = cl.lexeme_id WHERE cl.content_item_id = ? AND w.status IN ('learning', 'familiar')",
-        [row.id],
-      ) ?? 0,
-    ),
-    watched: row.watched, speech_wpm: null, image: meta.image ?? null, site: meta.site ?? null, later: Boolean(meta.saved_at),
-    estimated: Boolean(item.estimated), level_basis: null, kind: kindOf(String(item.type)), score: pyRound(fit * freshness, 4), reasons,
-    explain: { fit: pyRound(fit, 3), freshness, confidence: 1, taste: 1, parts: {}, weights: {}, explore: false },
-  };
-}
-
-const PER_CREATOR = 3; // of so many cards in a row, a channel or site has one
-
-/** Best first, but not one channel or site after another: a card waits while its creator is among the last few. */
-function spread<T>(cards: T[], creatorOf: (card: T) => string | null): T[] {
-  const waiting = [...cards];
-  const out: T[] = [];
-  while (waiting.length) {
-    const recent = out.slice(1 - PER_CREATOR).map(creatorOf);
-    const at = waiting.findIndex((card) => !creatorOf(card) || !recent.includes(creatorOf(card)));
-    out.push(...waiting.splice(Math.max(0, at), 1));
-  }
-  return out;
-}
-
-/** A shelf's suggestions: the computer's ranking from its last sync, then what the phone added and scored itself. */
-export function ranked(db: LocalDb, lang: string, shelf: string, level: string | null) {
-  const types = SHELF_TYPES[shelf];
-  const open = suggestible(db, lang, types);
-  const snapshot = pack<Suggestions>(db, "suggestions", lang);
-  const out: Record<string, unknown>[] = [];
-  const placed = new Set<string>();
-  for (const gid of snapshot?.shelves[shelf] ?? []) {
-    const row = open.get(gid);
-    const card = snapshot?.items[gid];
-    if (!row || !card) continue;
-    out.push(present(card, row));
-    placed.add(gid);
-  }
-  // without a ranking from a computer (used alone), what you added shows even unmeasured: else it was only on your shelf
-  const own = [...open.entries()]
-    // (a find nothing is known about yet, from a computer once paired, stays out)
-    .filter(([gid, row]) => !placed.has(gid) && !snapshot?.items[gid] && (row.band !== null || (!snapshot && (row.origin !== "scraper" || row.type === "podcast_episode" || row.analysed))))
-    .map(([, row]) => presentOwn(db, row))
-    .filter((card): card is NonNullable<ReturnType<typeof presentOwn>> => card !== null)
-    .sort((a, b) => b.score - a.score);
-  // the phone's own items take their place by score among the computer's
-  if (!out.length) out.push(...spread(own, (card) => (card as { creator?: string | null }).creator ?? null));
-  else for (const card of own) {
-    const at = out.findIndex((c) => Number(c.score) < card.score);
-    out.splice(at < 0 ? out.length : at, 0, card);
-  }
-  return level && LEVEL_FILTER[level] ? out.filter((c) => LEVEL_FILTER[level].includes(String(c.band))) : out;
-}
-
-route("GET", /^\/api\/feed$/, (db, _m, q) => {
+// Ranked here, from this copy (ranking.ts): it knows at once what you watched, hid, finished or saved.
+route("GET", /^\/api\/feed$/, (db, _m, q, _b, ctx) => {
   const lang = requireLanguage(db, q.get("lang"));
   const shelf = q.get("shelf") ?? "watch";
-  if (!SHELF_TYPES[shelf]) throw new LocalApiError(422, "shelf is one of watch, listen, read");
-  const offset = int(q.get("offset"), 0, 0, 1_000_000);
-  const limit = int(q.get("limit"), 24, 1, 60);
-  const ordered = ranked(db, lang, shelf, q.get("level"));
-  const page = ordered.slice(offset, offset + limit);
-  const end = offset + page.length;
-  return {
-    language: lang, shelf, total: ordered.length, estimated: ordered.filter((i) => i.estimated).length, items: page,
-    next_offset: end < ordered.length ? end : null,
-  };
-}, "offline");
+  if (!["watch", "listen", "read"].includes(shelf)) throw new LocalApiError(422, "shelf is one of watch, listen, read");
+  return feed(db, lang, shelf, int(q.get("offset"), 0, 0, 1_000_000), int(q.get("limit"), 24, 1, 60), q.get("level"), ctx);
+});
 
-route("GET", /^\/api\/recommend$/, (db, _m, q) => {
-  const lang = requireLanguage(db, q.get("lang"));
-  const n = int(q.get("n"), 12, 1, 50);
-  const snapshot = pack<Suggestions>(db, "suggestions", lang);
-  const shelves = Object.keys(SHELF_TYPES).map((shelf) => ranked(db, lang, shelf, null));
-  const byId = new Map(shelves.flat().map((card) => [card.id as number, card]));
-  const picks: Record<string, unknown>[] = [];
-  const taken = new Set<number>();
-  const take = (card: Record<string, unknown> | undefined) => {
-    if (card && !taken.has(card.id as number) && picks.length < n) {
-      picks.push(card);
-      taken.add(card.id as number);
-    }
-  };
-  for (const gid of snapshot?.up_next ?? []) {
-    const id = db.value<number>("SELECT id FROM content_items WHERE gid = ?", [gid]);
-    if (id !== null) take(byId.get(id));
-  }
-  for (let i = 0; picks.length < n && shelves.some((s) => i < s.length); i++) for (const shelf of shelves) take(shelf[i]);
-  return { language: lang, available: byId.size, picks };
-}, "offline");
+route("GET", /^\/api\/recommend$/, (db, _m, q, _b, ctx) => upNext(db, requireLanguage(db, q.get("lang")), int(q.get("n"), 12, 1, 50), ctx));
 
-/** Suggestion cards that were on screen: ones you keep passing by without opening slowly sink (services/ranker.py). */
+/** What you started and didn't finish: kept apart, as suggestions are always new to you. */
+route("GET", /^\/api\/continue$/, (db, _m, q, _b, ctx) => continuing(db, requireLanguage(db, q.get("lang")), ctx));
+
+route("GET", /^\/api\/content\/(-?\d+)\/related$/, (db, m, q, _b, ctx) => related(db, Number(m[1]), int(q.get("n"), 8, 1, 30), ctx), "offline");
+
+/** Suggestion cards that were on screen: what each offered, and whether you open it, is what the ranking learns from. */
 route("POST", /^\/api\/recommend\/seen$/, (db, _m, _q, body, ctx) => {
   const ids = [...new Set(((body?.ids as unknown[]) ?? []).map(Number))];
   if (!ids.length || ids.length > 200) throw new LocalApiError(422, "ids: 1 to 200 items");
-  const now = nowOf(ctx);
-  const before = new Date(now.getTime() - 6 * 3600_000).toISOString();
-  let counted = 0;
-  db.tx(() => {
-    for (const id of ids) {
-      counted += db.run(
-        "INSERT INTO item_impressions (content_item_id, shown, first_shown_at, last_shown_at) SELECT ?, 1, ?, ? " +
-          "WHERE EXISTS (SELECT 1 FROM content_items WHERE id = ?) ON CONFLICT(content_item_id) DO UPDATE SET shown = shown + 1, " +
-          "last_shown_at = excluded.last_shown_at WHERE item_impressions.last_shown_at IS NULL OR item_impressions.last_shown_at < ?",
-        [id, now.toISOString(), now.toISOString(), id, before],
-      ).changes;
-    }
-  });
-  return { counted };
+  return { counted: recordSeen(db, ids, String(body?.surface ?? ""), ctx) };
 });
+
+route("GET", /^\/api\/taste$/, (db, _m, q, _b, ctx) => tasteSummary(db, currentTaste(db, requireLanguage(db, q.get("lang")), ctx), nowOf(ctx)));
+
+// what you say you want more of, less of or never
+route("GET", /^\/api\/interests$/, (db, _m, q) => overview(db, requireLanguage(db, q.get("lang"))));
+route("PUT", /^\/api\/interests$/, (db, _m, _q, body, ctx) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  db.tx(() => setWish(db, lang, String(body?.kind ?? ""), String(body?.name ?? ""), (body?.wish as string | null | undefined) ?? null, nowOf(ctx)));
+  return overview(db, lang);
+});
+route("PUT", /^\/api\/interests\/surprise$/, (db, _m, _q, body) => {
+  setSurprise(db, String(body?.surprise ?? ""));
+  return { surprise: String(body?.surprise) };
+});
+
+// ------------------------------------------------------------------------------------------------ saved playlists
+
+const PLAYLIST_LISTS = ["later", "favourites"];
+
+/** Your saved playlists with how far you've got (services/playlists.py saved_list), from this copy. */
+route("GET", /^\/api\/playlists$/, (db, _m, q) => {
+  const lang = requireLanguage(db, q.get("lang"));
+  const wanted = q.get("list");
+  const rows = db.all<{ title: string; creator: string | null; metadata_json: string | null }>(
+    "SELECT title, creator, metadata_json FROM collections WHERE language_code = ? AND kind = 'youtube_playlist' " +
+      "AND json_extract(metadata_json, '$.saved_at') IS NOT NULL ORDER BY json_extract(metadata_json, '$.saved_at') DESC, id DESC",
+    [lang],
+  );
+  const playlists = [];
+  for (const row of rows) {
+    const meta = JSON.parse(row.metadata_json ?? "{}") as Record<string, unknown>;
+    const id = String(meta.playlist_id ?? "");
+    if (!/^[\w-]+$/.test(id)) continue;
+    const on = (meta.lists as string[] | undefined) ?? ["later"];
+    const lists = PLAYLIST_LISTS.filter((name) => on.includes(name));
+    if (wanted && !lists.includes(wanted)) continue;
+    const path = `$.playlists."${id}"`;
+    const videos = db.all<{ id: number; title: string; external_id: string; progress: number | null; place: number; watched: number }>(
+      `SELECT ci.id, ci.title, ci.external_id, ci.progress, json_extract(ci.metadata_json, ?) AS place, ${WATCHED_SQL} AS watched ` +
+        "FROM content_items ci WHERE json_extract(ci.metadata_json, ?) IS NOT NULL ORDER BY place, ci.id",
+      [path, path],
+    );
+    const next = videos.find((v) => !v.watched);
+    playlists.push({
+      playlist_id: id, url: `https://www.youtube.com/playlist?list=${id}`, title: row.title, channel: row.creator, lists,
+      count: meta.count ?? null, thumbnail_video: meta.thumbnail_video ?? null, saved_at: meta.saved_at,
+      summary: {
+        videos: videos.length, watched: videos.filter((v) => v.watched).length, measured: 0, coverage: null, bands: {},
+        next: next ? { id: next.id, title: next.title, video_id: next.external_id, index: next.place, progress: next.progress ?? 0 } : null,
+      },
+    });
+  }
+  return { playlists };
+}, "offline");

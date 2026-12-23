@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { ApiError } from "../api/client";
@@ -63,14 +64,9 @@ export function GrammarPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-4 px-1 pt-1">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight md:text-[34px]">Grammar · {languageName}</h1>
-          <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-2">
-            {reference.data?.intro ??
-              "A working reference for beginners to intermediate learners: every pattern with real sentences and a translation."}
-          </p>
-        </div>
+      <PageHeader title={`Grammar · ${languageName}`} intro={<>{reference.data?.intro ??
+              "A working reference for beginners to intermediate learners: every pattern with real sentences and a translation."}</>} />
+      <div className="flex flex-col gap-4 px-1 phone:px-0">
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex min-w-[260px] flex-1 items-center gap-2 rounded-2xl border border-white/12 bg-black/25 px-4 sm:max-w-md">
             <span aria-hidden="true" className="text-ink-3">
@@ -103,7 +99,7 @@ export function GrammarPage() {
             ))}
           </div>
         </div>
-      </header>
+      </div>
 
       {reference.isPending ? (
         <Skeleton className="h-96 rounded-[20px]" />

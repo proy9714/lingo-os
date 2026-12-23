@@ -3,29 +3,31 @@ import { useMemo } from "react";
 
 import {
   useActiveLanguage,
+  useContinue,
   useFeed,
   useLevelOverview,
   useOverview,
   usePool,
   useRecent,
   useRecommend,
-  useSetLevel,
   useStartingPoint,
   useReports,
   useToday,
   useTopUp,
   useUpdateSettings,
 } from "../api/hooks";
-import { usedAlone } from "../sync/remote";
 import type { LanguageOverview, PoolStatus, RecentSession, TodayStats, UpNextPick } from "../api/types";
 import { FeaturedCard, PickRow } from "../components/cards";
 import { Spinner, SuggestionRow, relativeTime } from "../components/Suggestions";
-import { LevelChips } from "../components/StartingPoint";
+import { ChooseLevel, LevelGuessBody, levelRange } from "../components/LevelGuess";
+import { InterestsPrompt } from "../components/Interests";
 import { TasteCard } from "../components/TasteCard";
 import { WordMovesCard } from "../components/WordMovesCard";
 import { useStableOrder } from "../lib/stableOrder";
+import { usePhoneLayout } from "../lib/layout";
+import { PageHeader } from "../components/PageHeader";
 import { ImmersionHover } from "../components/ImmersionPie";
-import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../components/ui";
+import { Button, Chip, LoadError, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../components/ui";
 import {
   ACTIVITY_LABELS,
   formatDay,
@@ -40,75 +42,137 @@ import {
 } from "../lib/format";
 
 export function TodayPage() {
-  const { code, language, languages } = useActiveLanguage();
+  const { code, language } = useActiveLanguage();
   const today = useToday(code);
   const overview = useOverview();
-  const recent = useRecent(code);
+  const phone = usePhoneLayout();
+  const current = overview.data?.languages.find((entry) => entry.language === code);
 
-  const all = overview.data?.languages ?? [];
-  const current = all.find((entry) => entry.language === code);
-
-  if (overview.isError) {
+  if (overview.isError && !overview.data) {
     return (
-      <Panel role="alert">
-        <PanelTitle>Can't reach Lingo OS</PanelTitle>
-        <p className="text-sm text-ink-2">
-          Start it with <code className="rounded bg-black/40 px-1.5 py-0.5">npm run dev</code> in the project folder, then reload.
-        </p>
+      <Panel>
+        <LoadError what="your day" error={overview.error} onRetry={() => void overview.refetch()} />
       </Panel>
     );
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <header className="flex flex-wrap items-end justify-between gap-4 px-1 pt-1">
-        <div>
-          <h1 lang={code} className="text-[28px] font-bold tracking-tight md:text-[34px]">
-            {greeting(code)}
-          </h1>
-          <p className="mt-1 text-sm text-ink-2">
-            {formatLongToday()} · {language?.name ?? ""} · what to watch and read next, picked for your level
-          </p>
-        </div>
-        <TodayStrip today={today.data} current={current} lang={code} />
-      </header>
+    <div className="flex flex-col gap-8 phone:gap-7">
+      <PageHeader
+        title={greeting(code)}
+        titleLang={code}
+        intro={`${formatLongToday()} · ${language?.name ?? ""} · what to watch and read next, picked for your level`}
+      >
+        {!phone && <TodayStrip today={today.data} current={current} lang={code} />}
+      </PageHeader>
+      {phone && today.data && <WeekStrip today={today.data} />}
 
       <StartPrompt lang={code} languageName={language?.name ?? ""} />
       <WordMovesCard lang={code} />
 
+      <ContinueRow lang={code} />
       <Suggestions lang={code} />
 
-      <section aria-labelledby="t-progress" className="flex flex-col gap-3">
-        <div className="flex items-end justify-between gap-2 px-1">
-          <h2 id="t-progress" className="text-xl font-bold tracking-tight">
-            Your progress
-          </h2>
-          <Link to="/reports" className="text-sm font-semibold text-accent hover:underline">
-            Weekly reports →
-          </Link>
-        </div>
-        <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))]">
-          <GoalCard data={today.data} />
-          <LevelCard data={current} languageName={language?.name} lang={code} />
-          <TasteCard lang={code} />
-          <WeeklyCard />
-          <RecentCard sessions={recent.data} />
-          <LanguagesCard
-            entries={all}
-            active={code}
-            names={Object.fromEntries(languages.map((l) => [l.code, l.name]))}
-          />
-          <MonthlyCard data={current} />
-        </div>
-      </section>
+      {!phone && (
+        <section aria-labelledby="t-progress" className="flex flex-col gap-3">
+          <div className="flex items-end justify-between gap-2 px-1">
+            <h2 id="t-progress" className="text-xl font-bold tracking-tight">
+              Your progress
+            </h2>
+            <Link to="/reports" className="text-sm font-semibold text-accent hover:underline">
+              Weekly reports →
+            </Link>
+          </div>
+          <ProgressCards />
+        </section>
+      )}
     </div>
+  );
+}
+
+/** On a phone the progress cards have a page of their own (the ring on top of Today and More lead here). */
+export function ProgressPage() {
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Your progress" />
+      <ProgressCards />
+    </div>
+  );
+}
+
+function ProgressCards() {
+  const { code, language, languages } = useActiveLanguage();
+  const today = useToday(code);
+  const overview = useOverview();
+  const recent = useRecent(code);
+  const all = overview.data?.languages ?? [];
+  const current = all.find((entry) => entry.language === code);
+  const problem = [today, overview, recent].find((q) => q.isError && !q.data);
+  return (
+    <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))]">
+      {problem && (
+        <Panel>
+          <LoadError
+            what="part of your progress"
+            error={problem.error}
+            onRetry={() => {
+              void today.refetch();
+              void overview.refetch();
+              void recent.refetch();
+            }}
+          />
+        </Panel>
+      )}
+      {(today.data || today.isPending) && <GoalCard data={today.data} />}
+      <LevelCard data={current} languageName={language?.name} lang={code} />
+      <TasteCard lang={code} />
+      <WeeklyCard />
+      {(recent.data || recent.isPending) && <RecentCard sessions={recent.data} />}
+      {(overview.data || overview.isPending) && (
+        <LanguagesCard entries={all} active={code} names={Object.fromEntries(languages.map((l) => [l.code, l.name]))} loading={overview.isPending} />
+      )}
+      {(current || overview.isPending) && <MonthlyCard data={current} />}
+    </div>
+  );
+}
+
+/** The last seven days on a phone: a dot a day, filled as far as you got; it opens your progress. */
+function WeekStrip({ today }: { today: TodayStats }) {
+  const now = todayIso();
+  const left = today.goal_minutes - today.today_minutes;
+  return (
+    <Link to="/progress" className="press flex flex-col gap-3 rounded-[24px] bg-surface p-4">
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="text-base font-medium">{left > 0 ? `${left} min to today's goal` : "Today's goal reached"}</span>
+        <span className="text-sm text-ink-3 tabular-nums">
+          {today.today_minutes} / {today.goal_minutes} min
+        </span>
+      </span>
+      <span className="grid grid-cols-7">
+        {today.last7.map((d) => {
+          const share = Math.min(1, d.minutes / Math.max(1, today.goal_minutes));
+          const c = 2 * Math.PI * 13;
+          return (
+            <span key={d.date} className="flex flex-col items-center gap-1.5" aria-label={`${formatWeekday(d.date)}: ${d.minutes} minutes`}>
+              <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                <circle cx="16" cy="16" r="13" fill={share >= 1 ? "var(--accent)" : "none"} stroke="rgb(255 255 255 / 0.12)" strokeWidth="3" />
+                {share > 0 && (
+                  <circle cx="16" cy="16" r="13" fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${share * c} ${c}`} transform="rotate(-90 16 16)" />
+                )}
+                {share >= 1 && <path d="m11 16.5 3.500 3.500 6.500-7.500" fill="none" stroke="var(--accent-ink)" strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" />}
+              </svg>
+              <span className={cx("text-xs", d.date === now ? "font-semibold text-accent" : "text-ink-3")}>{formatWeekday(d.date)}</span>
+            </span>
+          );
+        })}
+      </span>
+    </Link>
   );
 }
 
 /** Today at a glance, in one line: minutes against the goal, total hours, level. */
 function TodayStrip({ today, current, lang }: { today: TodayStats | undefined; current: LanguageOverview | undefined; lang: string }) {
-  const level = useLevelOverview(lang).data;
-  const vocab = level?.profile?.measured ? level.skills.vocabulary?.result : null;
+  const guess = useLevelOverview(lang).data?.guess;
   const pill = "flex min-h-11 items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.05] px-3.5 text-sm";
   return (
     <div className="flex flex-wrap gap-2">
@@ -125,20 +189,9 @@ function TodayStrip({ today, current, lang }: { today: TodayStats | undefined; c
         <strong>{current ? formatHours(current.total_hours) : "–"}</strong>
         <span className="text-ink-3">total</span>
       </div>
-      <Link to="/level" className={cx(pill, "transition hover:bg-white/10")} title="Your level (a range, never exact)">
-        {vocab?.vocabulary ? (
-          <>
-            <strong>≈ {vocab.vocabulary.toLocaleString("en")}</strong>
-            <span className="text-ink-3">words known</span>
-          </>
-        ) : current ? (
-          <>
-            <strong>Level {current.estimate.level}</strong>
-            <span className="text-ink-3">of {current.estimate.max_level} (rough estimate)</span>
-          </>
-        ) : (
-          "Level"
-        )}
+      <Link to="/settings" hash="start" className={cx(pill, "transition hover:bg-white/10")} title="The app's best guess of your level (a range, never exact)">
+        <strong>{guess ? levelRange(guess) : "Level"}</strong>
+        {guess && <span className="text-ink-3">best guess</span>}
       </Link>
     </div>
   );
@@ -166,6 +219,13 @@ function MiniRing({ value, goal }: { value: number; goal: number }) {
   );
 }
 
+/** What you started and didn't finish. The suggestions below are always new to you. */
+function ContinueRow({ lang }: { lang: string }) {
+  const items = useContinue(lang).data?.items ?? [];
+  if (!items.length) return null;
+  return <SuggestionRow title="Continue" subtitle="Where you left off" items={items} loading={false} empty={null} />;
+}
+
 /** The top of Today: one big pick, four more beside it, then rows of videos and of things to read. */
 function Suggestions({ lang }: { lang: string }) {
   const recommend = useRecommend(lang);
@@ -182,7 +242,11 @@ function Suggestions({ lang }: { lang: string }) {
 
   return (
     <>
-      {recommend.isPending ? (
+      {recommend.isError && !recommend.data ? (
+        <Panel>
+          <LoadError what="your suggestions" error={recommend.error} onRetry={() => void recommend.refetch()} />
+        </Panel>
+      ) : recommend.isPending ? (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           <Skeleton className="min-h-[380px] rounded-[22px]" />
           <div className="flex flex-col gap-2.5">
@@ -200,9 +264,9 @@ function Suggestions({ lang }: { lang: string }) {
           </h2>
           {/* keyed: a new first pick must get a fresh card, not the faded-out one that was just hidden */}
           <FeaturedCard key={picks[0].id} pick={picks[0]} />
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2.5 phone:mt-3 phone:gap-4">
             <div className="flex items-baseline justify-between gap-2 px-1">
-              <h3 className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">Also up next</h3>
+              <h3 className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase phone:text-xl phone:font-bold phone:tracking-tight phone:text-ink phone:normal-case">Also up next</h3>
               <span className="text-xs text-ink-3">{recommend.data?.available} at your level</span>
             </div>
             {picks.slice(1, 5).map((pick) => (
@@ -215,7 +279,7 @@ function Suggestions({ lang }: { lang: string }) {
 
       <SuggestionRow
         title="Videos for you"
-        subtitle="Never one you've already watched"
+        subtitle="Never anything you've already watched"
         items={videoRow}
         to="/watch"
         loading={videos.isPending}
@@ -311,24 +375,15 @@ function HeroEmpty({ lang, pool }: { lang: string; pool: PoolStatus | undefined 
   );
 }
 
-/** A new language with nothing to go on yet: ask where the learner is, so suggestions fit from the start. */
+/** A new language with nothing to go on yet: ask once where the learner is, so suggestions fit from the start. */
 function StartPrompt({ lang, languageName }: { lang: string; languageName: string }) {
   const start = useStartingPoint(lang).data;
-  const setLevel = useSetLevel();
-  if (!start || start.has_start) return null;
+  if (!start) return null;
+  if (!start.can_choose_level) return <InterestsPrompt lang={lang} />;
   return (
     <Panel className="glass-strong anim-in">
       <PanelTitle>Where are you in {languageName}?</PanelTitle>
-      <p className="max-w-2xl text-sm leading-relaxed text-ink-2">
-        Pick your level so suggestions fit you from the start. You can also add the hours you've already spent
-        {usedAlone() ? "" : ", or import a CSV of what you've watched"}, in Settings.
-      </p>
-      <div className="mt-4 flex flex-col gap-3">
-        <LevelChips lang={lang} value={start.self_level} disabled={setLevel.isPending} onChange={(level) => setLevel.mutate({ code: lang, level })} />
-        <Link to="/settings" hash="start" className="w-fit text-sm font-semibold text-accent hover:underline">
-          {usedAlone() ? "Add past hours →" : "Add past hours or import your history →"}
-        </Link>
-      </div>
+      <ChooseLevel lang={lang} languageName={languageName} />
     </Panel>
   );
 }
@@ -405,82 +460,27 @@ function GoalCard({ data }: { data: TodayStats | undefined }) {
 }
 
 function LevelCard({ data, languageName, lang }: { data: LanguageOverview | undefined; languageName: string | undefined; lang: string }) {
-  const level = useLevelOverview(lang).data;
-  if (!data) return <Skeleton className="h-[300px] rounded-[20px]" />;
-  const vocab = level?.skills.vocabulary?.result;
-  if (level?.profile?.measured && vocab?.vocabulary) {
-    const reading = level.skills.reading;
+  const level = useLevelOverview(lang);
+  if (level.isError && !level.data) {
     return (
-      <Panel aria-labelledby="t-level">
-        <PanelTitle id="t-level" aside={<Chip tone="good">measured</Chip>}>
-          Your {languageName} level
-        </PanelTitle>
-        <div className="text-xl font-bold">≈ {vocab.vocabulary.toLocaleString("en")} words</div>
-        <p className="mt-1 text-sm text-ink-2">
-          90% likely {vocab.low?.toLocaleString("en")}–{vocab.high?.toLocaleString("en")}
-          {vocab.band && ` · vocabulary band ≈ ${vocab.band}`}
-          {vocab.jlpt && ` · JLPT ≈ ${vocab.jlpt}`}
-        </p>
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-          <div className="well rounded-xl p-3">
-            <dt className="text-xs text-ink-3">Reading</dt>
-            <dd className="mt-1 font-semibold">{reading?.band ?? "not measured"}</dd>
-          </div>
-          <div className="well rounded-xl p-3">
-            <dt className="text-xs text-ink-3">Total immersion</dt>
-            <dd className="mt-1 font-semibold">{formatHours(data.total_hours)}</dd>
-          </div>
-        </dl>
-        <Link to="/level" className="mt-4 inline-block text-sm font-semibold text-accent hover:underline">
-          Open Level Lab →
-        </Link>
+      <Panel>
+        <LoadError what="your level" error={level.error} onRetry={() => void level.refetch()} />
       </Panel>
     );
   }
-  const est = data.estimate;
-  const fromChoice = est.basis === "chosen level";
+  if (!level.data) return <Skeleton className="h-[300px] rounded-[20px]" />;
   return (
     <Panel aria-labelledby="t-level">
-      <PanelTitle id="t-level" aside={<Chip tone="warn">{fromChoice ? `approximate · from ${est.start_label ?? "your level"}` : "low confidence · hours only"}</Chip>}>
-        Your {languageName} level
-      </PanelTitle>
-      <div className="text-xl font-bold">
-        Roadmap level {est.level} of {est.max_level}
-      </div>
-      <p className="mt-1 text-sm text-ink-2">{est.level_label}</p>
-      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-        <div className="well rounded-xl p-3">
-          <dt className="text-xs text-ink-3">Total immersion</dt>
-          <dd className="mt-1 font-semibold">{formatHours(data.total_hours)}</dd>
-        </div>
-        <div className="well rounded-xl p-3">
-          <dt className="text-xs text-ink-3">{fromChoice ? "Vocabulary (approx.)" : "Vocabulary prior"}</dt>
-          <dd className="mt-1 font-semibold">≈ {est.words_prior.toLocaleString("en")} words</dd>
-        </div>
-      </dl>
-      {est.next_level && (
-        <div className="mt-4">
-          <ProgressBar value={est.progress_to_next} label={`Progress to roadmap level ${est.next_level}`} />
-          <p className="mt-2 text-xs text-ink-3">
-            {formatHours(est.hours_to_next_level)} to level {est.next_level}
-            {est.divisor !== 1 && ` · hours count ÷${est.divisor} for difficulty (≈ ${formatHours(est.adjusted_hours)} Spanish-equivalent)`}
-          </p>
-          {fromChoice && (
-            <p className="mt-1 text-xs text-ink-3">
-              Placed from the level you chose ({est.start_label}), not measured yet. Your logged hours take over once they go further.
-            </p>
-          )}
-        </div>
-      )}
-      <Link to="/level" className="mt-4 inline-block text-sm font-semibold text-accent hover:underline">
-        Measure it in Level Lab (about 15 minutes) →
-      </Link>
+      <PanelTitle id="t-level">Your {languageName} level</PanelTitle>
+      <LevelGuessBody guess={level.data.guess} />
+      {data && <p className="mt-3 text-xs text-ink-3">{formatHours(data.total_hours)} of immersion in total.</p>}
     </Panel>
   );
 }
 
-function LanguagesCard({ entries, active, names }: { entries: LanguageOverview[]; active: string; names: Record<string, string> }) {
+function LanguagesCard({ entries, active, names, loading }: { entries: LanguageOverview[]; active: string; names: Record<string, string>; loading: boolean }) {
   const update = useUpdateSettings();
+  if (!entries.length && !loading) return null;
   if (!entries.length) return <Skeleton className="h-[300px] rounded-[20px]" />;
   return (
     <Panel aria-labelledby="t-langs">

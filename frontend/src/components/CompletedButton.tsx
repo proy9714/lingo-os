@@ -1,11 +1,12 @@
 import { useMarkWatched } from "../api/hooks";
+import { usePhoneLayout } from "../lib/layout";
 import { useUi } from "../state/ui";
 import { Icon } from "./Icon";
 import { cx } from "./ui";
 
 const WORDS = {
-  video: { mark: "Mark as completed", done: "Completed", toast: "Completed: it's in your Watched list.", undone: "Marked as not completed." },
-  text: { mark: "Mark as read", done: "Read", toast: "Marked as read: it won't be suggested again.", undone: "Marked as not read." },
+  video: { mark: "Mark as completed", short: "Mark done", done: "Completed", toast: "Completed: it's in your Watched list.", undone: "Marked as not completed." },
+  text: { mark: "Mark as read", short: "Mark as read", done: "Read", toast: "Marked as read: it won't be suggested again.", undone: "Marked as not read." },
 } as const;
 
 /** Finished it (here or elsewhere): it leaves the suggestions and counts toward what you like. Click again to undo. */
@@ -21,6 +22,7 @@ export function CompletedButton({
   onDone?: () => void;
 }) {
   const mark = useMarkWatched();
+  const phone = usePhoneLayout();
   const showToast = useUi((s) => s.showToast);
   const words = WORDS[kind];
   const toggle = () =>
@@ -52,7 +54,7 @@ export function CompletedButton({
       )}
     >
       <Icon name="check" size={16} />
-      {finished ? words.done : words.mark}
+      {finished ? words.done : phone ? words.short : words.mark}
     </button>
   );
 }

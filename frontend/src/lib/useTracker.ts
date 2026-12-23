@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 
 import { api } from "../api/client";
+import { forget } from "./stableOrder";
 import { useTrackerStore } from "../state/tracker";
 
 const HEARTBEAT_EVERY = 15;
@@ -54,6 +55,7 @@ export function useTracker({ lang, activity, label, contentItemId, active, posit
           duration_ms: dur ? Math.round(dur) : undefined,
         })
         .then(() => {
+          if (contentItemId && total.current >= 60) forget(contentItemId); // no longer new to you: off every list
           void qc.invalidateQueries({ queryKey: ["today"] });
         })
         .catch(() => {

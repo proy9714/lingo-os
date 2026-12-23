@@ -35,7 +35,7 @@ const after = (text: string, at: number) => (at < text.length ? String.fromCodeP
 
 /** variety._Words: each word matched as the start of a word (scripts with spaces), or anywhere (Japanese, Chinese …);
  * a trailing "$" asks for the whole word. */
-class Words {
+export class Words {
   private readonly words: { word: string; starts: boolean; whole: boolean }[];
 
   constructor(words: string[]) {
@@ -50,23 +50,32 @@ class Words {
   }
 
   search(text: string): boolean {
-    for (const { word, starts, whole } of this.words) {
-      let at = text.indexOf(word);
-      while (at !== -1) {
-        const end = at + word.length;
-        if ((!starts || at === 0 || !isAlpha(before(text, at))) && (!whole || end === text.length || !isAlpha(after(text, end)))) return true;
-        at = text.indexOf(word, at + 1);
-      }
-    }
-    return false;
+    return this.words.some((entry) => has(text, entry));
+  }
+
+  /** How many of the words are in the text (already casefolded). */
+  count(text: string): number {
+    let n = 0;
+    for (const entry of this.words) if (has(text, entry)) n++;
+    return n;
   }
 }
 
-const LEARNER = new Words(D.learner_words);
+function has(text: string, { word, starts, whole }: { word: string; starts: boolean; whole: boolean }): boolean {
+  let at = text.indexOf(word);
+  while (at !== -1) {
+    const end = at + word.length;
+    if ((!starts || at === 0 || !isAlpha(before(text, at))) && (!whole || end === text.length || !isAlpha(after(text, end)))) return true;
+    at = text.indexOf(word, at + 1);
+  }
+  return false;
+}
+
+export const LEARNER = new Words(D.learner_words);
 const ENGLISH = new Set(D.english_words);
 
 /** None of the languages taught is English: a title with two English words in it is aimed at learners. */
-const englishTitle = (title: string) => (casefold(title).match(/[a-z]+/g) ?? []).filter((w) => ENGLISH.has(w)).length >= 2;
+export const englishTitle = (title: string) => (casefold(title).match(/[a-z]+/g) ?? []).filter((w) => ENGLISH.has(w)).length >= 2;
 
 /** Who a show is made for, from its title and author (variety.classify, as a podcast episode). */
 export function audienceOf(title: string, creator: string | null): "learner" | "native" {

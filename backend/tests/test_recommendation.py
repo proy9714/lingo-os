@@ -69,16 +69,31 @@ def test_weights_follow_what_you_open(monkeypatch) -> None:
     assert not few["fitted"] and few["weights"] == ranker.WEIGHTS
 
 
-def test_weights_are_learned_from_cards_shown_in_the_app(client) -> None:
+def test_weights_are_learned_from_what_each_card_offered_when_it_was_shown(client) -> None:
+    """Your suggestion history: what the ranking knew of a card when you saw it, and what you did with it next."""
     with client.app.state.engine.begin() as conn:
-        for n in range(40):
-            item = _item(conn, f"Karte {n}", creator=f"K{n % 5}", opened=n % 4 == 0)
+        for n in range(90):
+            teaches = 0.5 if n % 3 == 0 else -0.4
+            item = _item(conn, f"Karte {chr(97 + n // 26)}{chr(97 + n % 26)}", creator=f"K{n % 5}", opened=teaches > 0)
             conn.execute(
-                text("INSERT INTO item_impressions (content_item_id, shown, first_shown_at, last_shown_at) VALUES (:i, 3, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')"),
-                {"i": item},
+                text("INSERT INTO suggestion_log (language_code, content_item_id, shown_at, place, offered_json) "
+                     "VALUES ('de', :i, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes'), :p, json_object('learn', :v, 'level', -0.2))"),
+                {"i": item, "p": n % 20, "v": teaches},
             )
+            if teaches > 0:
+                _session(conn, item, 0, seconds=600)
         result = recommend.learn_weights(conn, "de", force=True)
-    assert result["impressions"] == 40 and result["fitted"] and result["opened"] == 10
+        assert ranker.fitted_weights(conn, "de")["learn"] == result["weights"]["learn"]
+    assert result["impressions"] == 90 and result["fitted"] and result["opened"] == 30
+    assert result["weights"]["learn"] > ranker.WEIGHTS["learn"]
+
+
+def test_weights_fitted_the_old_way_are_not_used(client) -> None:
+    from app.db import settings_store
+
+    with client.app.state.engine.begin() as conn:
+        settings_store.put(conn, "daily.weights.de", {"fitted_at": "2026-12-01T00:00:00.000Z", "weights": {"learn": 0.14}, "fitted": True})
+        assert ranker.fitted_weights(conn, "de") == ranker.WEIGHTS
 
 
 def test_good_measured_suggestions_are_kept_longer_than_others(client) -> None:

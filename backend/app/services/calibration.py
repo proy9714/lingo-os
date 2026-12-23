@@ -177,6 +177,7 @@ def rate(conn: Connection, item_id: int, value: int | None) -> dict[str, Any]:
     message = _message(value, delta, modality, analysed=item["coverage"] is not None, ideal_after=after["ideal"])
     return {
         "id": item_id,
+        "language": lang,
         "value": value,
         "label": LABELS.get(value) if value else None,
         "modality": modality,

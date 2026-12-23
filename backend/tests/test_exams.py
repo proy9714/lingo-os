@@ -20,7 +20,7 @@ def test_an_exam_sets_the_starting_point(client) -> None:
         anchored = get_profile(conn, "de")
     assert anchored["vocab_size"] > guessed["vocab_size"]  # B2 outranks the A2 guess
     assert abs(anchored["vocab_size"] - SELF_LEVEL_WORDS["B2"]) < SELF_LEVEL_WORDS["B2"] * 0.5
-    assert anchored["confidence"] > guessed["confidence"] and not anchored["measured"]
+    assert anchored["confidence"] > guessed["confidence"]
 
     assert client.put("/api/languages/de/exam", json={"exam": "jlpt", "level": "N3"}).status_code == 422  # not for German
     assert client.put("/api/languages/de/exam", json={"exam": "goethe", "level": "Z9"}).status_code == 422

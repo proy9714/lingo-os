@@ -71,6 +71,9 @@ def test_videos_with_a_transcript_can_be_picked_and_shadowed_line_by_line(client
         files={"audio": ("a.webm", b"\x1a\x45\xdf\xa3fake", "audio/webm")},
     )
     progress = client.get(f"/api/shadow/items/{item_id}").json()
-    assert progress == [{"cue_id": cue_id, "clip_id": clip["id"], "attempts": 1, "best": 1.0}]
+    assert progress == [{"cue_id": cue_id, "clip_id": clip["id"], "attempts": 1, "best": 1.0, "start_ms": clip["start_ms"]}]
+    # a phone's copy numbers the lines its own way, so it names one by its time: the same line, not a second clip
+    timed = {"lang": "de", "text": "Ich rufe dich morgen an.", "content_item_id": item_id, "start_ms": clip["start_ms"], "end_ms": clip["end_ms"]}
+    assert client.post("/api/shadow/clips", json=timed).json()["id"] == clip["id"]
     first = client.get("/api/shadow/sources", params={"lang": "de"}).json()[0]
     assert first["id"] == item_id and first["shadowed"] == 1  # what you've been shadowing comes first

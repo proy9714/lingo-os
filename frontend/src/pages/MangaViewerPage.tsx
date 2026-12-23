@@ -1,3 +1,4 @@
+import { usePageTitle } from "../state/page";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -6,6 +7,7 @@ import { BackLink } from "../lib/nav";
 import { api, mangaImage, mediaUrl } from "../api/client";
 import { useContentItem, useContentMutation, useMangaPage, useMangaVocab } from "../api/hooks";
 import type { AnnotatedToken, MangaBlock, MangaPageData, MangaVocabWord } from "../api/types";
+import { saveProgress } from "../lib/readProgress";
 import { TokenLine } from "../components/TokenLine";
 import { Button, Chip, Panel, cx, tapOrClick } from "../components/ui";
 import { useEngagement } from "../lib/useEngagement";
@@ -62,11 +64,11 @@ export function MangaViewerPage() {
   const go = (target: number) => {
     const next = Math.max(1, Math.min(total, target));
     if (next === current) return;
-    if (next > current) void api.readProgress(id, Math.min(total, current + step - 1), total).catch(() => undefined);
+    if (next > current) void saveProgress(id, Math.min(total, current + step - 1), total).catch(() => undefined);
     closeLookup();
     setPage(next);
   };
-  const finish = () => void api.readProgress(id, total, total).catch(() => undefined);
+  const finish = () => void saveProgress(id, total, total).catch(() => undefined);
 
   // Arrow keys follow the reading direction: in Japanese manga, left is forward.
   useEffect(() => {
@@ -121,6 +123,7 @@ export function MangaViewerPage() {
   const back = () => go(current - step);
   const atEnd = current + step > total;
 
+  usePageTitle("Manga");
   return (
     <div className="flex flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">

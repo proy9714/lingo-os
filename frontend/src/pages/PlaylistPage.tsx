@@ -1,3 +1,4 @@
+import { usePageTitle } from "../state/page";
 import { Link, useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
 
@@ -35,6 +36,7 @@ export function PlaylistPage() {
     return new Set(ahead.filter((e) => e.item && !e.item.transcript_kind && !e.item.captions).map((e) => e.video_id));
   }, [entries, head?.measuring]);
 
+  usePageTitle("Playlist");
   if (list.isPending) {
     return (
       <div className="flex flex-col gap-4">

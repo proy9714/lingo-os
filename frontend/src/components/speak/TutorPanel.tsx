@@ -11,7 +11,7 @@ import { useEngagement } from "../../lib/useEngagement";
 import { useTracker } from "../../lib/useTracker";
 import { usedAlone } from "../../sync/remote";
 import { TokenLine } from "../TokenLine";
-import { Button, Chip, Panel, PanelTitle, Skeleton, cx, tapOrClick } from "../ui";
+import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton, cx, tapOrClick } from "../ui";
 
 const MODE_LABELS: Record<TutorMode, string> = {
   conversation: "Conversation",
@@ -197,11 +197,14 @@ function StartCard({
 }
 
 function PastSessions({ lang, onOpen }: { lang: string; onOpen: (id: number) => void }) {
-  const sessions = useTutorSessions(lang).data;
+  const list = useTutorSessions(lang);
+  const sessions = list.data;
   return (
     <Panel aria-labelledby="t-tutor-past">
       <PanelTitle id="t-tutor-past">Past conversations</PanelTitle>
-      {!sessions ? (
+      {list.isError && !sessions ? (
+        <LoadError what="your past conversations" error={list.error} onRetry={() => void list.refetch()} />
+      ) : !sessions ? (
         <Skeleton className="h-20" />
       ) : sessions.length === 0 ? (
         <p className="text-sm text-ink-3">None yet.</p>

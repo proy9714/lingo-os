@@ -306,3 +306,25 @@ def test_a_phone_that_disconnects_or_pairs_again_leaves_one_pairing_listed(clien
     assert third.call("/sync/rpc", {"method": "GET", "path": "/api/settings"})[0] == 403
     with engine.connect() as conn:
         assert conn.execute(text("SELECT copy_id FROM devices WHERE id = :d"), {"d": fourth.device}).scalar() == "PHONECOPY"
+
+
+def test_items_travel_by_their_global_id_because_each_device_numbers_them_its_own_way(client, paired) -> None:
+    add = lambda title: client.post("/api/content/text", json={"lang": "de", "title": title, "text": "Die Kinder spielen im Park."}).json()["id"]  # noqa: E731
+    first, second = add("Eins"), add("Zwei")
+    with client.app.state.engine.connect() as conn:
+        gid = conn.execute(text("SELECT gid FROM content_items WHERE id = :i"), {"i": second}).scalar()
+
+    def asks(path: str, content_gid: str, method: str = "GET", body=None) -> dict:
+        return paired.call("/sync/rpc", {"method": method, "path": path, "body": body, "content_gid": content_gid})[1]
+
+    # the phone's own number for "Zwei" happens to be the computer's number for "Eins"
+    assert asks(f"/api/content/{first}", gid)["json"]["title"] == "Zwei"
+    assert asks(f"/api/content/{first}", "nowhere")["status"] == 404
+    asks(f"/api/content/{first}/dismiss", gid, "POST")
+    with client.app.state.engine.connect() as conn:
+        status = dict(conn.execute(text("SELECT title, status FROM content_items WHERE title IN ('Eins', 'Zwei')")).all())
+    assert status["Zwei"] == "dismissed" and status["Eins"] != "dismissed"
+    # and what the computer answers names its items the same way
+    assert [p["item_gid"] for p in paired.rpc("GET", "/api/packs")["json"]] == []
+    paired.rpc("GET", f"/api/packs/{second}")
+    assert [p["item_gid"] for p in paired.rpc("GET", "/api/packs")["json"]] == [gid]

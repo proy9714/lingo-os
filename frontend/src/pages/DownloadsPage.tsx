@@ -1,4 +1,5 @@
 // Everything saved on this device for offline use: open it, see how much room it takes, remove it.
+import { PageHeader } from "../components/PageHeader";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -35,24 +36,15 @@ export function DownloadsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <header className="px-1 pt-1">
-        <h1 className="text-[28px] font-bold tracking-tight">Downloads</h1>
-        <p className="mt-1.5 text-sm text-ink-2">
-          Saved on this {onPhone() ? "phone" : "computer"} to use with no connection: reading, lookups in the words you
+      <PageHeader title="Downloads" intro={<><p>Saved on this {onPhone() ? "phone" : "computer"} to use with no connection: reading, lookups in the words you
           meet, and listening work offline. Press <strong className="text-ink">Download</strong> on a text, a manga volume,
-          an episode or a video with a transcript to add it here.
-        </p>
-        <p className="mt-1.5 text-sm text-ink-2">
-          {isNativeApp()
+          an episode or a video with a transcript to add it here.</p><p className="mt-1.5">{isNativeApp()
             ? "They're kept inside the app, not as files in a folder. Remove them here; clearing the app's storage in the phone's settings removes them too."
-            : "They're kept inside this browser, not as files in a folder, so only this browser has them. Remove them here; clearing this site's data in the browser removes them too."}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Chip>{entries.length} saved · {formatBytes(total)}</Chip>
+            : "They're kept inside this browser, not as files in a folder, so only this browser has them. Remove them here; clearing this site's data in the browser removes them too."}</p></>}>
+<Chip>{entries.length} saved · {formatBytes(total)}</Chip>
           {usage && usage.quota > 0 && <Chip>this device: {formatBytes(usage.used)} used of {formatBytes(usage.quota)} available</Chip>}
           {busy > 0 && <Chip tone="accent">{busy} downloading</Chip>}
-        </div>
-      </header>
+        </PageHeader>
 
       {usedAlone() && (
         <Panel>

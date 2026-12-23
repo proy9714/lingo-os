@@ -3,12 +3,13 @@
 Signals, per item, weighted by how recent they are (half-life 120 days):
   + liked it (the thumbs up beside a video, episode or text): the strongest yes
   + finished it, watched most of it, came back to it, read a good part of it
-  − disliked it (thumbs down), opened it and left almost at once, or dismissed it ("Not interested")
+  − disliked it (thumbs down), opened it and left almost at once; mildly, × without a reason
   − (weakly) a card you were shown again and again and never opened
 From these the model learns:
   channels and sites   how much you engage with each one (shrunk toward neutral until there's enough evidence)
   length               which lengths you tend to finish
   format               which formats you finish: documentaries, interviews, news, vlogs, lessons … (services/variety.py)
+  subject              what those were about: food, travel, history … (services/subjects.py)
   topics               three views of the words of what you enjoyed (topic words, not grammar words):
                          long-term   everything you enjoyed, half-life 120 days
                          lately      what you enjoyed in the last weeks (half-life 7 days): today's interests
@@ -16,9 +17,14 @@ From these the model learns:
                                      (football and cooking) don't blur into one: a candidate close to any one of them
                                      counts ("because you watched …"), and one close to something you dismissed or
                                      left at once counts against; one nearly the same as something you watched,
-                                     on another channel, is most likely a re-upload of it and counts against
-Each suggestion's rank is multiplied by exp(0.55·channel + 0.3·length + 0.35·format + 0.6·topic), kept between ×0.45
-and ×2.2.
+                                     on another channel, is most likely a re-upload of it and isn't suggested
+What you said you want more or less of (services/preferences.py) moves channel, format and subject on top of what was
+learned. Each suggestion's rank is multiplied by exp(0.55·channel + 0.3·length + 0.35·format + 0.4·subject + 0.6·topic),
+flattening out toward ×0.39 and ×2.6 so that favourites still differ from each other. Formats, subjects and lengths you
+like in one language count faintly (0.3) in the others.
+
+Leaving something early says nothing when it was above your level, nor does × with "too hard" or "too easy": that's
+about the level, which has its own model (services/calibration.py).
 
 What kind of content you consume is learned too, and shapes the lists rather than single scores:
   kinds          the share of your recent time (half-life 45 days) spent on videos, podcasts, reading and manga:
@@ -31,14 +37,13 @@ What kind of content you consume is learned too, and shapes the lists rather tha
 
 Channels and sites are explored by Thompson sampling: each has a Beta belief of how likely you are to enjoy its next
 video (from what you did with its others, recent ones counting most, and cards of it you kept scrolling past). Each
-day the ranking draws once from every belief: a channel you love draws high every time, one you've given up on draws
+day the ranking draws once from every belief (daily_draw: the same on the computer and the phone): a channel you love draws high every time, one you've given up on draws
 low, and one you've never tried draws anywhere, so promising unknowns get their chance without a fixed bonus.
 """
 
 from __future__ import annotations
 
 import math
-import random
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -52,9 +57,13 @@ from app.timeutil import from_iso, utc_now
 
 HALF_LIFE_DAYS = 120.0
 CHANNEL_SHRINK, LENGTH_SHRINK, FORMAT_SHRINK = 1.5, 3.0, 2.0
-WEIGHTS = {"channel": 0.55, "length": 0.3, "format": 0.35, "topic": 0.6}
+WEIGHTS = {"channel": 0.55, "length": 0.3, "format": 0.35, "subject": 0.4, "topic": 0.6}
 PRIOR = 1.5  # Beta(1.5, 1.5): an untried channel could be anything, but not wildly so
-CLIP = (0.45, 2.2)
+CEILING = 0.95  # taste multiplies a score by e^±0.95 at most (×0.39 … ×2.6), approached gradually: two favourites still differ
+WISH = {1.0: 0.6, -0.5: -0.5, -1.0: -1.0}  # what you said you want more or less of, on the −1…+1 scale of what's learned
+MILD_NO = -0.5  # × without a reason: not this one, which says a little about others like it
+ABOVE_LEVEL = frozenset({"stretch", "too_hard"})
+OTHER_LANGUAGES = 0.3  # what you like in one language counts this much, faintly, in the others (formats, subjects, lengths)
 DRAW_SHARE = 0.5  # how much of a channel's daily Thompson draw reaches the ranking (the rest is its posterior mean)
 TOPIC_RANKS = (400, 40000)  # frequency ranks that carry topics (common grammar words and rare names left out)
 TOPIC_TERMS = 80  # strongest topic words kept per item
@@ -124,12 +133,24 @@ def format_of(item: dict[str, Any], learner_owners: frozenset[str] = frozenset()
     return variety.classify(item, learner_owners)
 
 
+NOT_ABOUT_TASTE = frozenset({"hard", "easy", "channel", "subject", "format"})
+
+
+def _left_as_too_hard(item: dict[str, Any], value: float) -> bool:
+    """Left early, and above your level: the level is the likelier reason, so it says nothing about your taste."""
+    return value < 0 and (item.get("band") in ABOVE_LEVEL or (item.get("rated") or 0) >= 4)
+
+
 def engagement(item: dict[str, Any]) -> float | None:
     """From −1 (didn't like it) to +1.3 (liked it, or watched all of it and came back). A like or dislike you gave
     outweighs what the time spent suggests."""
     opinion = item.get("opinion")
-    if opinion == "dislike" or item["dismissed_by_you"]:
+    if opinion == "dislike":
         return -1.0
+    if item["dismissed_by_you"]:
+        # "too hard", "too easy", or a channel or subject you turned down as such (services/feedback.py keeps those):
+        # nothing about whether you'd like others like it
+        return None if item.get("dismiss_reason") in NOT_ABOUT_TASTE else MILD_NO
     if opinion == "like":
         return LIKED
     seconds = item["seconds"] or 0
@@ -144,14 +165,14 @@ def engagement(item: dict[str, Any]) -> float | None:
         e = 1.0 if share >= 0.6 or item["status"] == "finished" else 0.5 if share >= 0.3 else 0.0 if share >= 0.1 else -0.4
         if item["sessions"] >= 2 and share >= 0.3:
             e += 0.3
-        return e
+        return None if _left_as_too_hard(item, e) else e
     progress = item["progress"] or 0
     if item["status"] == "finished" or progress >= 0.6:
         return 1.0
     if seconds >= 300 or progress >= 0.25:
         return 0.5
     if item["opened"] and seconds < 60:
-        return -0.3
+        return None if _left_as_too_hard(item, -0.3) else -0.3
     return 0.0 if item["opened"] else None
 
 
@@ -170,6 +191,40 @@ def _dot(a: dict[int, float] | None, b: dict[int, float] | None) -> float:
     if len(a) > len(b):
         a, b = b, a
     return sum(v * b.get(k, 0.0) for k, v in a.items())
+
+
+def _hash(text_: str) -> int:
+    """FNV-1a over UTF-8, finished with a mix so near-alike names land far apart (the phone draws the same: ranking.ts)."""
+    h = 2166136261
+    for byte in text_.encode("utf-8"):
+        h = ((h ^ byte) * 16777619) & 0xFFFFFFFF
+    h ^= h >> 16
+    h = (h * 0x85EBCA6B) & 0xFFFFFFFF
+    h ^= h >> 13
+    h = (h * 0xC2B2AE35) & 0xFFFFFFFF
+    return h ^ (h >> 16)
+
+
+def daily_draw(lang: str, key: str, day: str, alpha: float, beta: float) -> float:
+    """A draw from a Beta(α, β) belief, the same all day and on every device, on a scale of −1 to +1: the belief's mean
+    plus its spread times a bell-shaped number taken from the name and the date."""
+    u = (_hash(f"{lang}|{key}|{day}") + 0.5) / 4294967296
+    z = max(-2.5, min(2.5, math.log(u / (1 - u)) * math.sqrt(3) / math.pi))
+    total = alpha + beta
+    mean, spread = alpha / total, math.sqrt(alpha * beta / (total * total * (total + 1)))
+    return 2 * max(0.0, min(1.0, mean + z * spread)) - 1
+
+
+def soft_limit(raw: float) -> float:
+    return CEILING * math.tanh(raw / CEILING)
+
+
+def stated(learned: float, weight: float | None) -> float:
+    """What's learned, moved by what you said: "more" never ends below neutral, "less" never above it."""
+    if not weight:
+        return learned
+    wish = WISH.get(weight, max(-1.0, min(1.0, weight)))
+    return min(1.0, max(learned, 0.0) + wish) if wish > 0 else max(-1.0, min(learned, 0.0) + wish)
 
 
 @dataclass
@@ -222,6 +277,10 @@ class TasteProfile:
     lengths: dict[str, float] = field(default_factory=dict)
     formats: dict[str, float] = field(default_factory=dict)
     format_evidence: dict[str, float] = field(default_factory=dict)
+    subjects: dict[str, float] = field(default_factory=dict)
+    mix: dict[str, dict[str, float]] = field(default_factory=dict)  # {"format": {...}, "subject": {...}}: shares of your time
+    wishes: dict[str, dict[str, float]] = field(default_factory=dict)  # what you said (services/preferences.py)
+    surprise: str = "balanced"
     kind_minutes: dict[str, float] = field(default_factory=dict)  # recent minutes per kind (half-life 45 days)
     native_share: float = 0.5  # the share of native content the lists aim for
     native_evidence: float = 0.0
@@ -253,8 +312,31 @@ class TasteProfile:
         key = name_key(name)
         if key not in self._draws:
             alpha, beta = self.channel_beliefs.get(key, (PRIOR, PRIOR))
-            self._draws[key] = 2 * random.Random(f"{self.lang}|{key}|{self.day}").betavariate(alpha, beta) - 1
+            self._draws[key] = daily_draw(self.lang, key, self.day, alpha, beta)
         return self._draws[key]
+
+    def wish(self, kind: str, name: str | None) -> float | None:
+        if not name:
+            return None
+        return self.wishes.get(kind, {}).get(name_key(name) if kind == "channel" else name)
+
+    def muted(self, item: dict[str, Any]) -> bool:
+        """You said never: its channel or site, its subject or its format."""
+        if not self.wishes:
+            return False
+        owner = owner_of(item["type"], item.get("creator"), item.get("site"))
+        return any(
+            (weight := self.wish(kind, name)) is not None and weight <= -1.0
+            for kind, name in (("channel", owner), ("subject", item.get("subject")), ("format", item.get("format")))
+        )
+
+    def leanings(self) -> dict[str, float]:
+        """How much you take to each format and subject, by name, with what you said: what discovery looks for."""
+        out = {}
+        for kind, learned in (("format", self.formats), ("subject", self.subjects)):
+            for name in {*learned, *self.wishes.get(kind, {})}:
+                out[name] = stated(learned.get(name, 0.0), self.wish(kind, name))
+        return out
 
     def similarity(self, vector: dict[int, float] | None) -> float:
         """Closeness to your long-term topics."""
@@ -290,32 +372,50 @@ class TasteProfile:
         # The daily draw explores channels you haven't settled on; it's pulled halfway toward what's known about the
         # channel, since exploring is now also done by dedicated places in the list (ranker.diversify).
         sampled = (DRAW_SHARE * self.sampled_channel(owner) + (1 - DRAW_SHARE) * channel) if self.signals >= 3 else channel
+        said = {kind: self.wish(kind, name) for kind, name in (("channel", owner), ("subject", item.get("subject")))}
+        sampled = stated(sampled, said["channel"])
         bucket = length_bucket(item["type"], item.get("duration_sec"), item.get("word_count"))
         length = self.lengths.get(bucket, 0.0) if bucket else 0.0
         fmt = None
-        if self.formats:
+        if self.formats or self.wishes.get("format"):
             fmt = format_of(item, self.learner_owners)[1] if item.get("title") or "format" in item else item.get("format")
-        form = self.formats.get(fmt, 0.0) if fmt else 0.0
+        said["format"] = self.wish("format", fmt)
+        form = stated(self.formats.get(fmt, 0.0), said["format"]) if fmt else 0.0
+        subject = item.get("subject")
+        about = stated(self.subjects.get(subject, 0.0), said["subject"]) if subject else 0.0
         topic, anchor, near = self.topic_affinity(vector, item.get("id"))
-        # nearly the same words as something you've watched, on another channel: most likely a re-upload of it
+        # nearly the same words as something you've watched, on another channel: most likely a re-upload of it, which
+        # isn't suggested (recommend._rank)
         duplicate = anchor is not None and near >= DUPLICATE_MIN and anchor.owner != name_key(owner)
+        item["_copy"] = duplicate
         if duplicate:
             topic = min(topic, 0.0)
+        item["_topic"] = round(topic, 3)
         trying = bool(owner) and self.signals >= 3 and not self.knows_channel(owner) and sampled > 0.3
-        raw = (WEIGHTS["channel"] * sampled + WEIGHTS["length"] * length + WEIGHTS["format"] * form + WEIGHTS["topic"] * topic
+        raw = (WEIGHTS["channel"] * sampled + WEIGHTS["length"] * length + WEIGHTS["format"] * form + WEIGHTS["subject"] * about
+               + WEIGHTS["topic"] * topic
                - (DUPLICATE_COST if duplicate else 0.0))
-        factor = max(CLIP[0], min(CLIP[1], math.exp(raw)))
+        factor = math.exp(soft_limit(raw))
         reasons = []
+        because = None  # what its words are like: said by the phone too, which gets it from here (phone_packs.py)
+        for kind, name in (("channel", owner), ("subject", subject), ("format", fmt)):
+            if (said[kind] or 0) > 0:
+                reasons.append(f"you asked for more {'from ' if kind == 'channel' else ''}{name}")
         if channel >= 0.35 and owner:
             reasons.append(f"you often {'watch' if item['type'] in WATCH_TYPES else 'read'} {owner}")
         title = (anchor.title if len(anchor.title) <= 60 else anchor.title[:57].rstrip() + "…") if anchor else ""
         if duplicate:
-            reasons.append(f"looks a lot like “{title}”, which you've {VERBS.get(anchor.kind, 'watched')}")
+            because = (f"looks a lot like “{title}”, which you've {VERBS.get(anchor.kind, 'watched')}")
         elif anchor is not None and near >= BECAUSE_MIN and topic > 0 and (anchor.owner != name_key(owner) or not reasons):
-            reasons.append(f"because you {VERBS.get(anchor.kind, 'watched')} “{title}”")
+            because = (f"because you {VERBS.get(anchor.kind, 'watched')} “{title}”")
         elif topic >= 0.25:
-            reasons.append("similar to things you enjoyed")
-        if form >= 0.3 and fmt:
+            because = "similar to things you enjoyed"
+        if because:
+            reasons.append(because)
+        item["_because"] = because
+        if about >= 0.3 and subject and not said["subject"]:
+            reasons.append(f"about something you enjoy ({subject})")
+        if form >= 0.3 and fmt and not said["format"]:
             reasons.append(f"a kind you enjoy ({fmt})")
         if length >= 0.3 and bucket:
             reasons.append(f"a length you usually finish ({bucket})")
@@ -329,6 +429,8 @@ class TasteProfile:
         lengths = sorted(((k, v) for k, v in self.lengths.items() if v > 0.05), key=lambda kv: -kv[1])[:3]
         formats = sorted(((k, v) for k, v in self.formats.items() if v > 0.05), key=lambda kv: -kv[1])[:4]
         fewer = sorted(((k, v) for k, v in self.formats.items() if v < -0.05), key=lambda kv: kv[1])[:3]
+        subjects = sorted(((k, v) for k, v in self.subjects.items() if v > 0.05), key=lambda kv: -kv[1])[:5]
+        fewer_subjects = sorted(((k, v) for k, v in self.subjects.items() if v < -0.05), key=lambda kv: kv[1])[:3]
         shares = self.kind_share()
         return {
             "language": self.lang,
@@ -340,6 +442,8 @@ class TasteProfile:
             "lately": self.lately_words[:8],
             "formats": [{"format": k, "affinity": round(v, 2)} for k, v in formats],
             "fewer_formats": [{"format": k, "affinity": round(v, 2)} for k, v in fewer],
+            "subjects": [{"subject": k, "affinity": round(v, 2)} for k, v in subjects],
+            "fewer_subjects": [{"subject": k, "affinity": round(v, 2)} for k, v in fewer_subjects],
             "kinds": [{"kind": k, "share": round(shares[k], 3), "minutes": round(self.kind_minutes.get(k, 0.0))}
                       for k in sorted(shares, key=lambda k: -shares[k]) if self.kind_minutes.get(k, 0.0) > 0],
             "native_share": round(self.native_share, 2),
@@ -359,8 +463,10 @@ def _signals(conn: Connection, lang: str) -> list[dict[str, Any]]:
             "COALESCE(json_extract(ci.metadata_json, '$.dismissed_at'), json_extract(ci.metadata_json, '$.opinion_at'), "
             "ci.last_opened_at, ci.added_at), "
             "COALESCE(json_extract(ci.metadata_json, '$.marked_watched'), 0), ci.title, "
-            "json_extract(ci.metadata_json, '$.audience'), MIN(s.started_at), json_extract(ci.metadata_json, '$.opinion') "
+            "json_extract(ci.metadata_json, '$.audience'), MIN(s.started_at), json_extract(ci.metadata_json, '$.opinion'), "
+            "json_extract(ci.metadata_json, '$.dismiss_reason'), ci.perceived_difficulty, cs.band "
             "FROM content_items ci LEFT JOIN activity_sessions s ON s.content_item_id = ci.id "
+            "LEFT JOIN content_scores cs ON cs.content_item_id = ci.id "
             "WHERE ci.language_code = :l AND (s.id IS NOT NULL OR ci.last_opened_at IS NOT NULL "
             "OR json_extract(ci.metadata_json, '$.dismissed_by_you') = 1 "
             "OR json_extract(ci.metadata_json, '$.opinion') IS NOT NULL "
@@ -369,7 +475,8 @@ def _signals(conn: Connection, lang: str) -> list[dict[str, Any]]:
         {"l": lang},
     ).all()
     keys = ("id", "type", "creator", "site", "duration_sec", "word_count", "status", "progress", "dismissed_by_you", "last_opened_at",
-            "seconds", "sessions", "last_session", "other_time", "marked", "title", "_meta_audience", "first_session", "opinion")
+            "seconds", "sessions", "last_session", "other_time", "marked", "title", "_meta_audience", "first_session", "opinion", "dismiss_reason",
+            "rated", "band")
     out = []
     for row in rows:
         item = dict(zip(keys, row))
@@ -486,21 +593,27 @@ def _words(conn: Connection, topics: dict[int, float], count: int = 25) -> list[
 
 
 def build(conn: Connection, lang: str) -> TasteProfile:
-    from app.services import variety
+    from app.services import preferences, subjects, variety
     from app.services.ranker import skipped_owners
 
     now = utc_now()
     profile = TasteProfile(lang, day=now.strftime("%Y-%m-%d"))
     profile.learner_owners = variety.learner_owners(conn, lang)
+    profile.wishes = preferences.weights(conn, lang)
+    profile.surprise = preferences.surprise(conn)
     alphas: dict[str, float] = defaultdict(lambda: PRIOR)
     betas: dict[str, float] = defaultdict(lambda: PRIOR)
     signals = _signals(conn, lang)
+    subjects.label(conn, lang, signals)
     channel_sum: dict[str, float] = defaultdict(float)
     channel_weight: dict[str, float] = defaultdict(float)
     length_sum: dict[str, float] = defaultdict(float)
     length_weight: dict[str, float] = defaultdict(float)
     format_sum: dict[str, float] = defaultdict(float)
     format_weight: dict[str, float] = defaultdict(float)
+    subject_sum: dict[str, float] = defaultdict(float)
+    subject_weight: dict[str, float] = defaultdict(float)
+    mix: dict[str, dict[str, float]] = {"format": defaultdict(float), "subject": defaultdict(float)}
     kind_minutes: dict[str, float] = defaultdict(float)
     audience_enjoyed: dict[str, float] = defaultdict(float)
     audience_weight: dict[str, float] = defaultdict(float)
@@ -541,6 +654,9 @@ def build(conn: Connection, lang: str) -> TasteProfile:
         if fmt:
             format_sum[fmt] += w * e
             format_weight[fmt] += w
+        if item["subject"]:
+            subject_sum[item["subject"]] += w * e
+            subject_weight[item["subject"]] += w
         share_w = 0.5 ** (age / SHARE_HALF_LIFE_DAYS)
         audience_enjoyed[audience] += share_w * enjoyed
         audience_weight[audience] += share_w
@@ -550,7 +666,11 @@ def build(conn: Connection, lang: str) -> TasteProfile:
             seconds = 0.5 * (item["duration_sec"] or (item["word_count"] or 0) / 150 * 60)
         if item["duration_sec"]:
             seconds = min(seconds, 1.5 * item["duration_sec"])
-        kind_minutes[kind] += share_w * min(seconds, 2 * 3600) / 60
+        spent = share_w * min(seconds, 2 * 3600) / 60
+        kind_minutes[kind] += spent
+        for trait, name in (("format", fmt), ("subject", item["subject"])):
+            if name:
+                mix[trait][name] += spent
         if owner and item["first_session"] and first_seen.get(name_key(owner)) == item["first_session"]:
             # the first thing you tried from this channel or show: did it work out?
             tried_new += w
@@ -572,6 +692,24 @@ def build(conn: Connection, lang: str) -> TasteProfile:
         if fmt:
             format_sum[fmt] -= 0.3 * weight
             format_weight[fmt] += weight
+    # what you like in your other languages, faintly: a new language starts from more than nothing
+    others = [r[0] for r in conn.execute(text("SELECT DISTINCT language_code FROM activity_sessions WHERE language_code <> :l"), {"l": lang})]
+    for other in others:
+        elsewhere = _signals(conn, other)
+        subjects.label(conn, other, elsewhere)
+        owners = variety.learner_owners(conn, other)
+        for item in elsewhere:
+            e = engagement(item)
+            if e is None:
+                continue
+            w = OTHER_LANGUAGES * 0.5 ** (_days_since(item["last_session"] or item["other_time"], now) / HALF_LIFE_DAYS)
+            for name, sums, weights in (
+                (length_bucket(item["type"], item["duration_sec"], item["word_count"]), length_sum, length_weight),
+                (format_of(item, owners)[1], format_sum, format_weight), (item["subject"], subject_sum, subject_weight),
+            ):
+                if name:
+                    sums[name] += w * e
+                    weights[name] += w
     skipped = skipped_owners(conn, lang)  # cards passed by again and again count against their channel
     for key, weight in skipped.items():
         betas[key] += weight
@@ -584,6 +722,8 @@ def build(conn: Connection, lang: str) -> TasteProfile:
     profile.lengths = {k: max(-1.0, min(1.0, length_sum[k] / (length_weight[k] + LENGTH_SHRINK))) for k in length_sum}
     profile.formats = {k: max(-1.0, min(1.0, format_sum[k] / (format_weight[k] + FORMAT_SHRINK))) for k in format_sum}
     profile.format_evidence = dict(format_weight)
+    profile.subjects = {k: max(-1.0, min(1.0, subject_sum[k] / (subject_weight[k] + FORMAT_SHRINK))) for k in subject_sum}
+    profile.mix = {trait: {k: round(v, 1) for k, v in minutes.items() if v > 0} for trait, minutes in mix.items()}
     profile.kind_minutes = {k: round(v, 1) for k, v in kind_minutes.items() if v > 0}
     # native share: how readily you take to each (enjoyed per card opened or passed by), not how much of each you saw
     rate = {a: (audience_enjoyed[a] + 1.0) / (audience_weight[a] + 2.0) for a in ("native", "learner")}

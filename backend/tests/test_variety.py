@@ -59,7 +59,7 @@ def test_the_watch_feed_mixes_learner_and_native_content_from_many_channels(clie
     with engine.begin() as conn:
         # what a ranking by score alone would show first: three learner channels, all a close fit
         for n in range(60):
-            _item(conn, f"Deutsch lernen Lektion {n}", ["Easy German", "Deutsch mit Anja", "Learn German Daily"][n % 3], score=0.95 - n * 0.001)
+            _item(conn, f"Deutsch lernen: das Wort {chr(97 + n // 26) + chr(97 + n % 26)}ung", ["Easy German", "Deutsch mit Anja", "Learn German Daily"][n % 3], score=0.95 - n * 0.001)
         native = ["Doku: Die Alpen", "Interview mit einer Bäckerin", "Nachrichten am Abend", "Mein Alltag in Köln | Vlog",
                   "Reise durch Sachsen", "Wissenschaft: Schwarze Löcher", "Rezept: Apfelstrudel", "Kabarett am Freitag"]
         for n in range(24):

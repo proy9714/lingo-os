@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 from app.ingest.documents import html_to_section, parse_epub, parse_text
-from app.services.recommend import up_next
+from app.services.recommend import continuing, up_next
 
 
 def _epub(path: Path) -> Path:
@@ -151,14 +151,16 @@ def test_up_next_never_suggests_watched_videos_or_finished_items(client) -> None
             conn.execute(
                 text(
                     "INSERT INTO activity_sessions (language_code, activity, modality, tracking, started_at, active_seconds, "
-                    "content_item_id) VALUES ('de', 'video', 'listening', :tr, '2026-11-01T10:00:00.000Z', 600, :i)"
+                    "content_item_id) VALUES ('de', 'video', 'listening', :tr, strftime('%Y-%m-%dT%H\\:%M\\:%fZ', 'now', '-2 days'), 600, :i)"
                 ),
                 {"tr": tracking, "i": ids[name]},
             )
         picks = up_next(conn, "de", 10)["picks"]
-    # a video counts as watched only when 90% of it played (or it was marked, or the tracker lists it)
-    assert {p["title"] for p in picks} == {"new video", "book in progress", "left after a third"}
-    assert next(p for p in picks if p["title"] == "book in progress")["reasons"][-1] == "continue where you left off"
+        begun = continuing(conn, "de")["items"]
+    # suggestions are always new to you; what you started is a list of its own
+    assert {p["title"] for p in picks} == {"new video"}
+    assert {p["title"] for p in begun} >= {"left after a third"}
+    assert not {p["title"] for p in begun} & {"watched in the app", "finished book", "from the tracker CSV", "new video"}
 
 
 def test_article_pictures_are_placed_between_paragraphs_and_junk_is_dropped() -> None:

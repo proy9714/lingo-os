@@ -1,5 +1,5 @@
 # Hours → starting level (ARCHITECTURE §6.11, layer 1).
-# This is only a prior with low confidence; content analysis and the Level Lab refine it.
+# This is only a prior with low confidence; what you watch and read comfortably refines it.
 
 # The 7-step roadmap your Immersion Tracker uses (a Spanish-for-English-speakers scale).
 roadmap:
@@ -12,7 +12,7 @@ roadmap:
   - { level: 7, hours: 1500, words: 12000, label: "You can use the language for all practical purposes" }
 
 # Approximate bands for a *receptive* vocabulary size (lemmas known from the frequency list).
-# Rough published ranges; the Level Lab shows them with a confidence value, never as exact.
+# Rough published ranges; the app shows them with a confidence value, never as exact.
 vocab_bands:
   cefr: [[0, "A1"], [1000, "A2"], [2000, "B1"], [3500, "B2"], [6000, "C1"], [10000, "C2"]]
   jlpt: [[0, "pre-N5"], [800, "N5"], [1500, "N4"], [3750, "N3"], [6000, "N2"], [10000, "N1"]]

@@ -1,9 +1,9 @@
+import { usePhoneLayout } from "../lib/layout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { ApiError, api } from "../api/client";
-import { usedAlone } from "../sync/remote";
+import { ApiError, api, usesLocalCopy } from "../api/client";
 import type { SearchProvider, SearchResult, SearchState } from "../api/types";
 import { displayTitle } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
@@ -190,6 +190,7 @@ function SearchBox({
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const phone = usePhoneLayout();
   const typed = query.trim();
   const debounced = useDebounced(typed, 180);
   const suggestions = useQuery({
@@ -234,7 +235,7 @@ function SearchBox({
       <div
         className={cx(
           // min-w-0: the field gives way to the Search button on a phone instead of pushing it off the screen
-          "relative flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl border bg-black/30 px-4 transition-[border-color,box-shadow,background-color] duration-200",
+          "relative flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl border bg-black/30 px-4 phone:rounded-[28px] phone:border-transparent phone:bg-surface transition-[border-color,box-shadow,background-color] duration-200",
           open
             ? "border-accent/60 bg-black/45 shadow-[0_0_0_4px_color-mix(in_oklab,var(--accent)_16%,transparent)]"
             : "border-white/12 hover:border-white/22",
@@ -291,7 +292,9 @@ function SearchBox({
             }
           }}
           placeholder={
-            kind === "video" ? `Search YouTube videos${usedAlone() ? "" : " and playlists"} in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
+            phone
+              ? kind === "video" ? "Search videos" : "Search news and Wikipedia"
+              : kind === "video" ? `Search YouTube videos${usesLocalCopy() ? "" : " and playlists"} in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
           }
           className="focus-in-frame min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
           enterKeyHint="search"
@@ -305,7 +308,7 @@ function SearchBox({
               onClear();
               input.current?.focus();
             }}
-            className="grid size-7 shrink-0 place-items-center rounded-full text-ink-3 transition hover:bg-white/10 hover:text-ink"
+            className="grid size-7 shrink-0 place-items-center rounded-full text-ink-3 phone:size-10 phone:-mr-2 transition hover:bg-white/10 hover:text-ink"
           >
             <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M6 6l12 12M18 6 6 18" />
@@ -364,7 +367,7 @@ function SearchBox({
           </ul>
         )}
       </div>
-      <Button type="submit" variant="primary" disabled={busy || !typed} className="min-h-12 px-5">
+      <Button type="submit" variant="primary" disabled={busy || !typed} className="min-h-12 px-5 phone:hidden">
         Search
       </Button>
     </form>

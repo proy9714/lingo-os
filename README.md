@@ -61,8 +61,8 @@ seconds later, so you see how hard a video or article is before you open it.
   native voice reading it aloud. Save it with the sentence you met it in.
 - **Words move up on their own**: a word you keep meeting without looking it up goes from learning to familiar to known,
   and you can move it back.
-- **Level Lab**: an adaptive test (multiple choice, typed meanings, sentence translation; marked by the AI you choose) that
-  gives your vocabulary size and CEFR/JLPT band as a range. It runs on the computer.
+- **Your level, worked out for you**: you say where you are once, when you start a language. From then on the app keeps a
+  best guess (a CEFR/JLPT range with how sure it is) from what you watch and read comfortably.
 - **Speak**: an AI tutor that talks at your level (optional: Gemini, Claude or ChatGPT), and shadowing practice.
 - **Player extras**: an A–B loop, English under each line (YouTube's captions or your AI provider's translation),
   furigana for Japanese, and **Whisper** transcripts made on your computer for videos without captions.

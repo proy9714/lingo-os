@@ -1,3 +1,6 @@
+import { BottomSheet } from "../components/BottomSheet";
+import { usePhoneLayout } from "../lib/layout";
+import { PageHeader } from "../components/PageHeader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -30,6 +33,7 @@ export function ReadPage() {
   const { code, language } = useActiveLanguage();
   const [tab, setTab] = useTabParam<ReadTab>(["for-you", "later", "shelf"]);
   const [adding, setAdding] = useState(false);
+  const phone = usePhoneLayout();
   const searching = useSearchShown(code);
   const pool = usePool(code).data;
   // the tab shows the same total as the list under it (the pool counts only what's near your level)
@@ -39,20 +43,20 @@ export function ReadPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3 px-1 pt-1">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight">Read</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            {language?.name} articles from the web and books from your shelf, picked for your reading level. You can look up
-            every word; reading time counts while the page is open and you're active on it.
-          </p>
-        </div>
+      <PageHeader title="Read" action={{ icon: "plus", label: "Add something to read", run: () => setAdding(true) }} intro={<>{language?.name} articles from the web and books from your shelf, picked for your reading level. You can look up
+            every word; reading time counts while the page is open and you're active on it.</>}>
         <Button variant={adding ? "secondary" : "primary"} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
           {adding ? "Close" : "+ Add something to read"}
         </Button>
-      </header>
+      </PageHeader>
 
-      {adding && <AddPanel lang={code} />}
+      {phone ? (
+        <BottomSheet open={adding} onClose={() => setAdding(false)} label="Add something to read">
+          <AddPanel lang={code} />
+        </BottomSheet>
+      ) : (
+        adding && <AddPanel lang={code} />
+      )}
 
       <ContentSearch key={code} lang={code} languageName={language?.name ?? ""} kind="article" />
 

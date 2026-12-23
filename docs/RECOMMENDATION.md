@@ -4,7 +4,14 @@ The recommender is the heart of Lingo OS. Its job is to answer one question well
 
 > **Of everything you could spend your next 20 minutes on, which will teach you the most that you'll actually understand and enjoy?**
 
-This page explains how it answers that, in plain words, with worked examples. The code is in `backend/app/services/recommend.py` (assembling the lists), `ranker.py` (the scoring and the list building), `taste.py` (what you enjoy), `calibration.py` (your level), and `engine/memory.py` (how well your words are sticking).
+Two rules come before everything else:
+
+1. **Nothing you've already watched, read or heard is ever suggested** (section 0).
+2. **Your history is kept, and it's what the suggestions learn from** (sections 3 and 6).
+
+(The review that led to the current design is [RECOMMENDATION_REVIEW.md](RECOMMENDATION_REVIEW.md).)
+
+This page explains how it answers that, in plain words, with worked examples. The code is in `backend/app/services/recommend.py` (assembling the lists), `ranker.py` (the scoring and the list building), `taste.py` (what you enjoy), `history.py` (what you've had and what you were offered), `preferences.py` and `feedback.py` (what you say you like, and why you pressed ×), `subjects.py` and `variety.py` (what each thing is), `calibration.py` (your level), and `engine/memory.py` (how well your words are sticking).
 
 We call the approach **Comprehensible Input Value**: for each item, *how much comprehensible learning it gives you per minute, times how likely you are to engage with it*. Then the list is built place by place, not just sorted.
 
@@ -24,6 +31,20 @@ flowchart LR
 ```
 
 Everything you do feeds back in: what you open, how much of it you finish, what you scroll past, how hard you rate things, and which words you look up. It shapes three things: each item's score, how the lists are mixed (kinds, native share, how often they explore), and what discovery goes looking for next.
+
+**The phone ranks for itself.** `frontend/src/local/ranking.ts` and the files beside it are the same ranking, working on the phone's own copy of your data, paired or alone. Tests check that both give the same list and the same scores for the same history (`test_phone_copy.py`, `frontend/tests/ranking.test.ts`). What the phone can't know by itself, the words of things only a computer analysed, comes along with a sync.
+
+## 0. Never the same thing twice
+
+A suggestion is always something new to you. Gone for good is anything you:
+
+- spent **a minute** on, or got **5%** into, or finished;
+- marked as watched, read or heard, or that's in a history you imported;
+- hid with ×, or gave a thumbs down.
+
+So is **another copy** of it: the same title on another channel (when it's long enough to be telling), the same short title from the same source, or nearly the same words (a re-upload). Opening something for a few seconds by mistake doesn't count.
+
+What you started and didn't finish has a row of its own on Today, **Continue**, so it isn't lost and doesn't take a suggestion's place (`history.unfinished`, `GET /api/continue`). It leaves that row after 45 days without a look (180 for books and manga).
 
 ## 1. Can you follow it? (level fit)
 
@@ -75,19 +96,41 @@ For every word you're learning (or have as familiar) that the item contains, the
 
 ## 3. Will you enjoy it? (taste)
 
-Learned from what you do, with no ratings needed. When you do give one, the **thumbs up / down** at the top of a video, episode or article (`POST /api/content/{id}/opinion`), it outweighs the time spent: a like counts as the strongest engagement there is (+1.3, like watching it through and coming back), a dislike as the strongest against (−1, like *Not interested*). A disliked item also leaves every suggestion list for good, but stays in your history (`taste.engagement`, `recommend.candidates`).
+Learned from what you do, with no ratings needed. When you do give one, the **thumbs up / down** at the top of a video, episode or article (`POST /api/content/{id}/opinion`), it outweighs the time spent: a like counts as the strongest engagement there is (+1.3, like watching it through and coming back), a dislike as the strongest against (−1). A disliked item also leaves every suggestion list for good, but stays in your history (`taste.engagement`, `recommend.candidates`).
 
+Leaving something early counts against it only when it was at your level. If it was above it, that says it was hard, not that you disliked it.
 
 - **Channels, sites and shows** you finish, come back to, like, dislike or dismiss. Each has a belief (a Beta distribution) about how likely you are to enjoy its next item. A channel you love scores high; one you've given up on, low. One you've never tried could be anything, so it's explored (section 5).
 - **Lengths** you tend to finish (under 6 minutes, 6–12 minutes, and so on).
 - **Formats** you finish: documentaries, interviews, vlogs, news, lessons and so on (the labels in [SEARCH.md](SEARCH.md#3-variety-in-the-suggestion-lists)). Cards you pass by again and again count weakly against their format.
+- **Subjects** you take to: cooking, travel, history, science, true crime and eleven more, told from the title, the channel and, once it's measured, the words (`subjects.py`).
 - **Topics**, the content words of what you enjoyed, seen three ways:
   - **long-term**: everything you enjoyed, so your lasting interests;
   - **lately**: the last few weeks, with a half-life of 7 days, so a new interest shows up within days;
   - **one thing at a time**: each of the 24 things you enjoyed most recently is kept on its own, so two different interests (football and cooking) don't blur into a middle that's neither. A candidate close to any one of them counts, and its card says so: *"because you watched “Einsam im Ausland?”"*. Things you dismissed, disliked or left at once are kept the same way, and a candidate close to them counts against.
-- **Re-uploads.** A candidate with nearly the same words as something you've watched (closeness 0.6 or more), from another channel, is most likely a copy of it. It sinks, and its card says *"looks a lot like …, which you've watched"*. On a real library, a Polish re-upload of a German series episode went from the first screen to place 1,636.
+- **Other languages.** The formats, subjects and lengths you like in one language count faintly (0.3) in the others, so a new language doesn't start from nothing.
 
-Together they multiply the score by ×0.45 … ×2.2. Signals fade with a half-life of 120 days, so your taste can change.
+Together they multiply the score by ×0.39 … ×2.6, flattening toward the ends so that two favourites still differ. Signals fade with a half-life of 120 days, so your taste can change.
+
+### What you say counts at once
+
+Learning takes time, and some things are quicker said. **Settings → Your interests** has every subject and format with *More*, *Less* and *Never*, and the channels you've said something about. A new learner is asked once which subjects they like, and can skip it.
+
+- **More** and **Less** move what was learned, and the share of the list it may take. *More* never ends below neutral, *Less* never above it.
+- **Never** is a rule: it isn't suggested at all, nor looked for.
+- **Familiar · Balanced · Surprising** sets how much a list varies and how often it tries something new.
+
+**×** hides a card at once. **Why?** in the message that follows says what to do with others like it:
+
+| You say | What happens |
+|---|---|
+| (nothing) | this one is gone; others like it count slightly less |
+| Never suggest this channel | nothing from it any more |
+| Less about this subject, fewer of this format | the same as *Less* in Settings |
+| It looks too hard, too easy | your level window moves; your taste doesn't |
+| I've already watched it | it joins your history |
+
+**Undo** takes back both the × and what you said.
 
 **What kind of content you consume** is learned too. It shapes how the lists are mixed rather than single scores:
 
@@ -103,9 +146,9 @@ The dashboard's **What your suggestions learned** card shows all of this: channe
 
 ## 4. The score, and a worked example
 
-> **score = fit × freshness × confidence × taste × exp(Σ weight × part)**
+> **score = fit × confidence × taste × exp(Σ weight × part)**
 
-*Freshness* is ×1.25 for something you started and haven't finished. *Confidence* is 1 for measured items.
+*Confidence* is 1 for measured items.
 
 Three videos, your listening ideal is 92.5%:
 
@@ -132,6 +175,8 @@ Sorting by score would give you five videos from the same channel about the same
 **Variety of kind and source.** Two more rules apply while the list is built (details in [SEARCH.md](SEARCH.md#3-variety-in-the-suggestion-lists)):
 
 - content **made for learners** and content **made for native speakers** each get a bonus while they hold less than their share of the last 10 places. The share is the one learned from you (section 3), half and half until it's known;
+- **formats and subjects** follow your own mix. Each may take its share of your recent time, but at least 22% and at most 50% of the last 12 places (more if you asked for more of it, less if for less). Beyond that, each next item of it costs more;
+- a **series counts once**: a daily bulletin shows its latest issue, a numbered series the part after the last one you had. The rest come at the end of the list;
 - one **channel or site** takes at most 2 of any 8 neighbouring places while others are waiting;
 - within a screenful (24 places), a channel or site **tires**: each of its items already placed there costs it a little more (×0.67 per item). The channel you like most still comes up most often, but no longer takes a quarter of the screen;
 - the best waiting item of each of the **10 next-best channels** competes for every place, however far down the list it is. A channel scored well below a hundred close fits from four others still gets a place on the first screen.
@@ -155,7 +200,11 @@ Beside a video or podcast episode, and at the end of a text, **Up next** works l
 
 ## 6. It learns how much each part matters to you
 
-The starting weights in section 2 are educated guesses. Once a day the app checks them against what you actually do: of the cards it showed you, what did each lead to? It fits a **logistic regression** (from each card's parts) with a **prior** on the starting weights, so a handful of clicks only nudges them, while hundreds of clicks can move them a long way. Each weight stays between ×0.25 and ×2.5 of its starting value.
+The starting weights in section 2 are educated guesses. Once a day the app checks them against what you actually do: of the cards it showed you, what did each lead to?
+
+**What each card offered is written down when you see it** (`suggestion_log`): its place in the list, how well it fitted your level and taste, and each part above. That matters. Once you've watched something, its words are no longer new and the next episode is no longer next, so working it out afterwards would make everything you chose look worthless. The history is kept for 18 months, stays on your devices, and syncs between them like the rest of your data.
+
+It then fits a **logistic regression** with a **prior** on the starting weights, so a handful of clicks only nudges them, while hundreds of clicks can move them a long way. Level, taste and place in the list also decide what you open, so they take part in the fit, and the parts aren't credited with their work. Nothing moves before 60 cards shown and 8 opened. Each weight stays between ×0.25 and ×2.5 of its starting value.
 
 A click is not the whole story, so the outcome is graded rather than opened or not:
 
@@ -183,10 +232,12 @@ With no search typed, the podcast directory shows podcasts for learners alongsid
 What's found next leans toward what you finish. It leans; it never narrows:
 
 - **Video searches.** Of each run's searches for native content, half lean toward the formats you finish (a weighted draw: a format you always finish is up to about 4× as likely to come first as one you have no feeling about). The other half keep rotating through every format and topic. One search per run stays for learner content. AI-written searches are told which kinds of video you finish.
-- **Article feeds.** A site whose articles you read gets up to twice its share of each run's new articles, and one you leave gets less, on top of how often its articles land at your level.
+- **Where a shelf is one-sided.** When one site, show, format or subject fills more than a third of a shelf's best places, the search looks for others first.
+- **Article feeds.** The list has magazines, stories, science, cooking and more beside the news, each marked with what it's about. A site whose articles you read gets up to twice its share of each run's new articles, and one you leave gets less, on top of how often its articles land at your level.
 
 ## 8. What the recommender never does
 
+- **Nothing you've had.** See section 0.
 - **No flashcards, no review queue, no "due" lists.** Words come back only inside real content.
 - **No exact levels.** Coverage and level estimates are shown as approximations (≈), and levels elsewhere as ranges with a confidence.
 - **No sending your data out.** All scoring, taste and fitting runs on your own devices.
@@ -198,6 +249,10 @@ What's found next leans toward what you finish. It leans; it never narrows:
 | candidates, Today (kind quotas), feeds, Up next (`related`), reasons, breakdown, learned weights trigger | `backend/app/services/recommend.py` |
 | parts, list building (fatigue, channel heads, exploring), graded and recency-weighted weight fitting | `backend/app/services/ranker.py` |
 | learner / native and format labels, challenges placed in the list | `backend/app/services/variety.py` |
+| what you've had, Continue, what each card offered | `backend/app/services/history.py` |
+| your interests, reasons for × | `backend/app/services/preferences.py`, `feedback.py` |
+| subjects | `backend/app/services/subjects.py` |
+| the same ranking on the phone | `frontend/src/local/ranking.ts`, `taste.ts`, `labels.ts`, `history.ts`, `preferences.ts` |
 | taste (channels, lengths, formats, topics and interests, kinds, native share, exploring rate, Thompson sampling) | `backend/app/services/taste.py` |
 | discovery steered by taste | `backend/app/services/discover.py` (`_queries`, feed weights), `podcasts.py` (`_browse_topics`, `to_transcribe`) |
 | a shelf's list in the terminal, with variety counts | `uv run --project backend lingo feed --lang de --shelf watch --json` |
@@ -205,4 +260,4 @@ What's found next leans toward what you finish. It leans; it never narrows:
 | coverage of an item for you | `backend/app/services/content.py` (`score_item`) |
 | estimated levels (channels / shows) | `backend/app/services/catalog.py`, `backend/app/services/podcasts.py` |
 | word memory | `backend/app/engine/memory.py` |
-| tests (incl. a 1,500-item speed check) | `backend/tests/test_ranker.py`, `test_recommendation.py`, `test_learning.py` |
+| tests (incl. a 1,500-item speed check) | `backend/tests/test_ranker.py`, `test_recommendation.py`, `test_learning.py`, `test_history.py`, `test_phone_copy.py`; `frontend/tests/ranking.test.ts` |

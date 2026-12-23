@@ -5,9 +5,11 @@ The phone works out your level, your starting estimate, how well you know a word
 syncing and kept on the phone, each with a version so an unchanged one isn't sent again:
 
 * ``ranks.<lang>``        the frequency list (the 50,000 commonest words, commonest first): a word's rank;
-* ``suggestions.<lang>``  the computer's latest ranking of each shelf and of Up next, and every item's level score:
-                          the phone shows them when the computer is out of reach, and its library shows each item's
-                          level as on the computer.
+* ``suggestions.<lang>``  what the computer measured: every item's level score, and what its words say (how many new
+                          ones it teaches, which fading ones it brings back, how close it is to what you enjoyed, how
+                          fast it's spoken, what it's about). The phone ranks with them itself (frontend/src/local/
+                          ranking.ts), as it has the words only of what it analysed. The computer's own order comes
+                          along for older versions of the app, which show it as it is.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from sqlalchemy import Connection, text
 from app.config import AppConfig
 
 FEED_DEPTH = 300  # suggestions kept per shelf
-NAMES = ("ranks", "suggestions")  # no Level Lab pack: the test runs only on the computer (docs/LEVEL_LAB.md)
+NAMES = ("ranks", "suggestions")
 
 
 def _version(body: Any) -> str:
@@ -38,6 +40,37 @@ def ranks(lang: str) -> dict[str, Any]:
 
 
 SCORE_COLUMNS = ("coverage", "expected_unknown", "unknown_density", "i1_score", "band", "estimated", "profile_version")
+
+
+WORD_COLUMNS = ("speech_wpm", "subject", "learn", "need", "faded", "learning_words", "topic", "because", "copy")
+
+
+def _of_words(conn: Connection, lang: str, gids: dict[int, str]) -> list[list[Any]]:
+    """What the ranking on the phone needs to know of each item's words: [gid, *WORD_COLUMNS]."""
+    from app.services import recommend, subjects
+
+    ranking = recommend._current(conn, lang, None)
+    said = subjects.of_measured(conn, lang)
+    speeds = dict(
+        conn.execute(
+            text("SELECT ca.content_item_id, ca.speech_wpm FROM content_analysis ca JOIN content_items ci ON ci.id = ca.content_item_id "
+                 "WHERE ci.language_code = :l AND ca.speech_wpm > 0"), {"l": lang}
+        ).all()
+    )
+    copies = set(ranking.ctx.get("copies") or [])
+    found = {i["id"]: i for i in ranking.everything}
+    rows = []
+    for item_id in sorted({*speeds, *said, *copies, *(i for i, item in found.items() if not item["estimated"])}):
+        if not gids.get(item_id):
+            continue
+        item = found.get(item_id) or {}
+        learn = item.get("_learn")
+        rows.append([
+            gids[item_id], round(speeds[item_id], 1) if item_id in speeds else None, said.get(item_id),
+            None if learn is None else round(learn, 5), round(item.get("_need") or 0, 4), item.get("_due_words") or 0,
+            item.get("learning_words") or 0, item.get("_topic") or 0, item.get("_because"), int(item_id in copies),
+        ])
+    return rows
 
 
 def suggestions(conn: Connection, lang: str) -> dict[str, Any]:
@@ -70,7 +103,8 @@ def suggestions(conn: Connection, lang: str) -> dict[str, Any]:
 
     shelves = {shelf: keep(recommend.feed(conn, lang, shelf, 0, FEED_DEPTH)["items"]) for shelf in ("watch", "listen", "read")}
     up_next = keep(recommend.up_next(conn, lang, 24)["picks"])
-    body = {"columns": ["gid", *SCORE_COLUMNS], "scores": scores, "shelves": shelves, "up_next": up_next, "items": presented}
+    body = {"columns": ["gid", *SCORE_COLUMNS], "scores": scores, "shelves": shelves, "up_next": up_next, "items": presented,
+            "word_columns": ["gid", *WORD_COLUMNS], "words": _of_words(conn, lang, gids)}
     return {"version": _version(body), "body": body}
 
 

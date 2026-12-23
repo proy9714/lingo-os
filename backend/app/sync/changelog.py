@@ -146,6 +146,7 @@ ENTITIES: tuple[Entity, ...] = (
     ),
     Entity("annotations", ("client_uuid",), assign="client_uuid", refs={"content_item_id": "content_item"}),
     Entity("item_impressions", ("content_item_id",), refs={"content_item_id": "content_item"}, sums=("shown",)),
+    Entity("suggestion_log", ("client_uuid",), assign="client_uuid", refs={"content_item_id": "content_item"}),
     Entity(
         "tutor_sessions", ("client_uuid",), assign="client_uuid",
         refs={"content_item_id": "content_item", "instructions_id": "tutor_instruction", "activity_session_id": "activity_session"},

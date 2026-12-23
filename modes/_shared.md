@@ -27,6 +27,7 @@ uv run --project backend lingo <command> [options] --json
 
 - Never open or edit `data/*.db` directly. Never run SQL.
 - No flashcards, spaced repetition or Anki suggestions.
-- Level estimates are ranges with a confidence value; say "hours-only, low confidence" when no Level Lab test was taken.
+- Level estimates are ranges with a confidence value; say "hours-only, low confidence" when nothing else is known yet. The app sets the
+  level itself; there is no test, and a learner chooses a level only once, when starting a language.
 - Keep answers short: the numbers, one or two observations, and at most one suggestion.
 - A mode marked "Phase N": say it is not built yet, which phase delivers it, and offer `status` instead.

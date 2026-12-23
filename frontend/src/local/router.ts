@@ -26,7 +26,7 @@ export interface Context {
   now?: () => Date;
   defaultGoalMinutes?: number;
   alone?: boolean; // the phone is used without a computer
-  offline?: boolean; // the computer can't be reached just now
+  offline?: boolean; // the phone answers for itself: always, once a paired computer's first sync is in
   /** an item was saved on this phone (Downloads): what's saved is shown rather than fetched from the web */
   saved?: (itemId: number) => Promise<boolean>;
   /** the language's frequency list, put in place when the phone doesn't have it yet (levels need it) */
@@ -45,8 +45,8 @@ type Handler = (db: LocalDb, match: RegExpMatchArray, query: Query, body: Body, 
 /**
  * When the phone answers a request itself:
  *   always   whenever its copy is ready (the everyday requests: the same answer either way);
- *   offline  when the computer is out of reach, or the phone is used alone (the computer's answer is better: its
- *            suggestions are ranked with your taste, and it has the dictionaries);
+ *   offline  when it stands on its own: used alone, or paired and past its first sync (local/phone.ts), whether or not
+ *            the computer is in reach. Until then the computer answers, as the phone has nothing of yours yet;
  *   alone    only when the phone is used without a computer.
  * A handler can also decline (throw NotHere): the request then goes to the computer.
  */
@@ -61,7 +61,7 @@ export class NotHere extends Error {}
 
 export interface Where {
   alone?: boolean; // no computer paired
-  offline?: boolean; // the computer is out of reach
+  offline?: boolean; // the phone answers for itself (past its first sync, or the computer is out of reach)
 }
 
 /** Whether the phone answers this request itself, here and now. */

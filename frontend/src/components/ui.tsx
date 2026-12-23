@@ -18,7 +18,7 @@ export function Thumb({ src, fallback, ...rest }: { src: string | null | undefin
 
 export function Panel({ className, children, ...rest }: HTMLAttributes<HTMLElement>) {
   return (
-    <section className={cx("glass min-w-0 rounded-[20px] p-5", className)} {...rest}>
+    <section className={cx("glass min-w-0 rounded-[20px] p-5 phone:rounded-[24px]", className)} {...rest}>
       {children}
     </section>
   );
@@ -27,7 +27,7 @@ export function Panel({ className, children, ...rest }: HTMLAttributes<HTMLEleme
 export function PanelTitle({ id, children, aside }: { id?: string; children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id={id} className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">
+      <h2 id={id} className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase phone:text-lg phone:font-semibold phone:tracking-normal phone:text-ink phone:normal-case">
         {children}
       </h2>
       {aside}
@@ -68,7 +68,7 @@ export function Button({
     <button
       type={type}
       className={cx(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm transition disabled:cursor-not-allowed disabled:opacity-50",
+        "press inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm transition phone:min-h-12 phone:rounded-full phone:px-6 phone:text-[15px] disabled:cursor-not-allowed disabled:opacity-50",
         VARIANTS[variant],
         className,
       )}
@@ -110,7 +110,7 @@ export function Tabs<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div role="tablist" aria-label={label} className="phone-tabs flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {items.map((item) => (
         <button
           key={item.value}
@@ -136,6 +136,22 @@ export function Tabs<T extends string>({
           )}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Something couldn't be loaded: say what and why, with a way to try again (never a loading shape that stays). */
+export function LoadError({ what, error, onRetry }: { what: string; error?: Error | null; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-ink-2">
+      <span className="min-w-0 flex-1">
+        Couldn't load {what}.{error?.message ? ` ${error.message}` : ""}
+      </span>
+      {onRetry && (
+        <Button className="min-h-10 px-3" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }

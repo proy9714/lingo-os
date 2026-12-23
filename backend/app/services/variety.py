@@ -6,8 +6,10 @@ worked out from what is already stored (title, channel or site, where it was fou
 
   audience  'learner' (made for learners: lessons, slow news, graded readers, Comprehensible Input Wiki channels) or
             'native' (made for people who speak the language: news, documentaries, interviews, vlogs, podcasts …)
-  format    what it is: lesson, news, documentary, interview, vlog, travel, cooking, science, history, story, music,
-            comedy, sport, tech, culture, talk; None when nothing says
+  format    what kind of thing it is: lesson, news, documentary, interview, vlog, story, comedy, talk, encyclopedia; None
+            when nothing says (being made for learners alone doesn't make something a lesson)
+  subject   what it's about: food, travel, history … (services/subjects.py)
+  series    the series it's an issue or part of, from its channel and its title without numbers and dates (series_of)
   reach     'challenge' (above your level), 'easy' (well below it) or None (in your band)
 
 compose() then builds the list:
@@ -73,33 +75,18 @@ FORMAT_WORDS: dict[str, tuple[str, ...]] = {
     "interview": ("interview", "entrevista", "intervista", "интервью", "インタビュー", "인터뷰", "采访", "採訪", "访谈", "訪談",
                   "साक्षात्कार", "इंटरव्यू", "সাক্ষাৎকার", "مقابلة", "interviu", "im gespräch", "talkshow", "talk show"),
     "vlog": ("vlog", "a day in", "mein tag", "mein alltag", "un día conmigo", "routine", "день из жизни", "ブイログ", "브이로그"),
-    "travel": ("reise", "travel", "viaje", "voyage", "viaggio", "viagem", "путешеств", "旅行", "여행", "旅游", "यात्रा",
-               "ভ্রমণ", "سفر$", "călători"),
-    "cooking": ("rezept", "kochen", "recipe", "cooking", "receta", "cocina", "recette", "cuisine", "ricetta", "receita",
-                "рецепт", "レシピ", "요리", "레시피", "菜谱", "做饭", "रेसिपी", "রেসিপি", "وصفة", "rețet"),
-    "science": ("wissenschaft", "science", "ciencia", "scienza", "ciência", "наука", "научн", "科学", "과학", "विज्ञान",
-                "বিজ্ঞান", "علوم", "științ", "physik", "physics", "biolog", "astronom", "chemie", "chemistry"),
-    "history": ("history", "historia", "histoire", "storia", "história", "история", "историческ", "歴史", "역사", "历史",
-                "歷史", "इतिहास", "ইতিহাস", "تاريخ", "istori", "geschichte der", "deutsche geschichte", "zeitgeschichte"),
     "story": ("märchen", "hörbuch", "audiobook", "kurzgeschichte", "cuento", "audiolibro", "conte$", "contes", "fiaba",
               "favola", "conto$", "сказк", "рассказ", "昔話", "童話", "동화", "故事", "कहानी", "গল্প", "قصة", "poveste"),
-    "music": ("song", "lied$", "lieder", "musik", "music", "canción", "chanson", "canzone", "música", "песня", "歌$",
-              "노래", "歌曲", "गाना", "গান$", "أغنية", "cântec", "official video", "musikvideo"),
     "comedy": ("comedy", "sketch", "satire", "kabarett", "comedia", "humor", "humour", "commedia", "комеди", "юмор",
                "お笑い", "漫才", "코미디", "喜剧", "相声", "कॉमेडी", "কমেডি", "كوميدي"),
-    "sport": ("fußball", "fussball", "bundesliga", "football", "fútbol", "calcio", "futebol", "футбол", "サッカー",
-              "스포츠", "축구", "足球", "体育", "क्रिकेट", "ক্রিকেট", "كرة القدم", "fotbal", "sport$"),
-    "tech": ("technik", "technology", "tech$", "tecnología", "technologie", "tecnologia", "технолог", "テクノロジー",
-             "기술", "科技", "तकनीक", "প্রযুক্তি", "تقنية", "tehnologi", "smartphone", "künstliche intelligenz"),
-    "culture": ("kunst", "kultur", "culture", "cultura", "культур", "искусств", "文化", "문화", "艺术", "संस्कृति",
-                "সংস্কৃতি", "ثقافة", "cultur", "museum", "museo", "musée"),
 }
-FORMAT_LABELS = {
-    "lesson": "lesson", "news": "news", "documentary": "documentary", "interview": "interview", "vlog": "vlog",
-    "travel": "travel", "cooking": "cooking", "science": "science", "history": "history", "story": "story",
-    "music": "music", "comedy": "comedy", "sport": "sport", "tech": "tech", "culture": "culture", "talk": "talk",
-    "encyclopedia": "encyclopedia",
-}
+# a title that says it teaches the language is a lesson, when it says nothing more telling; a channel's name alone doesn't
+# make everything on it one
+TEACHES_WORDS = (
+    "learn", "lernen", "aprender", "aprende", "apprendre", "imparare", "învață", "învăța", "учить", "учим", "日本語の勉強",
+    "日本語学習", "한국어 배우기", "한국어 공부", "学中文", "学汉语", "सीखें", "सीखिए", "শিখুন", "تعلم", "in 10 minutes", "phrases$",
+)
+FORMATS = (*FORMAT_WORDS, "talk", "encyclopedia")
 
 
 class _Words:
@@ -118,17 +105,26 @@ class _Words:
             self.words.append((word, starts, whole))
 
     def search(self, text_: str) -> bool:
-        for word, starts, whole in self.words:
-            at = text_.find(word)
-            while at != -1:
-                end = at + len(word)
-                if (not starts or at == 0 or not text_[at - 1].isalpha()) and (not whole or end == len(text_) or not text_[end].isalpha()):
-                    return True
-                at = text_.find(word, at + 1)
+        return any(entry[0] in text_ and self._has(text_, entry) for entry in self.words)
+
+    def count(self, text_: str) -> int:
+        """How many of the words are in the text (already casefolded)."""
+        return sum(1 for entry in self.words if entry[0] in text_ and self._has(text_, entry))
+
+    @staticmethod
+    def _has(text_: str, entry: tuple[str, bool, bool]) -> bool:
+        word, starts, whole = entry
+        at = text_.find(word)
+        while at != -1:
+            end = at + len(word)
+            if (not starts or at == 0 or not text_[at - 1].isalpha()) and (not whole or end == len(text_) or not text_[end].isalpha()):
+                return True
+            at = text_.find(word, at + 1)
         return False
 
 
 _LEARNER = _Words(LEARNER_WORDS)
+_TEACHES = _Words(TEACHES_WORDS)
 _FORMATS = [(name, _Words(words)) for name, words in FORMAT_WORDS.items()]
 NATIVE_SECTION = re.compile(r"native|nativ|nativo|natif|для носителей|ネイティブ", re.IGNORECASE)
 
@@ -177,7 +173,7 @@ def classify(item: dict[str, Any], learner_owners: frozenset[str] = frozenset())
             fmt = "talk"
         elif (item.get("site") or "").casefold().startswith("wikipedia"):
             fmt = "encyclopedia"
-        elif audience == "learner":
+        elif _TEACHES.search(str(item.get("title") or "").casefold()):
             fmt = "lesson"
     return audience, fmt
 
@@ -205,6 +201,60 @@ def learner_owners(conn: Connection, lang: str) -> frozenset[str]:
     return frozenset(out)
 
 
+# ------------------------------------------------------------------ issues and parts of one series
+
+_DATE = re.compile(
+    r"\b(?:\d{1,2}[./-]\s?\d{1,2}[./-]\s?(?:20)?\d{2}|20\d{2}[./-]\d{1,2}[./-]\d{1,2})\b|20\d{2}\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日"
+)
+_NUMBER = re.compile(r"\d+")
+_LEVEL = re.compile(r"\b[ABCabc][12]\b")
+SERIES_MIN_LETTERS = 6
+
+
+def series_of(owner: str, title: str) -> tuple[str | None, bool, int | None]:
+    """(key, dated, number) of an item in a series: titles from one channel or site that are the same but for a date or
+    a number ("19.11.2026 – Langsam gesprochene Nachrichten", "Extra 08"). `dated` ones are issues that grow old;
+    numbered ones are parts to follow in order. (None, …) when the title has neither, or says too little without them."""
+    dated = bool(_DATE.search(title))
+    bare = _DATE.sub(" ", title)
+    # the level a lesson is for ("A2", "B1") is a number too, but says nothing about its place
+    bare = _LEVEL.sub(" ", bare)
+    numbers = _NUMBER.findall(bare)
+    if not dated and not numbers:
+        return None, False, None
+    letters = "".join(ch for ch in _NUMBER.sub(" ", bare).casefold() if ch.isalpha())
+    if len(letters) < SERIES_MIN_LETTERS:
+        return None, False, None
+    return f"{owner}|{letters}", dated, int(numbers[-1][:9]) if numbers and not dated else None
+
+
+def one_per_series(items: list[dict[str, Any]], had: dict[str, int] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(suggestions, held back): one card per series. Of a dated bulletin that's the latest issue; of a numbered series
+    the part after the last one you've had (`had`: series → its number), or the first part there is. The held-back ones
+    wait behind everything else, in order."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        if item.get("_series_key"):
+            groups.setdefault(item["_series_key"], []).append(item)
+    leads: dict[str, int] = {}
+    held: list[dict[str, Any]] = []
+    for key, group in groups.items():
+        dated = [i for i in group if i.get("_dated")]
+        if dated:
+            order = sorted(group, key=_issue, reverse=True)
+        else:
+            last = (had or {}).get(key)
+            order = sorted(group, key=lambda i: (last is not None and i["_number"] <= last, i["_number"], i["id"]))
+        leads[key] = order[0]["id"]
+        held += order[1:]
+    stay = [i for i in items if not i.get("_series_key") or leads[i["_series_key"]] == i["id"]]
+    return stay, held
+
+
+def _issue(item: dict[str, Any]) -> tuple[str, int]:
+    return str(item.get("published_at") or ""), int(item["id"])
+
+
 def reach_of(item: dict[str, Any]) -> str | None:
     band = item.get("band")
     if band == "too_hard":
@@ -215,9 +265,14 @@ def reach_of(item: dict[str, Any]) -> str | None:
 
 
 def label(items: list[dict[str, Any]], owners: frozenset[str]) -> None:
-    """Set each item's `audience`, `format` and `reach` (sent to the app) in place."""
+    """Set each item's `audience`, `format` and `reach` (sent to the app), and the series it belongs to, in place."""
+    from app.services.catalog import name_key
+    from app.services.taste import owner_of
+
     for item in items:
         item["audience"], item["format"] = classify(item, owners)
+        key, dated, number = series_of(name_key(owner_of(item.get("type", ""), item.get("creator"), item.get("site")) or ""), str(item.get("title") or ""))
+        item["_series_key"], item["_dated"], item["_number"] = key, dated, number
         item["reach"] = reach_of(item)
 
 

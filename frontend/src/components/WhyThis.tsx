@@ -32,7 +32,6 @@ export function WhyThis({ explain, className }: { explain: PickExplain | undefin
         <ul className="mt-2 flex max-w-md flex-col gap-1 rounded-xl bg-black/55 p-3 text-xs text-white/85 backdrop-blur-md">
           <li>Level fit {Math.round(explain.fit * 100)}% (100% is right at your ideal)</li>
           {explain.confidence < 1 && <li>Level estimated from its channel or show {times(explain.confidence)}</li>}
-          {explain.freshness > 1 && <li>You started it {times(explain.freshness)}</li>}
           {explain.taste !== 1 && <li>What you tend to enjoy {times(explain.taste)}</li>}
           {parts.map(([key, value]) => (
             <li key={key}>

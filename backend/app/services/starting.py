@@ -1,5 +1,6 @@
 """Where a learner starts in a language: the level they think they're at, the hours they spent before Lingo OS, and
-the history they import from a CSV. All three feed the starting estimate until a Level Lab test measures them.
+the history they import from a CSV. All three feed the starting estimate. The level is chosen once, when starting a
+language; from then on the app works it out from the content you're comfortable with (app/engine/profile.py).
 
 CSV formats (detected from the header):
   Immersion Tracker  entry_id, kind, category, date, title, duration_seconds, logged_at (+ url, video_id, channel)
@@ -22,7 +23,7 @@ from sqlalchemy import Connection, text
 from app.config import AppConfig
 from app.db import settings_store
 from app.engine import exams
-from app.engine.profile import SELF_LEVEL_WORDS, exam_result, get_profile, self_level, sync_language
+from app.engine.profile import SELF_LEVEL_WORDS, exam_result, level_guess, self_level, sync_language
 from app.ingest import immersion_tracker as tracker
 from app.ingest.youtube import parse_video_id
 from app.sync.ids import new_ulid
@@ -36,10 +37,17 @@ class StartingPointError(ValueError):
     pass
 
 
+class LevelIsSet(StartingPointError):
+    """The level was already chosen, or you've used the language enough that the app works it out."""
+
+
+CHOOSE_BEFORE_HOURS = 1.0  # tracked in the app: after this the estimate has something of its own to go on
+
+
 # ------------------------------------------------------------------ level and hours
 
 
-def summary(conn: Connection, lang: str) -> dict[str, Any]:
+def summary(conn: Connection, cfg: AppConfig, lang: str) -> dict[str, Any]:
     rows = conn.execute(
         text(
             "SELECT tracking, COALESCE(SUM(active_seconds), 0) FROM activity_sessions "
@@ -58,28 +66,38 @@ def summary(conn: Connection, lang: str) -> dict[str, Any]:
         ).all()
     )
     tracked, imported_sessions = int(sessions.get(0, 0)), int(sessions.get(1, 0))
-    profile = get_profile(conn, lang) or {}
+    chosen, exam = self_level(conn, lang), exam_result(conn, lang)
     return {
         "language": lang,
-        "self_level": self_level(conn, lang),
+        "self_level": chosen,
+        "can_choose_level": _can_choose(chosen, exam, tracked),
+        "guess": level_guess(conn, cfg, lang),
         "levels": list(SELF_LEVEL_WORDS),
-        "exam": exam_result(conn, lang),
+        "exam": exam,
         "exams": exams.catalogue(lang),
-        "measured": bool(profile.get("measured")),
         "baseline_hours": round(sum(by.values()) / 3600, 1),
         "imported_baseline_hours": round(by.get("import", 0) / 3600, 1),
         "tracked_hours": round(tracked / 3600, 1),
         "imported_session_hours": round(imported_sessions / 3600, 1),
-        "has_start": bool(self_level(conn, lang) or exam_result(conn, lang) or by or tracked or imported_sessions or profile.get("measured")),
+        "has_start": bool(chosen or exam or by or tracked or imported_sessions),
     }
 
 
-def set_level(conn: Connection, cfg: AppConfig, lang: str, level: str | None) -> dict[str, Any]:
-    if level is not None and level not in SELF_LEVEL_WORDS:
+def _can_choose(chosen: str | None, exam: dict[str, Any] | None, tracked_seconds: int) -> bool:
+    return not chosen and not exam and tracked_seconds < CHOOSE_BEFORE_HOURS * 3600
+
+
+def set_level(conn: Connection, cfg: AppConfig, lang: str, level: str) -> dict[str, Any]:
+    """The level a new learner starts from. Once: after that the app works it out."""
+    if level not in SELF_LEVEL_WORDS:
         raise StartingPointError(f"unknown level '{level}'")
+    if self_level(conn, lang) == level:  # sent twice (a retry): nothing to change
+        return summary(conn, cfg, lang)
+    if not summary(conn, cfg, lang)["can_choose_level"]:
+        raise LevelIsSet("You choose a level once, when you start a language. Now the app works it out from what you're comfortable with.")
     settings_store.put(conn, f"self_level.{lang}", level)
     _refresh(conn, cfg, lang)
-    return summary(conn, lang)
+    return summary(conn, cfg, lang)
 
 
 def set_exam(conn: Connection, cfg: AppConfig, lang: str, exam: str | None, level: str | None, passed_on: str | None) -> dict[str, Any]:
@@ -101,7 +119,7 @@ def set_exam(conn: Connection, cfg: AppConfig, lang: str, exam: str | None, leve
             stored["passed_on"] = when.isoformat()
         settings_store.put(conn, f"exam.{lang}", stored)
     _refresh(conn, cfg, lang)
-    return summary(conn, lang)
+    return summary(conn, cfg, lang)
 
 
 def set_baseline_hours(conn: Connection, cfg: AppConfig, lang: str, hours: float) -> dict[str, Any]:
@@ -132,7 +150,7 @@ def set_baseline_hours(conn: Connection, cfg: AppConfig, lang: str, hours: float
             {"l": lang, "t": now, "s": extra, "r": ref, "u": new_ulid()},
         )
     _refresh(conn, cfg, lang)
-    return summary(conn, lang)
+    return summary(conn, cfg, lang)
 
 
 def _refresh(conn: Connection, cfg: AppConfig, lang: str) -> None:

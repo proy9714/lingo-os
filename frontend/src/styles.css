@@ -19,6 +19,13 @@
   }
 }
 
+/* The phone's layout: everything the rail variant isn't. */
+@custom-variant phone {
+  @media not ((min-width: 48rem) and ((pointer: fine) or (min-height: 32.5rem))) {
+    @slot;
+  }
+}
+
 /* The active language tints the accent and the ambient light behind the glass. */
 @theme inline {
   --color-accent: var(--accent);
@@ -89,31 +96,13 @@ body {
       padding: calc(var(--inset-top) + 1rem) calc(var(--inset-right) + 1rem) 1.5rem calc(var(--inset-left) + 1rem);
     }
   }
-  .bottom-nav {
-    left: calc(var(--inset-left) + var(--corner) + 0.5rem);
-    right: calc(var(--inset-right) + var(--corner) + 0.5rem);
-    bottom: calc(var(--inset-bottom) + var(--corner) + 0.5rem);
-    /* nearly opaque: it must stand out from whatever scrolls behind it */
-    background: rgb(12 16 28 / 0.94);
-    border: 1px solid rgb(255 255 255 / 0.14);
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.08),
-      0 -10px 32px rgb(0 0 0 / 0.5);
-  }
   .above-bottom-nav {
-    bottom: calc(var(--inset-bottom) + var(--corner) + 6.25rem);
+    bottom: calc(var(--inset-bottom) + 5.5rem);
   }
   @media (min-width: 48rem) and (pointer: fine), (min-width: 48rem) and (min-height: 32.5rem) {
     .above-bottom-nav {
       bottom: 1.5rem;
     }
-  }
-  .edge-sheet {
-    left: calc(var(--inset-left) + var(--corner) + 0.5rem);
-    right: calc(var(--inset-right) + var(--corner) + 0.5rem);
-    bottom: calc(var(--inset-bottom) + var(--corner) + 0.5rem);
   }
 }
 
@@ -362,5 +351,254 @@ h3[lang="ar"] {
   100% {
     opacity: 0;
     transform: translate3d(var(--drift), 105vh, 0) rotate(var(--spin));
+  }
+}
+
+/* ---------- The phone ----------
+   Solid, tonal surfaces in steps of one hue (the language's colour mixed into near-black), the phone's own font, and
+   a pressed state on everything you can tap. No glass, glow or borders: depth comes from the steps. */
+:root {
+  --indicator: color-mix(in oklab, var(--accent) 24%, #1b1f27);
+}
+.btn-tonal {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding-inline: 1.25rem;
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--indicator);
+  color: var(--color-ink);
+}
+.tonal {
+  background: var(--indicator);
+}
+.sheet {
+  background: color-mix(in oklab, var(--accent) 7%, #171b23);
+  box-shadow: 0 -8px 40px rgb(0 0 0 / 0.5);
+}
+.anim-sheet {
+  animation: sheet-in 0.28s var(--ease-out);
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@media not ((min-width: 48rem) and ((pointer: fine) or (min-height: 32.5rem))) {
+  :root {
+    --font-sans: Roboto, "Google Sans", "Inter Variable", "Noto Sans", system-ui, sans-serif;
+    --color-canvas: color-mix(in oklab, var(--accent) 3%, #0e1116);
+    --color-surface: color-mix(in oklab, var(--accent) 5%, #181c23);
+    --surface-2: color-mix(in oklab, var(--accent) 7%, #222730);
+    --surface-3: color-mix(in oklab, var(--accent) 9%, #2c323c);
+    --color-ink: #eceef3;
+    --color-ink-2: #c2c7d1;
+    --color-ink-3: #979eab;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+  }
+  body {
+    letter-spacing: 0.005em;
+  }
+  button,
+  a,
+  summary,
+  label {
+    touch-action: manipulation;
+  }
+  button,
+  nav,
+  .phone-bar {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* a text field in the phone's own size: Android zooms nothing, and 16px reads without effort */
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .ambient {
+    display: none;
+  }
+
+  /* pressed: the surface lightens under the finger at once and lets go slowly */
+  .press {
+    position: relative;
+  }
+  .press::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease-out;
+  }
+  .press:active::after {
+    opacity: 0.12;
+    transition-duration: 0s;
+  }
+  .list-group .press::after {
+    border-radius: 0;
+  }
+
+  .phone-bar {
+    padding-top: var(--inset-top);
+    padding-left: var(--inset-left);
+    padding-right: var(--inset-right);
+    background: var(--color-canvas);
+  }
+  .phone-bar.raised {
+    background: var(--color-surface);
+  }
+  .phone-page {
+    max-width: 44rem;
+    margin-inline: auto;
+    padding: 0.5rem calc(var(--inset-right) + 1rem) calc(var(--inset-bottom) + 1.5rem) calc(var(--inset-left) + 1rem);
+  }
+  .phone-page.with-nav {
+    padding-bottom: calc(var(--inset-bottom) + 76px + 1.5rem);
+  }
+  .phone-page.with-player {
+    padding-bottom: calc(var(--inset-bottom) + 76px + 6.5rem);
+  }
+  .phone-nav {
+    padding-bottom: var(--inset-bottom);
+    background: var(--color-surface);
+  }
+  /* edge to edge inside the page's margins (pictures, carousels, tabs) */
+  .bleed {
+    margin-inline: -1rem;
+  }
+
+  .hero-tint {
+    background: color-mix(in oklab, var(--accent) 20%, #171b22);
+  }
+  .list-group {
+    overflow: hidden;
+    border-radius: 24px;
+    background: var(--color-surface);
+  }
+  .list-group > li + li {
+    border-top: 1px solid var(--color-canvas);
+  }
+
+  /* unlayered, so the desktop's glass gives way everywhere at once */
+  .glass,
+  .solid {
+    background: var(--color-surface);
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-strong {
+    background: var(--surface-3);
+    border: 0;
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .well {
+    background: var(--surface-2);
+  }
+  .sheet .well {
+    background: rgb(255 255 255 / 0.06);
+  }
+
+  /* tabs: a row of text with a line under the one you're on, sliding sideways when they don't fit */
+  .phone-tabs {
+    width: auto;
+    max-width: none;
+    margin-inline: -1rem;
+    padding: 0 0.5rem;
+    gap: 0;
+    border: 0;
+    border-bottom: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 0;
+    background: none;
+  }
+  .phone-tabs > [role="tab"] {
+    position: relative;
+    min-height: 3rem;
+    border-radius: 0;
+    padding-inline: 0.875rem;
+    font-size: 15px;
+    font-weight: 500;
+    background: none;
+    color: var(--color-ink-2);
+  }
+  .phone-tabs > [role="tab"][aria-selected="true"] {
+    color: var(--accent);
+  }
+  .phone-tabs > [role="tab"][aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.875rem 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--accent);
+  }
+
+  /* a page's actions: one line you slide sideways instead of three rows of buttons */
+  .action-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    max-width: 100vw;
+    scrollbar-width: none;
+  }
+  .action-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .action-strip > * {
+    flex-shrink: 0;
+  }
+  .action-strip button {
+    min-height: 2.5rem;
+    border-radius: 999px;
+  }
+  .phone-video {
+    background: var(--color-canvas);
+    padding-bottom: 0.25rem;
+  }
+  @media (orientation: portrait) {
+    .phone-video {
+      position: sticky;
+      top: calc(var(--inset-top) + 4rem);
+      z-index: 20;
+    }
+  }
+  /* paper from edge to edge, as in a reading app */
+  .reading-page {
+    margin-inline: -1rem;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* pages and cards are simply there: a fade on every tap makes an app feel slow (sheets do slide) */
+  .anim-page,
+  .anim-in,
+  .anim-fade {
+    animation: none;
+  }
+  .sheet .glass {
+    background: none;
+    padding-top: 0.25rem;
+    border-radius: 0;
   }
 }

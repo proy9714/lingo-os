@@ -37,15 +37,21 @@ export function loadYouTubeApi(): Promise<YTNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (!loading) {
     loading = new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        loading = null;
+        reject(new Error("The YouTube player didn't load. Check your connection and try again."));
+      }, 20_000);
       const previous = window.onYouTubeIframeAPIReady;
       window.onYouTubeIframeAPIReady = () => {
         previous?.();
+        window.clearTimeout(timer);
         if (window.YT) resolve(window.YT);
       };
       const script = document.createElement("script");
       script.src = "https://www.youtube.com/iframe_api";
       script.onerror = () => {
         loading = null;
+        window.clearTimeout(timer);
         reject(new Error("Could not load the YouTube player (are you offline?)"));
       };
       document.head.appendChild(script);

@@ -1,11 +1,13 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useActiveLanguage, useLanguages, useSearchWatcher, useSettings, useToday, useUpdateSettings, useVoices } from "../api/hooks";
 import { onSpeechUnavailable, setSpeechEngine, setSpeechLocales } from "../lib/speech";
 import { FirstRun } from "./FirstRun";
 import { Confetti, useGoalCelebration } from "./GoalCelebration";
+import { PhoneShell } from "./PhoneShell";
 import { PhoneWelcome } from "./PhoneWelcome";
+import { usePhoneLayout } from "../lib/layout";
 import { useNetwork } from "../sync/network";
 import { checkReachability, disconnect, isNativeApp, onPhone, remoteConfig, usedAlone, useSyncState } from "../sync/remote";
 import { useSyncProgress } from "../sync/progress";
@@ -22,6 +24,7 @@ import { Logo } from "./Logo";
 import { navFor } from "./nav";
 import { QuickLogModal } from "./QuickLogModal";
 import { SearchPill } from "./Suggestions";
+import { DismissReasons } from "./DismissReasons";
 import { Toast } from "./Toast";
 import { Button, cx } from "./ui";
 
@@ -84,20 +87,31 @@ function SetupGate() {
       />
     );
   }
-  return <Splash />;
+  return <Splash onStuck={() => window.location.reload()} />;
 }
 
-function Splash() {
+function Splash({ onStuck }: { onStuck: () => void }) {
   const [slow, setSlow] = useState(false);
+  const [stuck, setStuck] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), 1500);
-    return () => window.clearTimeout(timer);
+    const limit = window.setTimeout(() => setStuck(true), 20_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(limit);
+    };
   }, []);
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas" aria-busy="true">
       <div className="flex flex-col items-center gap-4 text-center">
         <Logo size={56} className="animate-pulse" />
-        {slow && <p className="text-sm text-ink-2">{remoteConfig() ? "Connecting to your Lingo OS…" : "Starting Lingo OS…"}</p>}
+        {slow && <p className="text-sm text-ink-2">{remoteConfig() ? "Getting your study from your computer…" : "Starting Lingo OS…"}</p>}
+        {stuck && (
+          <>
+            <p className="max-w-xs text-sm text-ink-3">This is taking longer than it should.</p>
+            <Button onClick={onStuck}>Start again</Button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -105,16 +119,19 @@ function Splash() {
 
 function CantReach({ onRetry }: { onRetry: () => void }) {
   const phone = Boolean(remoteConfig());
+  const alone = onPhone() && !phone; // the phone's own copy didn't open: no computer is involved
   const checking = useSyncState((s) => s.checking);
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas px-6">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
         <Logo size={48} />
-        <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : "Can't reach Lingo OS"}</h1>
+        <h1 className="text-lg font-semibold text-ink">{phone ? "Can't reach your Lingo OS" : alone ? "Your data didn't open" : "Can't reach Lingo OS"}</h1>
         <p className="text-sm text-ink-2">
           {phone
             ? "Your computer is out of reach, and this phone hasn't received your data yet. Connect both to the same Wi-Fi (or Tailscale) once to bring it over, or start on this phone without it and pair again later."
-            : "Start it with npm run start (or npm run dev) in the Lingo OS folder. This page picks up by itself once it answers."}
+            : alone
+              ? "Nothing is lost. Try again, or close the app completely and open it again. If it keeps happening, free some space on the phone."
+              : "Start it with npm run start (or npm run dev) in the Lingo OS folder. This page picks up by itself once it answers."}
         </p>
         <div className="flex gap-2">
           <Button variant="primary" onClick={onRetry} disabled={checking}>
@@ -159,6 +176,7 @@ function BareShell() {
         <Outlet />
       </main>
       <Toast />
+        <DismissReasons />
     </div>
   );
 }
@@ -193,6 +211,7 @@ function Shell() {
   }, [engine]);
   useEffect(() => onSpeechUnavailable((_lang, reason) => showToast(reason)), [showToast]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const phone = usePhoneLayout();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -220,6 +239,25 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [openQuickLog]);
 
+  // on a phone a word's sheet covers the page it's from, so it goes when the page does
+  useEffect(() => {
+    if (phone) closeLookup();
+  }, [pathname, phone, closeLookup]);
+
+  if (phone) {
+    return (
+      <>
+        <PhoneShell notice={<OfflineBar />}>
+          <Outlet />
+        </PhoneShell>
+        <MiniPlayer />
+        <QuickLogModal />
+        <LookupPanel />
+        <Toast />
+        <DismissReasons />
+      </>
+    );
+  }
   return (
     <div className="relative min-h-dvh">
       <div className="ambient" aria-hidden="true" />
@@ -241,11 +279,11 @@ function Shell() {
           </main>
         </div>
       </div>
-      <BottomNav />
       <MiniPlayer />
       <QuickLogModal />
       <LookupPanel />
       <Toast />
+        <DismissReasons />
     </div>
   );
 }
@@ -269,65 +307,6 @@ function SideRail() {
           <span>{item.label}</span>
         </Link>
       ))}
-    </nav>
-  );
-}
-
-/**
- * The phone's menu: more items than fit, so it scrolls sideways. The page you're on is kept in view (also when you
- * arrive by a link elsewhere), and a fade at an edge says there's more that way.
- */
-function BottomNav() {
-  const { code } = useActiveLanguage();
-  const items = navFor(code);
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const scroller = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: true });
-  const measure = useCallback(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const start = el.scrollLeft <= 2;
-    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
-    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-  }, []);
-  const placed = useRef(false);
-  useEffect(() => {
-    const el = scroller.current;
-    const active = el?.querySelector<HTMLElement>("[data-status=active]");
-    if (el && active) {
-      const left = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
-      // at once when the app opens on a page further along; a short glide when you move between pages
-      el.scrollTo({ left: Math.max(0, left), behavior: placed.current ? "smooth" : "instant" });
-      placed.current = true;
-    }
-    measure();
-  }, [pathname, items.length, measure]);
-  useEffect(() => {
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [measure]);
-  const fade = 28;
-  const mask = `linear-gradient(to right, ${edges.start ? "#000" : "transparent"} 0, #000 ${fade}px, #000 calc(100% - ${fade}px), ${edges.end ? "#000" : "transparent"} 100%)`;
-  return (
-    <nav aria-label="Main" className="bottom-nav fixed z-30 rounded-[22px] p-1.5 rail:hidden">
-      <div
-        ref={scroller}
-        onScroll={measure}
-        className="relative flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style={{ maskImage: mask, WebkitMaskImage: mask }}
-      >
-        {items.map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            activeOptions={{ exact: item.to === "/" }}
-            className={cx(railLink, "min-w-[64px] flex-1")}
-          >
-            <Icon name={item.icon} size={20} />
-            <span>{item.label}</span>
-          </Link>
-        ))}
-      </div>
     </nav>
   );
 }

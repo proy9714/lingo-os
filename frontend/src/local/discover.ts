@@ -10,11 +10,15 @@ import { analyseItem, importDocument, storeFoundVideo } from "./content-routes.t
 import type { LocalDb } from "./db.ts";
 import { looksLike, otherLanguageTitle, titleKey } from "./detect.ts";
 import { DocumentError, extractArticle, fetchText, parseFeed, type FeedEntry } from "./documents.ts";
-import { ranked, refresh } from "./engine-routes.ts";
+import { refresh } from "./engine-routes.ts";
 import { getProfile } from "./engine.ts";
+import { prune as pruneSuggestionLog } from "./history.ts";
+import { formatIn, nameKey, subjectIn } from "./labels.ts";
+import { crowding, currentTaste, poolSize } from "./ranking.ts";
 import {
   catalog, localDay, LocalApiError, nowOf, putSetting, pyJson, requireLanguage, route, setting, toIso, type Context,
 } from "./router.ts";
+import { leanings } from "./taste.ts";
 import { chooseTrack, fetchCues, fetchVideo, searchVideos, YouTubeError, type Listing } from "./youtube.ts";
 
 type Shelf = "watch" | "read";
@@ -24,6 +28,7 @@ const SHELVES: Shelf[] = ["watch", "read"];
 const IN_BAND = DISCOVERY.defaults.keep_bands;
 const STOP_AFTER_FAILURES = 4; // videos in a row that couldn't be asked about: something is wrong, not the videos
 const SKIPPED_KEPT = 1500;
+const CROWDED = 1 / 3; // a format or subject with more than this of a shelf's best places has enough of them
 const PER_CHANNEL = 2; // videos of one channel measured in a run
 /** The pause between requests to YouTube (tests set it to 0). */
 export const pace = { ms: 700 };
@@ -55,6 +60,41 @@ function templated(templates: string[], topics: string[], level: string, run: nu
     const topic = topics.length ? topics[(run * 3 + n) % topics.length] : "";
     return templates[(run + n) % templates.length].replaceAll("{level}", level).replaceAll("{topic}", topic).trim().split(/\s+/).join(" ");
   });
+}
+
+/** Your leanings, turned away from what the shelf is already full of (discover.py widened). */
+function widened(leaning: Map<string, number>, shares: Map<string, number>): Map<string, number> {
+  const out = new Map(leaning);
+  for (const [name, share] of shares) {
+    const now = out.get(name) ?? 0;
+    if (share > CROWDED && now > -1) out.set(name, Math.max(-0.95, now - 2 * (share - CROWDED) - 0.3));
+  }
+  return out;
+}
+
+/** Search words in a random order that leans to what you finish and asked for; what you never want isn't looked for. */
+function preferred(options: string[], leaning: Map<string, number>): string[] {
+  const keyed: [number, string][] = [];
+  for (const option of options) {
+    const words = option.replaceAll("{topic}", " ").replaceAll("{level}", " ");
+    const pulls = [formatIn(words), subjectIn(words)].flatMap((name) => (name ? [leaning.get(name) ?? 0] : []));
+    if (pulls.some((p) => p <= -1)) continue;
+    keyed.push([Math.random() ** Math.exp(-1.5 * pulls.reduce((a, b) => a + b, 0)), option]);
+  }
+  return keyed.length ? keyed.sort((a, b) => b[0] - a[0]).map(([, option]) => option) : options;
+}
+
+/** The searches of a run with half of those for native content (rounded up) turned toward what you like. */
+function leaningQueries(lang: string, level: string, run: number, leaning: Map<string, number>): string[] {
+  const spec = DISCOVERY.languages[lang];
+  const plain = queriesFor(lang, level, run);
+  if (!spec?.native_searches.length || ![...leaning.values()].some((v) => Math.abs(v) >= 0.05)) return plain;
+  const [lessons, native] = [plain.slice(0, 1), plain.slice(1)];
+  if ((leaning.get("lesson") ?? 0) <= -0.3 && run % 2 === 0) native.push(...lessons.splice(0)); // enough lessons, or you asked for fewer
+  const topics = preferred(spec.native_topics.length ? spec.native_topics : spec.topics.length ? spec.topics : [""], leaning);
+  const yours = preferred(spec.native_searches, leaning).slice(0, Math.ceil(native.length / 2))
+    .map((template, n) => template.replaceAll("{level}", level).replaceAll("{topic}", topics[n % topics.length]).trim().split(/\s+/).join(" "));
+  return [...new Set([...lessons, ...yours, ...native])].slice(0, plain.length);
 }
 
 /** This run's searches: a part made for learners, most for native speakers, other topics each run (discover.py _queries). */
@@ -203,7 +243,7 @@ function failed(run: Run, what: string, error: unknown): void {
 async function findVideos(run: Run, from: number, to: number): Promise<void> {
   const { db, lang, ctx, stats } = run;
   const { per_run, min_minutes, max_minutes } = DISCOVERY.defaults;
-  const queries = queriesFor(lang, levelOf(db, lang), run.number);
+  const queries = leaningQueries(lang, levelOf(db, lang), run.number, widened(leanings(currentTaste(db, lang, ctx)), crowding(db, lang, "watch", ctx)));
   const skipped = new Skipped(db, lang);
   const watched = watchedTitles(db, lang);
   const seen = new Set<string>();
@@ -297,11 +337,18 @@ async function findArticles(run: Run, from: number, to: number): Promise<void> {
   const tallies = setting<Record<string, Tally>>(db, `feed_stats.${lang}`, {});
   const off = feedsOff(db, lang);
   const skipped = new Skipped(db, lang);
+  const taste = currentTaste(db, lang, run.ctx);
+  const leaning = leanings(taste);
+  const full = widened(new Map(), crowding(db, lang, "read", run.ctx));
+  const never = (f: FeedSource) => taste.wishes.channel.get(nameKey(f.name)) === -1 || (leaning.get(f.about) ?? 0) <= -1;
+  // how often its articles land at your level, times how much you read the site and what it's about
+  const worth = (f: FeedSource) =>
+    keepRate(tallies[f.url]) * Math.exp(0.7 * ((taste.channels.get(nameKey(f.name)) ?? 0) + (leaning.get(f.about) ?? 0) + (full.get(f.about) ?? 0)));
   // a site whose articles keep landing off your level is read less often (your level moves, so not never)
   const feeds = (DISCOVERY.languages[lang]?.feeds ?? [])
-    .filter((f) => !off.has(f.url))
+    .filter((f) => !off.has(f.url) && !never(f))
     .filter((f) => (tallies[f.url]?.tried ?? 0) < rule.tries || keepRate(tallies[f.url]) >= rule.min_rate || run.number % rule.retry_every === 0)
-    .sort((a, b) => keepRate(tallies[b.url]) - keepRate(tallies[a.url]));
+    .sort((a, b) => worth(b) - worth(a));
   if (!feeds.length) return;
   run.say(from, `reading ${feeds.length} sites`);
   const queues: [FeedSource, FeedEntry[]][] = [];
@@ -309,7 +356,7 @@ async function findArticles(run: Run, from: number, to: number): Promise<void> {
     feeds.map((feed) => fetchText(feed.url).then((xml) => parseFeed(xml), (error: unknown) => error as Error).catch((error: unknown) => error as Error)),
   );
   // the run's articles are shared out among the sites that answered
-  const total = feeds.reduce((sum, f, i) => sum + (answers[i] instanceof Error ? 0 : keepRate(tallies[f.url])), 0);
+  const total = feeds.reduce((sum, f, i) => sum + (answers[i] instanceof Error ? 0 : worth(f)), 0);
   const taken = new Set<string>();
   answers.forEach((entries, i) => {
     const feed = feeds[i];
@@ -320,7 +367,7 @@ async function findArticles(run: Run, from: number, to: number): Promise<void> {
       return;
     }
     stats.listed += entries.length;
-    const quota = Math.min(per_feed, Math.max(2, Math.round((articles_per_run * keepRate(tallies[feed.url])) / total)));
+    const quota = Math.min(per_feed, Math.max(2, Math.round((articles_per_run * worth(feed)) / total)));
     const fresh = entries.filter((e) => !taken.has(e.url) && !skipped.has(e.url) && !known(db, "web", e.url)).slice(0, quota);
     fresh.forEach((e) => taken.add(e.url));
     if (fresh.length) queues.push([feed, fresh]);
@@ -427,7 +474,7 @@ function startSearch(db: LocalDb, lang: string, ctx: Context, shelves: Shelf[]):
 const lastKey = (lang: string, shelf: Shelf) => `discover.auto_last.${lang}.${shelf}`;
 
 function status(db: LocalDb, lang: string, ctx: Context) {
-  const count = (shelf: Shelf) => ranked(db, lang, shelf, null).filter((c) => IN_BAND.includes(String(c.band)) || c.origin !== "scraper").length;
+  const count = (shelf: Shelf) => poolSize(db, lang, shelf, IN_BAND);
   const pools = { watch: count("watch"), read: count("read") };
   const job = jobOf(db);
   const last = db.value<string>("SELECT started_at FROM scrape_runs WHERE language_code = ? ORDER BY id DESC LIMIT 1", [lang]);
@@ -502,6 +549,7 @@ route("POST", /^\/api\/discover\/daily$/, (db, _m, _q, body, ctx) => {
   const key = `daily.last.${lang}`;
   if (setting<string | null>(db, key, null) === today) return { language: lang, ran: false, date: today, reason: "already refreshed today" };
   putSetting(db, key, today);
+  pruneSuggestionLog(db, nowOf(ctx));
   refresh(db, lang, ctx);
   const found = maybeTopUp(db, lang, ctx, { daily: true });
   return { language: lang, ran: true, date: today, jobs: [], search: found.queued ? "queued" : found.reason };

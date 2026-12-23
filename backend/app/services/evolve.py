@@ -149,16 +149,6 @@ def metrics(conn: Connection, lang: str, start: str, end: str) -> dict[str, Any]
         ),
         p,
     ).first()
-    tests = [
-        {"skill": r[0], "band": json.loads(r[1] or "{}").get("band")}
-        for r in conn.execute(
-            text(
-                "SELECT skill, result_json FROM assessments WHERE language_code = :l AND status = 'done' "
-                "AND finished_at >= :s AND finished_at < :e"
-            ),
-            p,
-        ).all()
-    ]
     return {
         "minutes_total": round(sum(by_activity.values()), 1),
         "minutes_by_activity": by_activity,
@@ -175,7 +165,6 @@ def metrics(conn: Connection, lang: str, start: str, end: str) -> dict[str, Any]
         "by_band": by_band,
         "tutor": {"sessions": tutor[0] or 0, "turns": tutor[1] or 0, "corrections": tutor[2] or 0},
         "shadowing": {"attempts": shadow[0] or 0, "avg_similarity": round(shadow[1], 3) if shadow[1] is not None else None},
-        "level_lab": tests,
     }
 
 
@@ -337,8 +326,6 @@ def _markdown(period: str, sections: list[dict[str, Any]]) -> str:
         if m["shadowing"]["attempts"]:
             avg = m["shadowing"]["avg_similarity"]
             lines.append(f"- Shadowing: {m['shadowing']['attempts']} attempts" + (f", {round(avg * 100)}% recognised on average" if avg is not None else ""))
-        for t in m["level_lab"]:
-            lines.append(f"- Level Lab {t['skill']}: {t['band']}")
         lines.append(f"- Level estimate: {s['level']} (a range, not an exact value)")
         if s["narrative"]:
             lines += ["", s["narrative"].strip()]

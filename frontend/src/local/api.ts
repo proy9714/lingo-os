@@ -16,6 +16,7 @@ import { DEFAULT_K, getProfile, pKnown } from "./engine.ts";
 import { bestRank } from "./packs.ts";
 import "./engine-routes.ts";
 import "./content-routes.ts";
+import { dismiss, restore } from "./preferences.ts";
 import "./discover.ts";
 import "./web-search.ts";
 
@@ -362,7 +363,7 @@ const ITEM_KEYS = [
 ];
 const ITEM_FROM =
   "FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id LEFT JOIN content_analysis ca ON ca.content_item_id = ci.id";
-const WATCHED_SQL =
+export const WATCHED_SQL =
   "(ci.status = 'finished' OR EXISTS (SELECT 1 FROM activity_sessions ws WHERE ws.content_item_id = ci.id AND ws.tracking = 'import'))";
 const LATER_SQL = "json_extract(ci.metadata_json, '$.saved_at') IS NOT NULL";
 const SHELVES: Record<string, string[]> = {
@@ -436,21 +437,22 @@ route("POST", /^\/api\/content\/(-?\d+)\/read-progress$/, (db, m, _q, body) => {
   return { ok: true };
 });
 
-function setMetadata(db: LocalDb, id: number, values: Record<string, unknown>) {
+export function setMetadata(db: LocalDb, id: number, values: Record<string, unknown>) {
   const current = JSON.parse(String(db.value("SELECT metadata_json FROM content_items WHERE id = ?", [id]) ?? "{}")) as Record<string, unknown>;
   db.run("UPDATE content_items SET metadata_json = ? WHERE id = ?", [pyJson({ ...current, ...values }), id]);
 }
 
 /** json.dumps() with its default separators, so metadata written here looks like the computer's. */
 
-route("POST", /^\/api\/content\/(-?\d+)\/dismiss$/, (db, m, _q, _b, ctx) => {
+// × (and why): never suggested again. What it's about comes back, for asking why.
+route("POST", /^\/api\/content\/(-?\d+)\/dismiss$/, (db, m, _q, body, ctx) => {
   const id = Number(m[1]);
-  db.tx(() => {
-    const lang = db.value("SELECT language_code FROM content_items WHERE id = ?", [id]);
-    db.run("UPDATE content_items SET status = 'dismissed' WHERE id = ?", [id]);
-    if (lang) setMetadata(db, id, { dismissed_by_you: 1, dismissed_at: toIso(nowOf(ctx)) });
+  if (db.value("SELECT 1 FROM content_items WHERE id = ?", [id]) === null) return { ok: true };
+  return db.tx(() => {
+    if (body?.dismissed !== false) return dismiss(db, id, (body?.reason as string | undefined) ?? null, nowOf(ctx));
+    restore(db, id, nowOf(ctx));
+    return { ok: true };
   });
-  return { ok: true };
 });
 
 route("POST", /^\/api\/content\/(-?\d+)\/later$/, (db, m, _q, body, ctx) => {
@@ -481,27 +483,32 @@ route("POST", /^\/api\/content\/(-?\d+)\/opinion$/, (db, m, _q, body, ctx) => {
 route("POST", /^\/api\/content\/(-?\d+)\/watched$/, (db, m, _q, body, ctx) => {
   const id = Number(m[1]);
   return db.tx(() => {
-    const item = getItem(db, id);
-    const meta = item.metadata as Record<string, unknown>;
-    if (body?.watched ?? true) {
-      if (item.status !== "finished") setMetadata(db, id, { marked_watched: 1, before_mark: { status: item.status, progress: item.progress } });
-      db.run("UPDATE content_items SET status = 'finished', progress = 1.0, finished_at = COALESCE(finished_at, ?) WHERE id = ?", [toIso(nowOf(ctx)), id]);
-    } else if (item.status === "finished") {
-      const before = (meta.before_mark ?? {}) as { status?: string; progress?: number };
-      let status = before.status;
-      if (status === undefined || status === null || status === "finished") {
-        const p = Number(before.progress ?? 0);
-        status = p > 0.02 && p < 0.9 ? "in_progress" : "library";
-      }
-      const progress = meta.before_mark ? Number(before.progress ?? 0) : 0;
-      db.run("UPDATE content_items SET status = ?, progress = ?, finished_at = NULL WHERE id = ?", [status, Math.min(progress, 0.89), id]);
-      delete meta.before_mark;
-      delete meta.marked_watched;
-      db.run("UPDATE content_items SET metadata_json = ? WHERE id = ?", [pyJson(meta), id]);
-    }
+    setWatched(db, id, Boolean(body?.watched ?? true), nowOf(ctx));
     return getItem(db, id);
   });
 });
+
+/** Mark as watched, read or heard, or take that back with what it was before (content.set_watched). */
+export function setWatched(db: LocalDb, id: number, watched: boolean, now: Date): void {
+  const item = getItem(db, id);
+  const meta = item.metadata as Record<string, unknown>;
+  if (watched) {
+    if (item.status !== "finished") setMetadata(db, id, { marked_watched: 1, before_mark: { status: item.status, progress: item.progress } });
+    db.run("UPDATE content_items SET status = 'finished', progress = 1.0, finished_at = COALESCE(finished_at, ?) WHERE id = ?", [toIso(now), id]);
+  } else if (item.status === "finished") {
+    const before = (meta.before_mark ?? {}) as { status?: string; progress?: number };
+    let status = before.status;
+    if (status === undefined || status === null || status === "finished") {
+      const p = Number(before.progress ?? 0);
+      status = p > 0.02 && p < 0.9 ? "in_progress" : "library";
+    }
+    const progress = meta.before_mark ? Number(before.progress ?? 0) : 0;
+    db.run("UPDATE content_items SET status = ?, progress = ?, finished_at = NULL WHERE id = ?", [status, Math.min(progress, 0.89), id]);
+    delete meta.before_mark;
+    delete meta.marked_watched;
+    db.run("UPDATE content_items SET metadata_json = ? WHERE id = ?", [pyJson(meta), id]);
+  }
+}
 
 // ------------------------------------------------------------------------------------------------ words
 
@@ -688,7 +695,7 @@ route("POST", /^\/api\/nlp\/lookup$/, async (db, _m, _q, body, ctx) => {
   const pos = String(body?.pos ?? "");
   const forms = [...new Set([asked, ...((body?.forms as string[] | undefined) ?? [])])];
   const found: LookupResult = ctx.dictionary ? await ctx.dictionary(lang, forms, reading) : { entries: [], inflections: [] };
-  // no dictionary for it on the phone: the computer has one, while it's in reach (nothing is counted here first)
+  // no dictionary for it on the phone, and its first sync isn't in yet: the computer has one (nothing is counted here first)
   if (found.missing_dictionary && !ctx.alone && !ctx.offline) throw new NotHere();
   const lemma = dictionaryLemma(found, asked, pos);
   // the rank from the computer's frequency list (a pack), else what this word was stored with

@@ -2,7 +2,8 @@ import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryCli
 import { useEffect, useRef } from "react";
 
 import { ApiError, api, usesLocalCopy } from "./client";
-import { forget, resetOrders } from "../lib/stableOrder";
+import { forget, resetOrders, unforget, withoutGone } from "../lib/stableOrder";
+import type { ContinueList, DismissReason, Interest, Interests, Surprise, Wish } from "./types";
 import type { ContentItem, FeedPage, FeedShelf, GrammarReference, LevelFilter, Language, LibraryState, Opinion, PlaylistListName, RelatedList, Settings, Shelf, UpNext } from "./types";
 import { useSyncState } from "../sync/remote";
 
@@ -83,7 +84,7 @@ function useStartMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {
 
 export const useSetExam = () =>
   useStartMutation((v: { code: string; exam: { exam: string; level: string; passed_on?: string } | null }) => api.setLanguageExam(v.code, v.exam));
-export const useSetLevel = () => useStartMutation((v: { code: string; level: string | null }) => api.setLanguageLevel(v.code, v.level));
+export const useSetLevel = () => useStartMutation((v: { code: string; level: string }) => api.setLanguageLevel(v.code, v.level));
 export const useSetBaseline = () => useStartMutation((v: { code: string; hours: number }) => api.setLanguageBaseline(v.code, v.hours));
 export const useImportHistory = () => useStartMutation((v: { code: string; file: File }) => api.importHistory(v.code, v.file));
 
@@ -307,26 +308,46 @@ export function useContentMutation<TVars, TData>(fn: (vars: TVars) => Promise<TD
   });
 }
 
-const SUGGESTION_KEYS = [["feed"], ["recommend"], ["related"], ["content"], ["content-item"], ["discover-pool"], ["taste"], ["evidence"]];
+const SUGGESTION_KEYS = [["feed"], ["recommend"], ["continue"], ["interests"], ["related"], ["content"], ["content-item"], ["discover-pool"], ["taste"], ["evidence"]];
 
 /** Take an item off every suggestion list in the cache at once, before the API answers. */
 async function removeFromSuggestions(qc: ReturnType<typeof useQueryClient>, id: number) {
   forget(id);
   await Promise.all([qc.cancelQueries({ queryKey: ["feed"] }), qc.cancelQueries({ queryKey: ["recommend"] })]);
   qc.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ["feed"] }, (data) =>
-    data ? { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((i) => i.id !== id) })) } : data,
+    data ? { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((i) => i.id !== id), total: Math.max(0, p.total - (p.items.some((i) => i.id === id) ? 1 : 0)) })) } : data,
   );
   qc.setQueriesData<UpNext>({ queryKey: ["recommend"] }, (data) => (data ? { ...data, picks: data.picks.filter((i) => i.id !== id) } : data));
+  qc.setQueriesData<ContinueList>({ queryKey: ["continue"] }, (data) => (data ? { ...data, items: data.items.filter((i) => i.id !== id) } : data));
   qc.setQueriesData<RelatedList>({ queryKey: ["related"] }, (data) => (data ? { ...data, items: data.items.filter((i) => i.id !== id) } : data));
 }
 
-/** Not interested: hidden from suggestions for good. */
+/** Not interested: hidden from suggestions for good. Again with a reason: what to do with others like it. */
 export function useDismiss() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => api.dismiss(id),
-    onMutate: (id) => removeFromSuggestions(qc, id),
+    mutationFn: ({ id, reason }: { id: number; reason?: DismissReason }) => api.dismiss(id, true, reason),
+    onMutate: ({ id }) => removeFromSuggestions(qc, id),
+    onError: (_error, { id, reason }) => {
+      if (!reason) unforget(id); // it wasn't hidden: the reload below brings it back
+    },
+    onSuccess: (_ok, { reason }) => {
+      if (reason) resetOrders(); // others like it leave or sink too
+    },
     onSettled: () => {
+      for (const key of SUGGESTION_KEYS) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/** Undo "not interested": it can be suggested again. */
+export function useUndoDismiss() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.dismiss(id, false),
+    onSuccess: (_ok, id) => {
+      unforget(id);
+      resetOrders();
       for (const key of SUGGESTION_KEYS) void qc.invalidateQueries({ queryKey: key });
     },
   });
@@ -415,6 +436,10 @@ export function useMarkWatched() {
     mutationFn: (v: { id: number; watched: boolean }) => api.markWatched(v.id, v.watched),
     onMutate: async ({ id, watched }) => {
       if (watched) await removeFromSuggestions(qc, id);
+      else unforget(id);
+    },
+    onError: (_error, { id, watched }) => {
+      if (watched) unforget(id);
     },
     onSettled: () => {
       for (const key of SUGGESTION_KEYS) void qc.invalidateQueries({ queryKey: key });
@@ -428,8 +453,11 @@ export const useCountFlag = () => useActivityMutation(api.countFlag);
 
 // ---------------------------------------------------------------- Phase 3
 
+// what you just hid never shows again, whatever an answer already on its way still says
+const leftToSuggest = (data: UpNext): UpNext => ({ ...data, picks: withoutGone(data.picks) });
+
 export const useRecommend = (lang: string) =>
-  useQuery({ queryKey: ["recommend", lang], queryFn: () => api.recommend(lang, 12), staleTime: 60_000 });
+  useQuery({ queryKey: ["recommend", lang], queryFn: () => api.recommend(lang, 12), staleTime: 60_000, select: leftToSuggest });
 
 export const useReaderPage = (id: number, page: number) =>
   useQuery({ queryKey: ["reader", id, page], queryFn: () => api.readerPage(id, page), placeholderData: (previous) => previous });
@@ -530,7 +558,7 @@ export const usePool = (lang: string) =>
     queryKey: ["discover-pool", lang],
     queryFn: () => api.discoverPool(lang),
     enabled: Boolean(lang),
-    // (out of the computer's reach a phone searches by itself: followed too)
+    // (a phone searches by itself: followed too)
     refetchInterval: (query) => (query.state.data?.searching && (!offline() || usesLocalCopy()) ? 3000 : offline() ? false : 60_000),
   });
 
@@ -670,6 +698,44 @@ export function useRateDifficulty() {
     },
   });
 }
+
+/** What you said you want more of, less of or never. A change re-ranks every list. */
+export const useInterests = (lang: string) => useQuery({ queryKey: ["interests", lang], queryFn: () => api.interests(lang), staleTime: 60_000 });
+
+function useRerank<TVars, TData>(fn: (vars: TVars) => Promise<TData>, show: (data: Interests, vars: TVars) => Interests, lang: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onMutate: async (vars) => {
+      await qc.cancelQueries({ queryKey: ["interests", lang] });
+      const before = qc.getQueryData<Interests>(["interests", lang]);
+      if (before) qc.setQueryData<Interests>(["interests", lang], show(before, vars));
+      return { before };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.before) qc.setQueryData(["interests", lang], context.before);
+    },
+    onSettled: () => {
+      resetOrders();
+      for (const key of SUGGESTION_KEYS) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+export const useSetInterest = (lang: string) =>
+  useRerank(
+    (v: { kind: Interest["kind"]; name: string; wish: Wish | null }) => api.setInterest({ lang, ...v }),
+    (data, { kind, name, wish }) => ({
+      ...data,
+      interests: [...data.interests.filter((i) => !(i.kind === kind && i.name === name)), ...(wish ? [{ kind, name, wish }] : [])],
+    }),
+    lang,
+  );
+
+export const useSetSurprise = (lang: string) => useRerank((surprise: Surprise) => api.setSurprise(surprise), (data, surprise) => ({ ...data, surprise }), lang);
+
+/** What you started and didn't finish. */
+export const useContinue = (lang: string) => useQuery({ queryKey: ["continue", lang], queryFn: () => api.continuing(lang), staleTime: 15_000 });
 
 export const useTaste = (lang: string) => useQuery({ queryKey: ["taste", lang], queryFn: () => api.taste(lang), staleTime: 60_000 });
 

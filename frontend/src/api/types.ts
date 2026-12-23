@@ -241,7 +241,9 @@ export interface StartingPoint {
   levels: string[];
   exam: { exam: string; name: string; level_id: string; label: string; level: string; passed_on?: string } | null;
   exams: ExamOption[];
-  measured: boolean;
+  /** true only while a new learner has nothing yet: a level is chosen once, then the app works it out */
+  can_choose_level: boolean;
+  guess: LevelGuess | null;
   baseline_hours: number;
   imported_baseline_hours: number;
   tracked_hours: number;
@@ -392,7 +394,7 @@ export interface TrackerImportSummary {
   goals_imported: Record<string, number> | null;
 }
 
-// ---------------------------------------------------------------- Phase 1: words, lookups, Level Lab
+// ---------------------------------------------------------------- Phase 1: words, lookups, level
 
 export type TokenStatus = "none" | "new" | "likely" | "learning" | "familiar" | "known" | "ignored";
 export type WordStatus = "seen" | "learning" | "familiar" | "known" | "ignored";
@@ -417,7 +419,7 @@ export interface Annotation {
   language: string;
   tokens: AnnotatedToken[];
   sentences: { start: number; end: number }[];
-  summary: { words: number; running_words?: number; known_share: number | null; new_words: number; profile_measured: boolean };
+  summary: { words: number; running_words?: number; known_share: number | null; new_words: number };
 }
 
 export interface WordState {
@@ -501,130 +503,38 @@ export interface Profile {
   level: string | null;
   level_alt: string | null;
   confidence: number;
-  measured: boolean;
   updated_at: string;
 }
 
-export interface VocabResult {
-  vocabulary: number;
-  low: number;
-  high: number;
-  band: string | null;
-  band_low: string | null;
-  band_high: string | null;
-  jlpt: string | null;
-  jlpt_low: string | null;
-  jlpt_high: string | null;
-  words_answered: number;
-  pseudo_shown: number;
-  pseudo_claimed: number;
-  false_alarm_rate: number;
-  /** From version 2 of the test on (older results lack these). */
-  version?: number;
-  guess_rate?: number;
-  /** How much of each frequency band you know: an estimate with its 90% range, and what you answered there. */
-  curve?: VocabBand[];
-  words?: VocabTestWord[];
-  /** Version 3 on: how sure the likeliest band is, how precise the range came out, and how each kind of question went. */
-  band_probability?: number;
-  precision?: { ratio: number; target: number; stop: "precise" | "cap" | "done" | "early" | null; precise: boolean };
-  by_kind?: Partial<Record<QuestionKind, { asked: number; right: number }>>;
-  /** Share of the words in translated sentences whose meaning came across. */
-  in_context?: number | null;
-  marker?: { provider: string; label: string; model: string } | null;
-  marker_error?: number;
-}
-
-export type QuestionKind = "choice" | "typed" | "sentence";
-
-export interface VocabBand {
-  from: number;
-  to: number;
-  known: number;
-  low: number;
-  high: number;
-  asked: number;
-  right: number;
-}
-
-export interface VocabTestWord {
-  word: string;
-  rank: number;
-  meaning: string | null;
-  outcome: "knew" | "worked out" | "missed" | "didn't know" | "partly" | "understood";
-  kind?: QuestionKind;
-  /** What you typed (a meaning or a translation). */
-  answer?: string;
-  sentence?: string;
-}
-
-export interface SkillEstimate {
-  band?: string | null;
-  band_low?: string | null;
-  band_high?: string | null;
-  last_tested_at?: string | null;
-  result?: Partial<VocabResult>;
+/** The app's best guess of your level: always a range with a confidence, never one exact number. */
+export interface LevelGuess {
+  level: string | null;
+  level_low: string | null;
+  level_high: string | null;
+  /** The language's own scale (JLPT for Japanese). */
+  alt: string | null;
+  alt_low: string | null;
+  alt_high: string | null;
+  words: number;
+  words_low: number;
+  words_high: number;
+  confidence: number;
+  updated_at: string;
+  /** What it started from: the level you chose, an exam, a test an older version had, or your hours only. */
+  start_kind: string;
+  start_label: string | null;
+  hours_since: number | null;
+  /** Videos and texts you were comfortable with that it rests on, and how many of them you rated. */
+  items_used: number;
+  items_rated: number;
 }
 
 export interface LevelOverview {
   language: string;
   profile: Profile | null;
+  guess: LevelGuess | null;
   hours_estimate: HoursEstimate;
-  skills: Record<string, SkillEstimate>;
-  history: { id: number; skill: string; method: string; result: Record<string, unknown>; finished_at: string }[];
-  /** Whether the test can start here: only on the computer, with an AI that passed the marking check. */
-  test: LevelTestLock;
 }
-
-export interface LevelCheck {
-  provider: string;
-  label: string;
-  model: string;
-  passed: boolean;
-  agreement: number;
-  verdicts: number;
-  misses: number;
-  sentence_ok: boolean;
-  sample_sentence: string | null;
-  missed: { kind: QuestionKind; word: string; answer: string; expected: string; got: string }[];
-  checked_at: string;
-}
-
-export interface LevelTestLock {
-  ready: boolean;
-  reason?: string | null;
-  where: "computer" | "phone";
-  marker?: { provider: string; label: string; model: string } | null;
-  check?: LevelCheck | null;
-}
-
-export interface LevelChecks {
-  marker: { provider: string; label: string; model: string } | null;
-  pass_at: number;
-  languages: (LevelTestLock & { language: string })[];
-}
-
-export interface VocabItem {
-  id: number;
-  seq: number;
-  kind: QuestionKind;
-  /** The word (multiple choice and typed meanings). */
-  word?: string;
-  reading?: string;
-  /** Four meanings; one is right (none, for a made-up word). Multiple choice only. */
-  options?: string[];
-  /** The sentence to translate. */
-  sentence?: string;
-  answered: number;
-  max: number;
-  stage: { number: number | null; of: number; name: string; extra: boolean };
-  /** The 90% range's width so far (high / low), and the width the test stops at. */
-  precision?: { ratio: number; target: number };
-}
-
-export type VocabStep =
-  | { done: false; item: VocabItem; assessment_id?: number }
-  | { done: true; result?: VocabResult; abandoned?: boolean; reason?: string };
 
 // ---------------------------------------------------------------- Phase 2: library, player, listening
 
@@ -773,11 +683,12 @@ export interface PodcastSearchResult {
 /** A suggestion's score taken apart (backend recommend.explain). */
 export interface PickExplain {
   fit: number;
-  freshness: number;
   confidence: number;
   taste: number;
   parts: Record<string, number>;
   weights: Record<string, number>;
+  /** closeness to what you enjoyed (0–1) */
+  topic?: number;
   explore: boolean;
 }
 
@@ -814,10 +725,39 @@ export interface UpNextPick {
   audience?: "learner" | "native";
   /** documentary, interview, news, vlog, lesson, talk … when it can be told */
   format?: string | null;
+  /** what it is about: history, cooking … when it can be told (backend services/subjects.py) */
+  subject?: string | null;
   /** off your level, shown on purpose: a challenge above it, or easy practice */
   reach?: "challenge" | "easy" | null;
   /** in an Up next list: why it follows (the next in the series, more from the source, a similar topic, or just good for you) */
   related?: "next" | "owner" | "topic" | "for_you";
+}
+
+/** Why something was hidden (backend services/feedback.py). */
+export type DismissReason = "this" | "channel" | "subject" | "format" | "hard" | "easy" | "seen";
+/** The channel, subject and format of what was hidden, to name them when asking why. */
+export type DismissAbout = Record<"channel" | "subject" | "format", string | null>;
+
+export type Wish = "more" | "less" | "never";
+export interface Interest {
+  kind: "subject" | "format" | "channel";
+  name: string;
+  wish: Wish;
+}
+export type Surprise = "familiar" | "balanced" | "surprising";
+/** What you said you want more of, less of or never, and what can be chosen from (backend services/preferences.py). */
+export interface Interests {
+  language: string;
+  interests: Interest[];
+  subjects: string[];
+  formats: string[];
+  surprise: Surprise;
+}
+
+/** What you started and didn't finish (backend recommend.continuing). */
+export interface ContinueList {
+  language: string;
+  items: UpNextPick[];
 }
 
 /** Up next beside a video or episode and after a text (backend recommend.related). */
@@ -1119,6 +1059,7 @@ export interface ShadowSource {
 /** One shadowed line of a video or episode (GET /api/shadow/items/{id}). */
 export interface ShadowLineProgress {
   cue_id: number;
+  start_ms: number;
   clip_id: number;
   attempts: number;
   best: number | null;
@@ -1304,6 +1245,9 @@ export interface TasteSummary {
   /** formats you finish (documentary, interview, vlog …) and ones you tend to leave */
   formats?: { format: string; affinity: number }[];
   fewer_formats?: { format: string; affinity: number }[];
+  /** the same for what things are about */
+  subjects?: { subject: string; affinity: number }[];
+  fewer_subjects?: { subject: string; affinity: number }[];
   /** the share of your recent time per kind of content: Today's places follow it */
   kinds?: { kind: PickKind; share: number; minutes: number }[];
   /** the share of content made for native speakers the lists aim for (0.3–0.8) */

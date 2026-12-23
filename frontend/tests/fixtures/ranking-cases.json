@@ -1,0 +1,7794 @@
+{
+ "items": [
+  {
+   "id": 1,
+   "type": "youtube",
+   "title": "19.11.2026 – Langsam gesprochene Nachrichten a",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 120,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-01T00:00:00Z",
+   "status": "candidate",
+   "value": 1.0
+  },
+  {
+   "id": 2,
+   "type": "youtube",
+   "title": "Extra 08 b",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 217,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-02T00:00:00Z",
+   "status": "candidate",
+   "value": 1.170372
+  },
+  {
+   "id": 3,
+   "type": "podcast_episode",
+   "title": "Folge 12: Die Geschichte Berlins c",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 314,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-03T00:00:00Z",
+   "status": "candidate",
+   "value": 1.331721
+  },
+  {
+   "id": 4,
+   "type": "article",
+   "title": "Deutsch lernen A2 | Im Restaurant d",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 539,
+   "kind": "reading",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-04T00:00:00Z",
+   "status": "candidate",
+   "value": 0.974131
+  },
+  {
+   "id": 5,
+   "type": "youtube",
+   "title": "Interview mit einer Ärztin e",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": 508,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-05T00:00:00Z",
+   "status": "candidate",
+   "value": 1.131047
+  },
+  {
+   "id": 6,
+   "type": "youtube",
+   "title": "Doku: Leben in den Alpen f",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 605,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-06T00:00:00Z",
+   "status": "candidate",
+   "value": 1.279621
+  },
+  {
+   "id": 7,
+   "type": "podcast_episode",
+   "title": "Cocina mexicana en casa g",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 702,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-07T00:00:00Z",
+   "status": "candidate",
+   "value": 0.946779
+  },
+  {
+   "id": 8,
+   "type": "article",
+   "title": "Historia de Roma, parte 3 h",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 991,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-08T00:00:00Z",
+   "status": "candidate",
+   "value": 1.091294
+  },
+  {
+   "id": 9,
+   "type": "youtube",
+   "title": "अध्याय १२ कहानी की शुरुआत a",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 896,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-09T00:00:00Z",
+   "status": "candidate",
+   "value": 1.228096
+  },
+  {
+   "id": 10,
+   "type": "youtube",
+   "title": "2026年11月19日 ニュース b",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 993,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-10T00:00:00Z",
+   "status": "candidate",
+   "value": 0.918294
+  },
+  {
+   "id": 11,
+   "type": "podcast_episode",
+   "title": "日本の歴史 第5回 c",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1090,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-11T00:00:00Z",
+   "status": "candidate",
+   "value": 1.051381
+  },
+  {
+   "id": 12,
+   "type": "article",
+   "title": "Новости 19.11.2026 d",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1443,
+   "kind": "reading",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-12T00:00:00Z",
+   "status": "candidate",
+   "value": 0.759572
+  },
+  {
+   "id": 13,
+   "type": "youtube",
+   "title": "Путешествие по Кавказу e",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1284,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-13T00:00:00Z",
+   "status": "candidate",
+   "value": 0.888982
+  },
+  {
+   "id": 14,
+   "type": "youtube",
+   "title": "Mein Tag als Koch (Vlog) f",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1381,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-14T00:00:00Z",
+   "status": "candidate",
+   "value": 1.011538
+  },
+  {
+   "id": 15,
+   "type": "podcast_episode",
+   "title": "다큐 바다 이야기 3 g",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1478,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-15T00:00:00Z",
+   "status": "candidate",
+   "value": 0.739922
+  },
+  {
+   "id": 16,
+   "type": "article",
+   "title": "الأخبار اليوم h",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1895,
+   "kind": "reading",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-16T00:00:00Z",
+   "status": "candidate",
+   "value": 0.859112
+  },
+  {
+   "id": 17,
+   "type": "youtube",
+   "title": "The most common questions with answers for you a",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1672,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-17T00:00:00Z",
+   "status": "candidate",
+   "value": 0.971964
+  },
+  {
+   "id": 18,
+   "type": "youtube",
+   "title": "Kurz b",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 1769,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-18T00:00:00Z",
+   "status": "candidate",
+   "value": 0.719147
+  },
+  {
+   "id": 19,
+   "type": "podcast_episode",
+   "title": "B1 Prüfung 3 – Hören c",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1866,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-19T00:00:00Z",
+   "status": "candidate",
+   "value": 0.828917
+  },
+  {
+   "id": 20,
+   "type": "article",
+   "title": "Comment faire du pain d",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 200,
+   "kind": "reading",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-20T00:00:00Z",
+   "status": "candidate",
+   "value": 0.932828
+  },
+  {
+   "id": 21,
+   "type": "youtube",
+   "title": "Fußball heute e",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 2060,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-21T00:00:00Z",
+   "status": "candidate",
+   "value": 0.69751
+  },
+  {
+   "id": 22,
+   "type": "youtube",
+   "title": "19.11.2026 – Langsam gesprochene Nachrichten f",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 2157,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-22T00:00:00Z",
+   "status": "candidate",
+   "value": 0.7986
+  },
+  {
+   "id": 23,
+   "type": "podcast_episode",
+   "title": "Extra 08 g",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 2254,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-23T00:00:00Z",
+   "status": "candidate",
+   "value": 0.57695
+  },
+  {
+   "id": 24,
+   "type": "article",
+   "title": "Folge 12: Die Geschichte Berlins h",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 652,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-24T00:00:00Z",
+   "status": "candidate",
+   "value": 0.675246
+  },
+  {
+   "id": 25,
+   "type": "youtube",
+   "title": "Deutsch lernen A2 | Im Restaurant a",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 217,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-25T00:00:00Z",
+   "status": "candidate",
+   "value": 0.768336
+  },
+  {
+   "id": 26,
+   "type": "youtube",
+   "title": "Interview mit einer Ärztin b",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 314,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-26T00:00:00Z",
+   "status": "candidate",
+   "value": 0.562024
+  },
+  {
+   "id": 27,
+   "type": "podcast_episode",
+   "title": "Doku: Leben in den Alpen c",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 411,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-27T00:00:00Z",
+   "status": "candidate",
+   "value": 0.652557
+  },
+  {
+   "id": 28,
+   "type": "article",
+   "title": "Cocina mexicana en casa d",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1104,
+   "kind": "reading",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-28T00:00:00Z",
+   "status": "candidate",
+   "value": 0.738277
+  },
+  {
+   "id": 29,
+   "type": "youtube",
+   "title": "Historia de Roma, parte 3 e",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 605,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-01T00:00:00Z",
+   "status": "candidate",
+   "value": 0.546244
+  },
+  {
+   "id": 30,
+   "type": "youtube",
+   "title": "अध्याय १२ कहानी की शुरुआत f",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 702,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-02T00:00:00Z",
+   "status": "candidate",
+   "value": 0.629622
+  },
+  {
+   "id": 31,
+   "type": "podcast_episode",
+   "title": "2026年11月19日 ニュース g",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 799,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-03T00:00:00Z",
+   "status": "candidate",
+   "value": 0.70855
+  },
+  {
+   "id": 32,
+   "type": "article",
+   "title": "日本の歴史 第5回 h",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1556,
+   "kind": "reading",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-04T00:00:00Z",
+   "status": "candidate",
+   "value": 0.529809
+  },
+  {
+   "id": 33,
+   "type": "youtube",
+   "title": "Новости 19.11.2026 a",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 993,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-05T00:00:00Z",
+   "status": "candidate",
+   "value": 0.606594
+  },
+  {
+   "id": 34,
+   "type": "youtube",
+   "title": "Путешествие по Кавказу b",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1090,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-06T00:00:00Z",
+   "status": "candidate",
+   "value": 0.438235
+  },
+  {
+   "id": 35,
+   "type": "podcast_episode",
+   "title": "Mein Tag als Koch (Vlog) c",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": 1187,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-07T00:00:00Z",
+   "status": "candidate",
+   "value": 0.512898
+  },
+  {
+   "id": 36,
+   "type": "article",
+   "title": "다큐 바다 이야기 3 d",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 2008,
+   "kind": "reading",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-08T00:00:00Z",
+   "status": "candidate",
+   "value": 0.583607
+  },
+  {
+   "id": 37,
+   "type": "youtube",
+   "title": "الأخبار اليوم e",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1381,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-09T00:00:00Z",
+   "status": "candidate",
+   "value": 0.426898
+  },
+  {
+   "id": 38,
+   "type": "youtube",
+   "title": "The most common questions with answers for you f",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1478,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-10T00:00:00Z",
+   "status": "candidate",
+   "value": 0.495664
+  },
+  {
+   "id": 39,
+   "type": "podcast_episode",
+   "title": "Kurz g",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1575,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-11T00:00:00Z",
+   "status": "candidate",
+   "value": 0.560774
+  },
+  {
+   "id": 40,
+   "type": "article",
+   "title": "B1 Prüfung 3 – Hören h",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 313,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-12T00:00:00Z",
+   "status": "candidate",
+   "value": 0.414912
+  },
+  {
+   "id": 41,
+   "type": "youtube",
+   "title": "Comment faire du pain a",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1769,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-13T00:00:00Z",
+   "status": "candidate",
+   "value": 0.478243
+  },
+  {
+   "id": 42,
+   "type": "youtube",
+   "title": "Fußball heute b",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 1866,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-14T00:00:00Z",
+   "status": "candidate",
+   "value": 0.538195
+  },
+  {
+   "id": 43,
+   "type": "podcast_episode",
+   "title": "19.11.2026 – Langsam gesprochene Nachrichten c",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1963,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-15T00:00:00Z",
+   "status": "candidate",
+   "value": 0.402428
+  },
+  {
+   "id": 44,
+   "type": "article",
+   "title": "Extra 08 d",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 765,
+   "kind": "reading",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-16T00:00:00Z",
+   "status": "candidate",
+   "value": 0.460752
+  },
+  {
+   "id": 45,
+   "type": "youtube",
+   "title": "Folge 12: Die Geschichte Berlins e",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 2157,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-17T00:00:00Z",
+   "status": "candidate",
+   "value": 0.332871
+  },
+  {
+   "id": 46,
+   "type": "youtube",
+   "title": "Deutsch lernen A2 | Im Restaurant f",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 2254,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-18T00:00:00Z",
+   "status": "candidate",
+   "value": 0.389583
+  },
+  {
+   "id": 47,
+   "type": "podcast_episode",
+   "title": "Interview mit einer Ärztin g",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 120,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-19T00:00:00Z",
+   "status": "candidate",
+   "value": 0.443291
+  },
+  {
+   "id": 48,
+   "type": "article",
+   "title": "Doku: Leben in den Alpen h",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1217,
+   "kind": "reading",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-20T00:00:00Z",
+   "status": "candidate",
+   "value": 0.32426
+  },
+  {
+   "id": 49,
+   "type": "youtube",
+   "title": "Cocina mexicana en casa a",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 314,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-21T00:00:00Z",
+   "status": "candidate",
+   "value": 0.376493
+  },
+  {
+   "id": 50,
+   "type": "youtube",
+   "title": "Historia de Roma, parte 3 b",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": 411,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-22T00:00:00Z",
+   "status": "candidate",
+   "value": 0.425949
+  },
+  {
+   "id": 51,
+   "type": "podcast_episode",
+   "title": "अध्याय १२ कहानी की शुरुआत c",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 508,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-23T00:00:00Z",
+   "status": "candidate",
+   "value": 0.315155
+  },
+  {
+   "id": 52,
+   "type": "article",
+   "title": "2026年11月19日 ニュース d",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1669,
+   "kind": "reading",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-24T00:00:00Z",
+   "status": "candidate",
+   "value": 0.36326
+  },
+  {
+   "id": 53,
+   "type": "youtube",
+   "title": "日本の歴史 第5回 e",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 702,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-25T00:00:00Z",
+   "status": "candidate",
+   "value": 0.408798
+  },
+  {
+   "id": 54,
+   "type": "youtube",
+   "title": "Новости 19.11.2026 f",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 799,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-26T00:00:00Z",
+   "status": "candidate",
+   "value": 0.305673
+  },
+  {
+   "id": 55,
+   "type": "podcast_episode",
+   "title": "Путешествие по Кавказу g",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 896,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-27T00:00:00Z",
+   "status": "candidate",
+   "value": 0.349974
+  },
+  {
+   "id": 56,
+   "type": "article",
+   "title": "Mein Tag als Koch (Vlog) h",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 2121,
+   "kind": "reading",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-28T00:00:00Z",
+   "status": "candidate",
+   "value": 0.25284
+  },
+  {
+   "id": 57,
+   "type": "youtube",
+   "title": "다큐 바다 이야기 3 a",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 1090,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-01T00:00:00Z",
+   "status": "candidate",
+   "value": 0.295916
+  },
+  {
+   "id": 58,
+   "type": "youtube",
+   "title": "الأخبار اليوم b",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1187,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-02T00:00:00Z",
+   "status": "candidate",
+   "value": 0.336712
+  },
+  {
+   "id": 59,
+   "type": "podcast_episode",
+   "title": "The most common questions with answers for you c",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1284,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-03T00:00:00Z",
+   "status": "candidate",
+   "value": 0.246299
+  },
+  {
+   "id": 60,
+   "type": "article",
+   "title": "Kurz d",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 426,
+   "kind": "reading",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-04T00:00:00Z",
+   "status": "candidate",
+   "value": 0.285973
+  },
+  {
+   "id": 61,
+   "type": "youtube",
+   "title": "B1 Prüfung 3 – Hören e",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1478,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-05T00:00:00Z",
+   "status": "candidate",
+   "value": 0.323539
+  },
+  {
+   "id": 62,
+   "type": "youtube",
+   "title": "Comment faire du pain f",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1575,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-06T00:00:00Z",
+   "status": "candidate",
+   "value": 0.239383
+  },
+  {
+   "id": 63,
+   "type": "podcast_episode",
+   "title": "Fußball heute g",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 1672,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-07T00:00:00Z",
+   "status": "candidate",
+   "value": 0.275922
+  },
+  {
+   "id": 64,
+   "type": "article",
+   "title": "19.11.2026 – Langsam gesprochene Nachrichten h",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 878,
+   "kind": "reading",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-08T00:00:00Z",
+   "status": "candidate",
+   "value": 0.310511
+  },
+  {
+   "id": 65,
+   "type": "youtube",
+   "title": "Extra 08 a",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": 1866,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-09T00:00:00Z",
+   "status": "candidate",
+   "value": 0.232181
+  },
+  {
+   "id": 66,
+   "type": "youtube",
+   "title": "Folge 12: Die Geschichte Berlins b",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1963,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-10T00:00:00Z",
+   "status": "candidate",
+   "value": 0.265831
+  },
+  {
+   "id": 67,
+   "type": "podcast_episode",
+   "title": "Deutsch lernen A2 | Im Restaurant c",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 2060,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-11T00:00:00Z",
+   "status": "candidate",
+   "value": 0.19205
+  },
+  {
+   "id": 68,
+   "type": "article",
+   "title": "Interview mit einer Ärztin d",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1330,
+   "kind": "reading",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-12T00:00:00Z",
+   "status": "candidate",
+   "value": 0.22477
+  },
+  {
+   "id": 69,
+   "type": "youtube",
+   "title": "Doku: Leben in den Alpen e",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 2254,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-13T00:00:00Z",
+   "status": "candidate",
+   "value": 0.255757
+  },
+  {
+   "id": 70,
+   "type": "youtube",
+   "title": "Cocina mexicana en casa f",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 120,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-14T00:00:00Z",
+   "status": "candidate",
+   "value": 0.187082
+  },
+  {
+   "id": 71,
+   "type": "podcast_episode",
+   "title": "Historia de Roma, parte 3 g",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 217,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-15T00:00:00Z",
+   "status": "candidate",
+   "value": 0.217217
+  },
+  {
+   "id": 72,
+   "type": "article",
+   "title": "अध्याय १२ कहानी की शुरुआत h",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1782,
+   "kind": "reading",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-16T00:00:00Z",
+   "status": "candidate",
+   "value": 0.245751
+  },
+  {
+   "id": 73,
+   "type": "youtube",
+   "title": "2026年11月19日 ニュース a",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 411,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-17T00:00:00Z",
+   "status": "candidate",
+   "value": 0.181829
+  },
+  {
+   "id": 74,
+   "type": "youtube",
+   "title": "日本の歴史 第5回 b",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 508,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-18T00:00:00Z",
+   "status": "candidate",
+   "value": 0.209583
+  },
+  {
+   "id": 75,
+   "type": "podcast_episode",
+   "title": "Новости 19.11.2026 c",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 605,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-19T00:00:00Z",
+   "status": "candidate",
+   "value": 0.235856
+  },
+  {
+   "id": 76,
+   "type": "article",
+   "title": "Путешествие по Кавказу d",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 2234,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-20T00:00:00Z",
+   "status": "candidate",
+   "value": 0.176358
+  },
+  {
+   "id": 77,
+   "type": "youtube",
+   "title": "Mein Tag als Koch (Vlog) e",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 799,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-21T00:00:00Z",
+   "status": "candidate",
+   "value": 0.201918
+  },
+  {
+   "id": 78,
+   "type": "youtube",
+   "title": "다큐 바다 이야기 3 f",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 896,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-22T00:00:00Z",
+   "status": "candidate",
+   "value": 0.145876
+  },
+  {
+   "id": 79,
+   "type": "podcast_episode",
+   "title": "الأخبار اليوم g",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 993,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-23T00:00:00Z",
+   "status": "candidate",
+   "value": 0.170729
+  },
+  {
+   "id": 80,
+   "type": "article",
+   "title": "The most common questions with answers for you h",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 539,
+   "kind": "reading",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-24T00:00:00Z",
+   "status": "candidate",
+   "value": 0.194266
+  },
+  {
+   "id": 81,
+   "type": "youtube",
+   "title": "Kurz a",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1187,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-25T00:00:00Z",
+   "status": "candidate",
+   "value": 0.142102
+  },
+  {
+   "id": 82,
+   "type": "youtube",
+   "title": "B1 Prüfung 3 – Hören b",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1284,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-26T00:00:00Z",
+   "status": "candidate",
+   "value": 0.164992
+  },
+  {
+   "id": 83,
+   "type": "podcast_episode",
+   "title": "Comment faire du pain c",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1381,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-27T00:00:00Z",
+   "status": "candidate",
+   "value": 0.186666
+  },
+  {
+   "id": 84,
+   "type": "article",
+   "title": "Fußball heute d",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 991,
+   "kind": "reading",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-28T00:00:00Z",
+   "status": "candidate",
+   "value": 0.138112
+  },
+  {
+   "id": 85,
+   "type": "youtube",
+   "title": "19.11.2026 – Langsam gesprochene Nachrichten e",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 1575,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-01T00:00:00Z",
+   "status": "candidate",
+   "value": 0.159193
+  },
+  {
+   "id": 86,
+   "type": "youtube",
+   "title": "Extra 08 f",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1672,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-02T00:00:00Z",
+   "status": "candidate",
+   "value": 0.179149
+  },
+  {
+   "id": 87,
+   "type": "podcast_episode",
+   "title": "Folge 12: Die Geschichte Berlins g",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 1769,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-03T00:00:00Z",
+   "status": "candidate",
+   "value": 0.133957
+  },
+  {
+   "id": 88,
+   "type": "article",
+   "title": "Deutsch lernen A2 | Im Restaurant h",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1443,
+   "kind": "reading",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-04T00:00:00Z",
+   "status": "candidate",
+   "value": 0.153371
+  },
+  {
+   "id": 89,
+   "type": "youtube",
+   "title": "Interview mit einer Ärztin a",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1963,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-05T00:00:00Z",
+   "status": "candidate",
+   "value": 0.110803
+  },
+  {
+   "id": 90,
+   "type": "youtube",
+   "title": "Doku: Leben in den Alpen b",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 2060,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-06T00:00:00Z",
+   "status": "candidate",
+   "value": 0.129681
+  },
+  {
+   "id": 91,
+   "type": "podcast_episode",
+   "title": "Cocina mexicana en casa c",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 2157,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-07T00:00:00Z",
+   "status": "candidate",
+   "value": 0.147559
+  },
+  {
+   "id": 92,
+   "type": "article",
+   "title": "Historia de Roma, parte 3 d",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1895,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-08T00:00:00Z",
+   "status": "candidate",
+   "value": 0.107937
+  },
+  {
+   "id": 93,
+   "type": "youtube",
+   "title": "अध्याय १२ कहानी की शुरुआत e",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 120,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-09T00:00:00Z",
+   "status": "candidate",
+   "value": 0.125324
+  },
+  {
+   "id": 94,
+   "type": "youtube",
+   "title": "2026年11月19日 ニュース f",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 217,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-10T00:00:00Z",
+   "status": "candidate",
+   "value": 0.141786
+  },
+  {
+   "id": 95,
+   "type": "podcast_episode",
+   "title": "日本の歴史 第5回 g",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": 314,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-11T00:00:00Z",
+   "status": "candidate",
+   "value": 0.104906
+  },
+  {
+   "id": 96,
+   "type": "article",
+   "title": "Новости 19.11.2026 h",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 200,
+   "kind": "reading",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-12T00:00:00Z",
+   "status": "candidate",
+   "value": 0.120919
+  },
+  {
+   "id": 97,
+   "type": "youtube",
+   "title": "Путешествие по Кавказу a",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 508,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-13T00:00:00Z",
+   "status": "candidate",
+   "value": 0.136077
+  },
+  {
+   "id": 98,
+   "type": "youtube",
+   "title": "Mein Tag als Koch (Vlog) b",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 605,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-14T00:00:00Z",
+   "status": "candidate",
+   "value": 0.10175
+  },
+  {
+   "id": 99,
+   "type": "podcast_episode",
+   "title": "다큐 바다 이야기 3 c",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 702,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-15T00:00:00Z",
+   "status": "candidate",
+   "value": 0.116496
+  },
+  {
+   "id": 100,
+   "type": "article",
+   "title": "الأخبار اليوم d",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 652,
+   "kind": "reading",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-16T00:00:00Z",
+   "status": "candidate",
+   "value": 0.084163
+  },
+  {
+   "id": 101,
+   "type": "youtube",
+   "title": "The most common questions with answers for you e",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 896,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-17T00:00:00Z",
+   "status": "candidate",
+   "value": 0.098502
+  },
+  {
+   "id": 102,
+   "type": "youtube",
+   "title": "Kurz f",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 993,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-18T00:00:00Z",
+   "status": "candidate",
+   "value": 0.112082
+  },
+  {
+   "id": 103,
+   "type": "podcast_episode",
+   "title": "B1 Prüfung 3 – Hören g",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1090,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-19T00:00:00Z",
+   "status": "candidate",
+   "value": 0.081986
+  },
+  {
+   "id": 104,
+   "type": "article",
+   "title": "Comment faire du pain h",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1104,
+   "kind": "reading",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-20T00:00:00Z",
+   "status": "candidate",
+   "value": 0.095192
+  },
+  {
+   "id": 105,
+   "type": "youtube",
+   "title": "Fußball heute a",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1284,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-21T00:00:00Z",
+   "status": "candidate",
+   "value": 0.107697
+  },
+  {
+   "id": 106,
+   "type": "youtube",
+   "title": "19.11.2026 – Langsam gesprochene Nachrichten b",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1381,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-22T00:00:00Z",
+   "status": "candidate",
+   "value": 0.079684
+  },
+  {
+   "id": 107,
+   "type": "podcast_episode",
+   "title": "Extra 08 c",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1478,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-23T00:00:00Z",
+   "status": "candidate",
+   "value": 0.091847
+  },
+  {
+   "id": 108,
+   "type": "article",
+   "title": "Folge 12: Die Geschichte Berlins d",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1556,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-24T00:00:00Z",
+   "status": "candidate",
+   "value": 0.10336
+  },
+  {
+   "id": 109,
+   "type": "youtube",
+   "title": "Deutsch lernen A2 | Im Restaurant e",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1672,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-25T00:00:00Z",
+   "status": "candidate",
+   "value": 0.077286
+  },
+  {
+   "id": 110,
+   "type": "youtube",
+   "title": "Interview mit einer Ärztin f",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": 1769,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-26T00:00:00Z",
+   "status": "candidate",
+   "value": 0.088487
+  },
+  {
+   "id": 111,
+   "type": "podcast_episode",
+   "title": "Doku: Leben in den Alpen g",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1866,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-27T00:00:00Z",
+   "status": "candidate",
+   "value": 0.063928
+  },
+  {
+   "id": 112,
+   "type": "article",
+   "title": "Cocina mexicana en casa h",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 2008,
+   "kind": "reading",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-28T00:00:00Z",
+   "status": "candidate",
+   "value": 0.074819
+  },
+  {
+   "id": 113,
+   "type": "youtube",
+   "title": "Historia de Roma, parte 3 a",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 2060,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-01T00:00:00Z",
+   "status": "candidate",
+   "value": 0.085134
+  },
+  {
+   "id": 114,
+   "type": "youtube",
+   "title": "अध्याय १२ कहानी की शुरुआत b",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 2157,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-02T00:00:00Z",
+   "status": "candidate",
+   "value": 0.062274
+  },
+  {
+   "id": 115,
+   "type": "podcast_episode",
+   "title": "2026年11月19日 ニュース c",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 2254,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-03T00:00:00Z",
+   "status": "candidate",
+   "value": 0.072305
+  },
+  {
+   "id": 116,
+   "type": "article",
+   "title": "日本の歴史 第5回 d",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 313,
+   "kind": "reading",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-04T00:00:00Z",
+   "status": "candidate",
+   "value": 0.081803
+  },
+  {
+   "id": 117,
+   "type": "youtube",
+   "title": "Новости 19.11.2026 e",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 217,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-05T00:00:00Z",
+   "status": "candidate",
+   "value": 0.060526
+  },
+  {
+   "id": 118,
+   "type": "youtube",
+   "title": "Путешествие по Кавказу f",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 314,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-06T00:00:00Z",
+   "status": "candidate",
+   "value": 0.069764
+  },
+  {
+   "id": 119,
+   "type": "podcast_episode",
+   "title": "Mein Tag als Koch (Vlog) g",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 411,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-07T00:00:00Z",
+   "status": "candidate",
+   "value": 0.07851
+  },
+  {
+   "id": 120,
+   "type": "article",
+   "title": "다큐 바다 이야기 3 h",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 765,
+   "kind": "reading",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-08T00:00:00Z",
+   "status": "candidate",
+   "value": 0.058705
+  },
+  {
+   "id": 121,
+   "type": "youtube",
+   "title": "الأخبار اليوم a",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 605,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-09T00:00:00Z",
+   "status": "candidate",
+   "value": 0.067213
+  },
+  {
+   "id": 122,
+   "type": "youtube",
+   "title": "The most common questions with answers for you b",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 702,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-10T00:00:00Z",
+   "status": "candidate",
+   "value": 0.048558
+  },
+  {
+   "id": 123,
+   "type": "podcast_episode",
+   "title": "Kurz c",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 799,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-11T00:00:00Z",
+   "status": "candidate",
+   "value": 0.056831
+  },
+  {
+   "id": 124,
+   "type": "article",
+   "title": "B1 Prüfung 3 – Hören d",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1217,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-12T00:00:00Z",
+   "status": "candidate",
+   "value": 0.064665
+  },
+  {
+   "id": 125,
+   "type": "youtube",
+   "title": "Comment faire du pain e",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": 993,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-13T00:00:00Z",
+   "status": "candidate",
+   "value": 0.047302
+  },
+  {
+   "id": 126,
+   "type": "youtube",
+   "title": "Fußball heute f",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1090,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-14T00:00:00Z",
+   "status": "candidate",
+   "value": 0.054921
+  },
+  {
+   "id": 127,
+   "type": "podcast_episode",
+   "title": "19.11.2026 – Langsam gesprochene Nachrichten g",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1187,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-15T00:00:00Z",
+   "status": "candidate",
+   "value": 0.062136
+  },
+  {
+   "id": 128,
+   "type": "article",
+   "title": "Extra 08 h",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 1669,
+   "kind": "reading",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-16T00:00:00Z",
+   "status": "candidate",
+   "value": 0.045974
+  },
+  {
+   "id": 129,
+   "type": "youtube",
+   "title": "Folge 12: Die Geschichte Berlins a",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 1381,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-17T00:00:00Z",
+   "status": "candidate",
+   "value": 0.052991
+  },
+  {
+   "id": 130,
+   "type": "youtube",
+   "title": "Deutsch lernen A2 | Im Restaurant b",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 1478,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-18T00:00:00Z",
+   "status": "candidate",
+   "value": 0.059634
+  },
+  {
+   "id": 131,
+   "type": "podcast_episode",
+   "title": "Interview mit einer Ärztin c",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1575,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-19T00:00:00Z",
+   "status": "candidate",
+   "value": 0.04459
+  },
+  {
+   "id": 132,
+   "type": "article",
+   "title": "Doku: Leben in den Alpen d",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 2121,
+   "kind": "reading",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-20T00:00:00Z",
+   "status": "candidate",
+   "value": 0.051053
+  },
+  {
+   "id": 133,
+   "type": "youtube",
+   "title": "Cocina mexicana en casa e",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1769,
+   "word_count": null,
+   "kind": "video",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-21T00:00:00Z",
+   "status": "candidate",
+   "value": 0.036883
+  },
+  {
+   "id": 134,
+   "type": "youtube",
+   "title": "Historia de Roma, parte 3 f",
+   "creator": "Wikipedia (de)",
+   "site": null,
+   "duration_sec": 1866,
+   "word_count": null,
+   "kind": "video",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-22T00:00:00Z",
+   "status": "candidate",
+   "value": 0.043167
+  },
+  {
+   "id": 135,
+   "type": "podcast_episode",
+   "title": "अध्याय १२ कहानी की शुरुआत g",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 1963,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-23T00:00:00Z",
+   "status": "candidate",
+   "value": 0.049118
+  },
+  {
+   "id": 136,
+   "type": "article",
+   "title": "2026年11月19日 ニュース h",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 426,
+   "kind": "reading",
+   "band": "stretch",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-24T00:00:00Z",
+   "status": "candidate",
+   "value": 0.035929
+  },
+  {
+   "id": 137,
+   "type": "youtube",
+   "title": "日本の歴史 第5回 a",
+   "creator": "Easy German",
+   "site": null,
+   "duration_sec": 2157,
+   "word_count": null,
+   "kind": "video",
+   "band": "too_easy",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-25T00:00:00Z",
+   "status": "candidate",
+   "value": 0.041717
+  },
+  {
+   "id": 138,
+   "type": "youtube",
+   "title": "Новости 19.11.2026 b",
+   "creator": "Der Koch & Söhne",
+   "site": null,
+   "duration_sec": 2254,
+   "word_count": null,
+   "kind": "video",
+   "band": "comfortable",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-26T00:00:00Z",
+   "status": "candidate",
+   "value": 0.047196
+  },
+  {
+   "id": 139,
+   "type": "podcast_episode",
+   "title": "Путешествие по Кавказу c",
+   "creator": "Küchenklassiker",
+   "site": null,
+   "duration_sec": 120,
+   "word_count": null,
+   "kind": "podcast",
+   "band": "too_hard",
+   "origin": "scraper",
+   "estimated": true,
+   "published_at": "2026-11-27T00:00:00Z",
+   "status": "candidate",
+   "value": 0.03492
+  },
+  {
+   "id": 140,
+   "type": "article",
+   "title": "Mein Tag als Koch (Vlog) d",
+   "creator": "Terra Doku",
+   "site": null,
+   "duration_sec": null,
+   "word_count": 878,
+   "kind": "reading",
+   "band": "i_plus_1",
+   "origin": "scraper",
+   "estimated": false,
+   "published_at": "2026-11-28T00:00:00Z",
+   "status": "candidate",
+   "value": 0.04025
+  }
+ ],
+ "labels": [
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|langsamgesprochenenachrichtena",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|extrab",
+    false,
+    8
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    "derkochsöhne|folgediegeschichteberlinsc",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "lesson",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "documentary",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "easygerman|historiaderomaparteh",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "story",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|अधययकहनकशरआतa",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "wikipediade|日本の歴史第回c",
+    false,
+    5
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    "derkochsöhne|новостиd",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "travel",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "vlog",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|다큐바다이야기g",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    "küchenklassiker|prüfunghörenc",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "sport",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "wikipediade|langsamgesprochenenachrichtenf",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    "easygerman|extrag",
+    false,
+    8
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|folgediegeschichteberlinsh",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "lesson",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "interview",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "wikipediade|historiaderomapartee",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "story",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    "küchenklassiker|अधययकहनकशरआतf",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "history",
+   "reach": "challenge",
+   "series": [
+    "easygerman|日本の歴史第回h",
+    false,
+    5
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "derkochsöhne|новостиa",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "travel",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "documentary",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|다큐바다이야기d",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "derkochsöhne|prüfunghörenh",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "sport",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "wikipediade|langsamgesprochenenachrichtenc",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    "wikipediade|extrad",
+    false,
+    8
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|folgediegeschichteberlinse",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "lesson",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "interview",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "terradoku|historiaderomaparteb",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "story",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|अधययकहनकशरआतc",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "history",
+   "reach": "easy",
+   "series": [
+    "easygerman|日本の歴史第回e",
+    false,
+    5
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|новостиf",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "travel",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "vlog",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    "derkochsöhne|다큐바다이야기a",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|prüfunghörene",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "sport",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    "küchenklassiker|langsamgesprochenenachrichtenh",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "terradoku|extraa",
+    false,
+    8
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    "easygerman|folgediegeschichteberlinsb",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "interview",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "documentary",
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "history",
+   "reach": "easy",
+   "series": [
+    "wikipediade|historiaderomaparteg",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "story",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "derkochsöhne|अधययकहनकशरआतh",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "wikipediade|日本の歴史第回b",
+    false,
+    5
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|новостиc",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "travel",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "vlog",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    "derkochsöhne|다큐바다이야기f",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "documentary",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    "wikipediade|prüfunghörenb",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "sport",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    "derkochsöhne|langsamgesprochenenachrichtene",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    "wikipediade|extraf",
+    false,
+    8
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    "derkochsöhne|folgediegeschichteberlinsg",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "lesson",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "interview",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "easygerman|historiaderomaparted",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "story",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "derkochsöhne|अधययकहनकशरआतe",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "terradoku|日本の歴史第回g",
+    false,
+    5
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    "easygerman|новостиh",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "travel",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "vlog",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "documentary",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|다큐바다이야기c",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    "wikipediade|prüfunghöreng",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "sport",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|langsamgesprochenenachrichtenb",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "talk",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    "easygerman|extrac",
+    false,
+    8
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "derkochsöhne|folgediegeschichteberlinsd",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "lesson",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "documentary",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "easygerman|historiaderomapartea",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "story",
+   "subject": null,
+   "reach": "challenge",
+   "series": [
+    "easygerman|अधययकहनकशरआतb",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "history",
+   "reach": "challenge",
+   "series": [
+    "wikipediade|日本の歴史第回d",
+    false,
+    5
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "derkochsöhne|новостиe",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "travel",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "vlog",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|다큐바다이야기h",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "küchenklassiker|prüfunghörend",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "sport",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "news",
+   "subject": null,
+   "reach": null,
+   "series": [
+    "wikipediade|langsamgesprochenenachrichteng",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": "easy",
+   "series": [
+    "easygerman|extrah",
+    false,
+    8
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": null,
+   "reach": null,
+   "series": [
+    "easygerman|folgediegeschichteberlinsa",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": "lesson",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "interview",
+   "subject": null,
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": null,
+   "subject": "history",
+   "reach": null,
+   "series": [
+    "wikipediade|historiaderomapartef",
+    false,
+    3
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "story",
+   "subject": "cooking",
+   "reach": "easy",
+   "series": [
+    "küchenklassiker|अधययकहनकशरआतg",
+    false,
+    12
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "learner",
+   "format": null,
+   "subject": "history",
+   "reach": "easy",
+   "series": [
+    "easygerman|日本の歴史第回a",
+    false,
+    5
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "news",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    "derkochsöhne|новостиb",
+    true,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "talk",
+   "subject": "travel",
+   "reach": "challenge",
+   "series": [
+    null,
+    false,
+    null
+   ]
+  },
+  {
+   "audience": "native",
+   "format": "documentary",
+   "subject": "cooking",
+   "reach": null,
+   "series": [
+    null,
+    false,
+    null
+   ]
+  }
+ ],
+ "mix": {
+  "format": {
+   "": 0.22,
+   "vlog": 0.22,
+   "news": 0.25
+  },
+  "subject": {
+   "": 0.22,
+   "history": 0.308,
+   "cooking": 0.5
+  }
+ },
+ "stay": [
+  3,
+  6,
+  9,
+  2,
+  5,
+  8,
+  11,
+  14,
+  1,
+  4,
+  17,
+  7,
+  20,
+  10,
+  13,
+  16,
+  19,
+  22,
+  25,
+  12,
+  15,
+  28,
+  18,
+  31,
+  21,
+  24,
+  27,
+  30,
+  33,
+  36,
+  23,
+  26,
+  39,
+  29,
+  42,
+  32,
+  35,
+  38,
+  41,
+  44,
+  47,
+  34,
+  37,
+  50,
+  40,
+  53,
+  43,
+  46,
+  49,
+  52,
+  55,
+  58,
+  45,
+  48,
+  61,
+  51,
+  64,
+  54,
+  57,
+  60,
+  63,
+  66,
+  69,
+  56,
+  59,
+  72,
+  62,
+  75,
+  65,
+  68,
+  71,
+  74,
+  77,
+  80,
+  67,
+  70,
+  83,
+  73,
+  86,
+  76,
+  79,
+  82,
+  85,
+  88,
+  91,
+  78,
+  81,
+  94,
+  84,
+  97,
+  87,
+  90,
+  93,
+  96,
+  99,
+  102,
+  89,
+  92,
+  105,
+  95,
+  108,
+  98,
+  101,
+  104,
+  107,
+  110,
+  113,
+  100,
+  103,
+  116,
+  106,
+  119,
+  109,
+  112,
+  115,
+  118,
+  121,
+  124,
+  111,
+  114,
+  127,
+  117,
+  130,
+  120,
+  123,
+  126,
+  129,
+  132,
+  135,
+  122,
+  125,
+  138,
+  128,
+  131,
+  134,
+  137,
+  140,
+  133,
+  136,
+  139
+ ],
+ "held": [],
+ "placed": [
+  3,
+  6,
+  13,
+  4,
+  20,
+  9,
+  10,
+  7,
+  1,
+  5,
+  8,
+  14,
+  12,
+  2,
+  19,
+  50,
+  11,
+  25,
+  16,
+  17,
+  28,
+  35,
+  42,
+  31,
+  22,
+  24,
+  27,
+  49,
+  21,
+  65,
+  43,
+  18,
+  26,
+  15,
+  32,
+  80,
+  23,
+  55,
+  29,
+  30,
+  33,
+  44,
+  46,
+  36,
+  39,
+  95,
+  40,
+  37,
+  34,
+  52,
+  64,
+  47,
+  63,
+  38,
+  110,
+  41,
+  45,
+  85,
+  58,
+  53,
+  48,
+  54,
+  60,
+  59,
+  61,
+  57,
+  56,
+  51,
+  125,
+  72,
+  75,
+  66,
+  71,
+  76,
+  82,
+  70,
+  68,
+  115,
+  140,
+  69,
+  74,
+  79,
+  67,
+  93,
+  62,
+  94,
+  87,
+  77,
+  88,
+  105,
+  73,
+  78,
+  83,
+  91,
+  108,
+  81,
+  86,
+  109,
+  97,
+  102,
+  84,
+  90,
+  100,
+  99,
+  104,
+  124,
+  89,
+  130,
+  96,
+  121,
+  123,
+  92,
+  118,
+  120,
+  101,
+  117,
+  107,
+  139,
+  132,
+  98,
+  116,
+  106,
+  103,
+  138,
+  113,
+  135,
+  112,
+  114,
+  111,
+  136,
+  119,
+  134,
+  127,
+  126,
+  129,
+  131,
+  128,
+  133,
+  122,
+  137
+ ],
+ "composed": [
+  6,
+  11,
+  18,
+  4,
+  20,
+  5,
+  9,
+  13,
+  1,
+  27,
+  8,
+  50,
+  22,
+  14,
+  42,
+  31,
+  2,
+  26,
+  25,
+  49,
+  65,
+  3,
+  17,
+  29,
+  15,
+  40,
+  24,
+  33,
+  34,
+  7,
+  43,
+  38,
+  95,
+  58,
+  72,
+  36,
+  45,
+  16,
+  63,
+  59,
+  47,
+  125,
+  61,
+  52,
+  54,
+  10,
+  70,
+  75,
+  74,
+  51,
+  140,
+  76,
+  67,
+  30,
+  115,
+  68,
+  79,
+  56,
+  83,
+  93,
+  90,
+  23,
+  86,
+  108,
+  77,
+  109,
+  88,
+  84,
+  102,
+  19,
+  120,
+  97,
+  100,
+  81,
+  106,
+  104,
+  99,
+  80,
+  117,
+  124,
+  101,
+  138,
+  92,
+  136,
+  118,
+  39,
+  113,
+  131,
+  127,
+  111,
+  134,
+  126,
+  129,
+  12,
+  133,
+  122,
+  28,
+  21,
+  32,
+  35,
+  41,
+  44,
+  37,
+  53,
+  46,
+  55,
+  48,
+  64,
+  57,
+  60,
+  66,
+  69,
+  62,
+  71,
+  73,
+  82,
+  85,
+  91,
+  78,
+  94,
+  87,
+  96,
+  89,
+  105,
+  98,
+  107,
+  110,
+  103,
+  116,
+  119,
+  112,
+  121,
+  114,
+  130,
+  123,
+  132,
+  135,
+  128,
+  137,
+  139
+ ],
+ "draws": [
+  {
+   "key": "easygerman",
+   "day": "2026-12-23",
+   "a": 1.5,
+   "b": 1.5,
+   "value": 0.05700260196180151
+  },
+  {
+   "key": "easygerman",
+   "day": "2026-12-23",
+   "a": 6.2,
+   "b": 2.1,
+   "value": 0.5264801870891842
+  },
+  {
+   "key": "easygerman",
+   "day": "2026-12-24",
+   "a": 1.5,
+   "b": 1.5,
+   "value": 0.04672125458020404
+  },
+  {
+   "key": "easygerman",
+   "day": "2026-12-24",
+   "a": 6.2,
+   "b": 2.1,
+   "value": 0.5206175103289634
+  },
+  {
+   "key": "küche",
+   "day": "2026-12-23",
+   "a": 1.5,
+   "b": 1.5,
+   "value": -0.44848854029317087
+  },
+  {
+   "key": "küche",
+   "day": "2026-12-23",
+   "a": 6.2,
+   "b": 2.1,
+   "value": 0.238236724223587
+  },
+  {
+   "key": "küche",
+   "day": "2026-12-24",
+   "a": 1.5,
+   "b": 1.5,
+   "value": -0.4500467929779045
+  },
+  {
+   "key": "küche",
+   "day": "2026-12-24",
+   "a": 6.2,
+   "b": 2.1,
+   "value": 0.237348170276106
+  },
+  {
+   "key": "日本語",
+   "day": "2026-12-23",
+   "a": 1.5,
+   "b": 1.5,
+   "value": 0.15910885651964168
+  },
+  {
+   "key": "日本語",
+   "day": "2026-12-23",
+   "a": 6.2,
+   "b": 2.1,
+   "value": 0.5847036809029347
+  },
+  {
+   "key": "日本語",
+   "day": "2026-12-24",
+   "a": 1.5,
+   "b": 1.5,
+   "value": -0.09063017408317497
+  },
+  {
+   "key": "日本語",
+   "day": "2026-12-24",
+   "a": 6.2,
+   "b": 2.1,
+   "value": 0.44229635271014245
+  }
+ ],
+ "signals": [
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 0,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": -0.4
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 400,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 1.0
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 400,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 2,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 1.3
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 100,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 0.0
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 20,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": -0.4
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 20,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "too_hard",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": null
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 0,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": false,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": null
+  },
+  {
+   "item": {
+    "dismissed_by_you": 1,
+    "opinion": null,
+    "seconds": 0,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": -0.5
+  },
+  {
+   "item": {
+    "dismissed_by_you": 1,
+    "opinion": null,
+    "seconds": 0,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": "hard"
+   },
+   "engagement": null
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": "like",
+    "seconds": 0,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 1.3
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": "dislike",
+    "seconds": 0,
+    "marked": 0,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": -1.0
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 0,
+    "marked": 1,
+    "type": "youtube",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 0.4
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 20,
+    "marked": 0,
+    "type": "article",
+    "duration_sec": null,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": -0.3
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 0,
+    "marked": 0,
+    "type": "article",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0.7,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 1.0
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 400,
+    "marked": 0,
+    "type": "article",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 0.5
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 100,
+    "marked": 0,
+    "type": "article",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": null,
+    "dismiss_reason": null
+   },
+   "engagement": 0.0
+  },
+  {
+   "item": {
+    "dismissed_by_you": 0,
+    "opinion": null,
+    "seconds": 10,
+    "marked": 0,
+    "type": "article",
+    "duration_sec": 600,
+    "opened": true,
+    "status": "library",
+    "sessions": 1,
+    "progress": 0,
+    "band": "i_plus_1",
+    "rated": 5,
+    "dismiss_reason": null
+   },
+   "engagement": null
+  }
+ ],
+ "fit": {
+  "rows": [
+   [
+    {
+     "learn": 0.0,
+     "reinforce": 0.0,
+     "recent": 0.0,
+     "series": 1.0,
+     "level": 0.0,
+     "taste": 0.6,
+     "place": 0.0
+    },
+    0.0,
+    1.0
+   ],
+   [
+    {
+     "learn": 0.421,
+     "reinforce": 0.7,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.25,
+     "place": 0.04
+    },
+    0.5,
+    0.993092
+   ],
+   [
+    {
+     "learn": 0.455,
+     "reinforce": 0.4,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.392,
+     "place": 0.08
+    },
+    0.6000000000000001,
+    0.986233
+   ],
+   [
+    {
+     "learn": 0.071,
+     "reinforce": 0.1,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.576,
+     "place": 0.12
+    },
+    0.0,
+    0.97942
+   ],
+   [
+    {
+     "learn": -0.378,
+     "reinforce": 0.8,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.087,
+     "place": 0.16
+    },
+    0.8,
+    0.972655
+   ],
+   [
+    {
+     "learn": -0.479,
+     "reinforce": 0.5,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.503,
+     "place": 0.2
+    },
+    0.0,
+    0.965936
+   ],
+   [
+    {
+     "learn": -0.14,
+     "reinforce": 0.2,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.506,
+     "place": 0.24
+    },
+    0.0,
+    0.959264
+   ],
+   [
+    {
+     "learn": 0.328,
+     "reinforce": 0.9,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.082,
+     "place": 0.28
+    },
+    0.0,
+    0.952638
+   ],
+   [
+    {
+     "learn": 0.495,
+     "reinforce": 0.6,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.575,
+     "place": 0.32
+    },
+    0.0,
+    0.946058
+   ],
+   [
+    {
+     "learn": 0.206,
+     "reinforce": 0.3,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.396,
+     "place": 0.36
+    },
+    0.6000000000000001,
+    0.939523
+   ],
+   [
+    {
+     "learn": -0.272,
+     "reinforce": 0.0,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.245,
+     "place": 0.4
+    },
+    0.0,
+    0.933033
+   ],
+   [
+    {
+     "learn": -0.5,
+     "reinforce": 0.7,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.6,
+     "place": 0.44
+    },
+    0.8,
+    0.926588
+   ],
+   [
+    {
+     "learn": -0.268,
+     "reinforce": 0.4,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.255,
+     "place": 0.48
+    },
+    0.0,
+    0.920188
+   ],
+   [
+    {
+     "learn": 0.21,
+     "reinforce": 0.1,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.388,
+     "place": 0.52
+    },
+    0.0,
+    0.913831
+   ],
+   [
+    {
+     "learn": 0.495,
+     "reinforce": 0.8,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.578,
+     "place": 0.56
+    },
+    0.0,
+    0.907519
+   ],
+   [
+    {
+     "learn": 0.325,
+     "reinforce": 0.5,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.093,
+     "place": 0.6
+    },
+    0.0,
+    0.90125
+   ],
+   [
+    {
+     "learn": -0.144,
+     "reinforce": 0.2,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.501,
+     "place": 0.64
+    },
+    0.0,
+    0.895025
+   ],
+   [
+    {
+     "learn": -0.481,
+     "reinforce": 0.9,
+     "recent": 0.286,
+     "series": 1.0,
+     "level": -0.889,
+     "taste": -0.509,
+     "place": 0.68
+    },
+    0.0,
+    0.888843
+   ],
+   [
+    {
+     "learn": -0.375,
+     "reinforce": 0.6,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.077,
+     "place": 0.72
+    },
+    0.8,
+    0.882703
+   ],
+   [
+    {
+     "learn": 0.075,
+     "reinforce": 0.3,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.573,
+     "place": 0.76
+    },
+    0.0,
+    0.876606
+   ],
+   [
+    {
+     "learn": 0.456,
+     "reinforce": 0.0,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.4,
+     "place": 0.8
+    },
+    0.0,
+    0.870551
+   ],
+   [
+    {
+     "learn": 0.418,
+     "reinforce": 0.7,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.24,
+     "place": 0.84
+    },
+    0.0,
+    0.864537
+   ],
+   [
+    {
+     "learn": -0.004,
+     "reinforce": 0.4,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.6,
+     "place": 0.88
+    },
+    0.0,
+    0.858565
+   ],
+   [
+    {
+     "learn": -0.423,
+     "reinforce": 0.1,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.259,
+     "place": 0.92
+    },
+    0.0,
+    0.852635
+   ],
+   [
+    {
+     "learn": -0.453,
+     "reinforce": 0.8,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.384,
+     "place": 0.96
+    },
+    0.0,
+    0.846745
+   ],
+   [
+    {
+     "learn": -0.066,
+     "reinforce": 0.5,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.579,
+     "place": 0.0
+    },
+    0.0,
+    0.840896
+   ],
+   [
+    {
+     "learn": 0.381,
+     "reinforce": 0.2,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.098,
+     "place": 0.04
+    },
+    0.0,
+    0.835088
+   ],
+   [
+    {
+     "learn": 0.478,
+     "reinforce": 0.9,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.498,
+     "place": 0.08
+    },
+    1.0,
+    0.82932
+   ],
+   [
+    {
+     "learn": 0.135,
+     "reinforce": 0.6,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.512,
+     "place": 0.12
+    },
+    0.0,
+    0.823591
+   ],
+   [
+    {
+     "learn": -0.332,
+     "reinforce": 0.3,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.072,
+     "place": 0.16
+    },
+    0.0,
+    0.817902
+   ],
+   [
+    {
+     "learn": -0.494,
+     "reinforce": 0.0,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.571,
+     "place": 0.2
+    },
+    0.0,
+    0.812252
+   ],
+   [
+    {
+     "learn": -0.202,
+     "reinforce": 0.7,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.404,
+     "place": 0.24
+    },
+    0.0,
+    0.806642
+   ],
+   [
+    {
+     "learn": 0.276,
+     "reinforce": 0.4,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.235,
+     "place": 0.28
+    },
+    0.0,
+    0.80107
+   ],
+   [
+    {
+     "learn": 0.5,
+     "reinforce": 0.1,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.6,
+     "place": 0.32
+    },
+    0.0,
+    0.795536
+   ],
+   [
+    {
+     "learn": 0.265,
+     "reinforce": 0.8,
+     "recent": 0.571,
+     "series": 1.0,
+     "level": -0.778,
+     "taste": 0.264,
+     "place": 0.36
+    },
+    0.0,
+    0.790041
+   ],
+   [
+    {
+     "learn": -0.214,
+     "reinforce": 0.5,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.38,
+     "place": 0.4
+    },
+    0.0,
+    0.784584
+   ],
+   [
+    {
+     "learn": -0.496,
+     "reinforce": 0.2,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.58,
+     "place": 0.44
+    },
+    0.0,
+    0.779165
+   ],
+   [
+    {
+     "learn": -0.322,
+     "reinforce": 0.9,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.103,
+     "place": 0.48
+    },
+    0.6000000000000001,
+    0.773782
+   ],
+   [
+    {
+     "learn": 0.148,
+     "reinforce": 0.6,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.495,
+     "place": 0.52
+    },
+    0.0,
+    0.768438
+   ],
+   [
+    {
+     "learn": 0.482,
+     "reinforce": 0.3,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.515,
+     "place": 0.56
+    },
+    0.0,
+    0.76313
+   ],
+   [
+    {
+     "learn": 0.373,
+     "reinforce": 0.0,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.066,
+     "place": 0.6
+    },
+    0.0,
+    0.757858
+   ],
+   [
+    {
+     "learn": -0.079,
+     "reinforce": 0.7,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.57,
+     "place": 0.64
+    },
+    0.0,
+    0.752623
+   ],
+   [
+    {
+     "learn": -0.458,
+     "reinforce": 0.4,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.408,
+     "place": 0.68
+    },
+    0.0,
+    0.747425
+   ],
+   [
+    {
+     "learn": -0.416,
+     "reinforce": 0.1,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.23,
+     "place": 0.72
+    },
+    0.0,
+    0.742262
+   ],
+   [
+    {
+     "learn": 0.009,
+     "reinforce": 0.8,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.6,
+     "place": 0.76
+    },
+    0.6000000000000001,
+    0.737135
+   ],
+   [
+    {
+     "learn": 0.425,
+     "reinforce": 0.5,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.269,
+     "place": 0.8
+    },
+    0.7000000000000001,
+    0.732043
+   ],
+   [
+    {
+     "learn": 0.451,
+     "reinforce": 0.2,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.376,
+     "place": 0.84
+    },
+    0.8,
+    0.726986
+   ],
+   [
+    {
+     "learn": 0.062,
+     "reinforce": 0.9,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.582,
+     "place": 0.88
+    },
+    0.9,
+    0.721965
+   ],
+   [
+    {
+     "learn": -0.384,
+     "reinforce": 0.6,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.108,
+     "place": 0.92
+    },
+    1.0,
+    0.716978
+   ],
+   [
+    {
+     "learn": -0.477,
+     "reinforce": 0.3,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.492,
+     "place": 0.96
+    },
+    0.0,
+    0.712025
+   ],
+   [
+    {
+     "learn": -0.131,
+     "reinforce": 0.0,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.517,
+     "place": 0.0
+    },
+    0.0,
+    0.707107
+   ],
+   [
+    {
+     "learn": 0.335,
+     "reinforce": 0.7,
+     "recent": 0.857,
+     "series": 1.0,
+     "level": -0.667,
+     "taste": 0.061,
+     "place": 0.04
+    },
+    0.6000000000000001,
+    0.702222
+   ],
+   [
+    {
+     "learn": 0.493,
+     "reinforce": 0.4,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.568,
+     "place": 0.08
+    },
+    0.0,
+    0.697372
+   ],
+   [
+    {
+     "learn": 0.198,
+     "reinforce": 0.1,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.412,
+     "place": 0.12
+    },
+    0.0,
+    0.692555
+   ],
+   [
+    {
+     "learn": -0.279,
+     "reinforce": 0.8,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.225,
+     "place": 0.16
+    },
+    0.9,
+    0.687771
+   ],
+   [
+    {
+     "learn": -0.5,
+     "reinforce": 0.5,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.599,
+     "place": 0.2
+    },
+    1.0,
+    0.68302
+   ],
+   [
+    {
+     "learn": -0.261,
+     "reinforce": 0.2,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.274,
+     "place": 0.24
+    },
+    0.0,
+    0.678302
+   ],
+   [
+    {
+     "learn": 0.218,
+     "reinforce": 0.9,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.372,
+     "place": 0.28
+    },
+    0.5,
+    0.673617
+   ],
+   [
+    {
+     "learn": 0.496,
+     "reinforce": 0.6,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.583,
+     "place": 0.32
+    },
+    0.6000000000000001,
+    0.668964
+   ],
+   [
+    {
+     "learn": 0.318,
+     "reinforce": 0.3,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.113,
+     "place": 0.36
+    },
+    0.0,
+    0.664343
+   ],
+   [
+    {
+     "learn": -0.152,
+     "reinforce": 0.0,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.489,
+     "place": 0.4
+    },
+    0.0,
+    0.659754
+   ],
+   [
+    {
+     "learn": -0.483,
+     "reinforce": 0.7,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.52,
+     "place": 0.44
+    },
+    0.0,
+    0.655197
+   ],
+   [
+    {
+     "learn": -0.37,
+     "reinforce": 0.4,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.056,
+     "place": 0.48
+    },
+    0.0,
+    0.650671
+   ],
+   [
+    {
+     "learn": 0.084,
+     "reinforce": 0.1,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.566,
+     "place": 0.52
+    },
+    0.0,
+    0.646176
+   ],
+   [
+    {
+     "learn": 0.46,
+     "reinforce": 0.8,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.416,
+     "place": 0.56
+    },
+    0.5,
+    0.641713
+   ],
+   [
+    {
+     "learn": 0.413,
+     "reinforce": 0.5,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.22,
+     "place": 0.6
+    },
+    0.6000000000000001,
+    0.63728
+   ],
+   [
+    {
+     "learn": -0.013,
+     "reinforce": 0.2,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.599,
+     "place": 0.64
+    },
+    0.0,
+    0.632878
+   ],
+   [
+    {
+     "learn": -0.428,
+     "reinforce": 0.9,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.278,
+     "place": 0.68
+    },
+    0.8,
+    0.628507
+   ],
+   [
+    {
+     "learn": -0.449,
+     "reinforce": 0.6,
+     "recent": 0.143,
+     "series": 1.0,
+     "level": -0.556,
+     "taste": -0.368,
+     "place": 0.72
+    },
+    0.0,
+    0.624165
+   ],
+   [
+    {
+     "learn": -0.057,
+     "reinforce": 0.3,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.584,
+     "place": 0.76
+    },
+    0.0,
+    0.619854
+   ],
+   [
+    {
+     "learn": 0.387,
+     "reinforce": 0.0,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.119,
+     "place": 0.8
+    },
+    0.0,
+    0.615572
+   ],
+   [
+    {
+     "learn": 0.476,
+     "reinforce": 0.7,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.485,
+     "place": 0.84
+    },
+    0.0,
+    0.61132
+   ],
+   [
+    {
+     "learn": 0.127,
+     "reinforce": 0.4,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.523,
+     "place": 0.88
+    },
+    0.6000000000000001,
+    0.607097
+   ],
+   [
+    {
+     "learn": -0.338,
+     "reinforce": 0.1,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.05,
+     "place": 0.92
+    },
+    0.0,
+    0.602904
+   ],
+   [
+    {
+     "learn": -0.493,
+     "reinforce": 0.8,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.565,
+     "place": 0.96
+    },
+    0.8,
+    0.598739
+   ],
+   [
+    {
+     "learn": -0.194,
+     "reinforce": 0.5,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.42,
+     "place": 0.0
+    },
+    0.0,
+    0.594604
+   ],
+   [
+    {
+     "learn": 0.283,
+     "reinforce": 0.2,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.215,
+     "place": 0.04
+    },
+    0.0,
+    0.590496
+   ],
+   [
+    {
+     "learn": 0.5,
+     "reinforce": 0.9,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.599,
+     "place": 0.08
+    },
+    0.0,
+    0.586417
+   ],
+   [
+    {
+     "learn": 0.257,
+     "reinforce": 0.6,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.283,
+     "place": 0.12
+    },
+    0.0,
+    0.582367
+   ],
+   [
+    {
+     "learn": -0.222,
+     "reinforce": 0.3,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.363,
+     "place": 0.16
+    },
+    0.0,
+    0.578344
+   ],
+   [
+    {
+     "learn": -0.497,
+     "reinforce": 0.0,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.585,
+     "place": 0.2
+    },
+    0.0,
+    0.574349
+   ],
+   [
+    {
+     "learn": -0.315,
+     "reinforce": 0.7,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.124,
+     "place": 0.24
+    },
+    0.8,
+    0.570382
+   ],
+   [
+    {
+     "learn": 0.157,
+     "reinforce": 0.4,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.482,
+     "place": 0.28
+    },
+    0.0,
+    0.566442
+   ],
+   [
+    {
+     "learn": 0.484,
+     "reinforce": 0.1,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.525,
+     "place": 0.32
+    },
+    0.0,
+    0.562529
+   ],
+   [
+    {
+     "learn": 0.367,
+     "reinforce": 0.8,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.045,
+     "place": 0.36
+    },
+    0.0,
+    0.558644
+   ],
+   [
+    {
+     "learn": -0.088,
+     "reinforce": 0.5,
+     "recent": 0.429,
+     "series": 1.0,
+     "level": -0.444,
+     "taste": 0.563,
+     "place": 0.4
+    },
+    0.0,
+    0.554785
+   ],
+   [
+    {
+     "learn": -0.462,
+     "reinforce": 0.2,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.423,
+     "place": 0.44
+    },
+    0.0,
+    0.550953
+   ],
+   [
+    {
+     "learn": -0.411,
+     "reinforce": 0.9,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.21,
+     "place": 0.48
+    },
+    0.0,
+    0.547147
+   ],
+   [
+    {
+     "learn": 0.018,
+     "reinforce": 0.6,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.598,
+     "place": 0.52
+    },
+    0.0,
+    0.543367
+   ],
+   [
+    {
+     "learn": 0.43,
+     "reinforce": 0.3,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.288,
+     "place": 0.56
+    },
+    0.0,
+    0.539614
+   ],
+   [
+    {
+     "learn": 0.447,
+     "reinforce": 0.0,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.359,
+     "place": 0.6
+    },
+    0.0,
+    0.535887
+   ],
+   [
+    {
+     "learn": 0.053,
+     "reinforce": 0.7,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.587,
+     "place": 0.64
+    },
+    0.0,
+    0.532185
+   ],
+   [
+    {
+     "learn": -0.39,
+     "reinforce": 0.4,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.129,
+     "place": 0.68
+    },
+    0.0,
+    0.528509
+   ],
+   [
+    {
+     "learn": -0.474,
+     "reinforce": 0.1,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.479,
+     "place": 0.72
+    },
+    0.0,
+    0.524858
+   ],
+   [
+    {
+     "learn": -0.123,
+     "reinforce": 0.8,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.528,
+     "place": 0.76
+    },
+    0.0,
+    0.521233
+   ],
+   [
+    {
+     "learn": 0.342,
+     "reinforce": 0.5,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.04,
+     "place": 0.8
+    },
+    0.0,
+    0.517632
+   ],
+   [
+    {
+     "learn": 0.492,
+     "reinforce": 0.2,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.561,
+     "place": 0.84
+    },
+    0.0,
+    0.514057
+   ],
+   [
+    {
+     "learn": 0.19,
+     "reinforce": 0.9,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.427,
+     "place": 0.88
+    },
+    0.0,
+    0.510506
+   ],
+   [
+    {
+     "learn": -0.287,
+     "reinforce": 0.6,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.205,
+     "place": 0.92
+    },
+    0.0,
+    0.50698
+   ],
+   [
+    {
+     "learn": -0.5,
+     "reinforce": 0.3,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.598,
+     "place": 0.96
+    },
+    0.0,
+    0.503478
+   ],
+   [
+    {
+     "learn": -0.253,
+     "reinforce": 0.0,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.292,
+     "place": 0.0
+    },
+    0.0,
+    0.5
+   ],
+   [
+    {
+     "learn": 0.226,
+     "reinforce": 0.7,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.355,
+     "place": 0.04
+    },
+    0.7000000000000001,
+    0.496546
+   ],
+   [
+    {
+     "learn": 0.497,
+     "reinforce": 0.4,
+     "recent": 0.714,
+     "series": 1.0,
+     "level": -0.333,
+     "taste": -0.588,
+     "place": 0.08
+    },
+    0.8,
+    0.493116
+   ],
+   [
+    {
+     "learn": 0.311,
+     "reinforce": 0.1,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.134,
+     "place": 0.12
+    },
+    0.0,
+    0.48971
+   ],
+   [
+    {
+     "learn": -0.161,
+     "reinforce": 0.8,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.476,
+     "place": 0.16
+    },
+    1.0,
+    0.486327
+   ],
+   [
+    {
+     "learn": -0.485,
+     "reinforce": 0.5,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.53,
+     "place": 0.2
+    },
+    0.0,
+    0.482968
+   ],
+   [
+    {
+     "learn": -0.364,
+     "reinforce": 0.2,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.034,
+     "place": 0.24
+    },
+    0.0,
+    0.479632
+   ],
+   [
+    {
+     "learn": 0.092,
+     "reinforce": 0.9,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.559,
+     "place": 0.28
+    },
+    0.6000000000000001,
+    0.476319
+   ],
+   [
+    {
+     "learn": 0.463,
+     "reinforce": 0.6,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.431,
+     "place": 0.32
+    },
+    0.7000000000000001,
+    0.473029
+   ],
+   [
+    {
+     "learn": 0.408,
+     "reinforce": 0.3,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.2,
+     "place": 0.36
+    },
+    0.8,
+    0.469761
+   ],
+   [
+    {
+     "learn": -0.022,
+     "reinforce": 0.0,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.598,
+     "place": 0.4
+    },
+    0.0,
+    0.466516
+   ],
+   [
+    {
+     "learn": -0.432,
+     "reinforce": 0.7,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.297,
+     "place": 0.44
+    },
+    1.0,
+    0.463294
+   ],
+   [
+    {
+     "learn": -0.445,
+     "reinforce": 0.4,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.351,
+     "place": 0.48
+    },
+    0.0,
+    0.460094
+   ],
+   [
+    {
+     "learn": -0.049,
+     "reinforce": 0.1,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.589,
+     "place": 0.52
+    },
+    0.0,
+    0.456916
+   ],
+   [
+    {
+     "learn": 0.392,
+     "reinforce": 0.8,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.139,
+     "place": 0.56
+    },
+    0.6000000000000001,
+    0.45376
+   ],
+   [
+    {
+     "learn": 0.473,
+     "reinforce": 0.5,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.473,
+     "place": 0.6
+    },
+    0.0,
+    0.450625
+   ],
+   [
+    {
+     "learn": 0.118,
+     "reinforce": 0.2,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.533,
+     "place": 0.64
+    },
+    0.0,
+    0.447513
+   ],
+   [
+    {
+     "learn": -0.345,
+     "reinforce": 0.9,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.029,
+     "place": 0.68
+    },
+    0.9,
+    0.444421
+   ],
+   [
+    {
+     "learn": -0.491,
+     "reinforce": 0.6,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.557,
+     "place": 0.72
+    },
+    1.0,
+    0.441351
+   ],
+   [
+    {
+     "learn": -0.186,
+     "reinforce": 0.3,
+     "recent": 0.0,
+     "series": 1.0,
+     "level": -0.222,
+     "taste": 0.434,
+     "place": 0.76
+    },
+    0.0,
+    0.438303
+   ],
+   [
+    {
+     "learn": 0.29,
+     "reinforce": 0.0,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.195,
+     "place": 0.8
+    },
+    0.0,
+    0.435275
+   ],
+   [
+    {
+     "learn": 0.499,
+     "reinforce": 0.7,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.597,
+     "place": 0.84
+    },
+    0.6000000000000001,
+    0.432269
+   ],
+   [
+    {
+     "learn": 0.249,
+     "reinforce": 0.4,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.302,
+     "place": 0.88
+    },
+    0.0,
+    0.429283
+   ],
+   [
+    {
+     "learn": -0.23,
+     "reinforce": 0.1,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.346,
+     "place": 0.92
+    },
+    0.0,
+    0.426317
+   ],
+   [
+    {
+     "learn": -0.498,
+     "reinforce": 0.8,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.59,
+     "place": 0.96
+    },
+    0.0,
+    0.423373
+   ],
+   [
+    {
+     "learn": -0.308,
+     "reinforce": 0.5,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.145,
+     "place": 0.0
+    },
+    0.0,
+    0.420448
+   ],
+   [
+    {
+     "learn": 0.165,
+     "reinforce": 0.2,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.469,
+     "place": 0.04
+    },
+    0.0,
+    0.417544
+   ],
+   [
+    {
+     "learn": 0.486,
+     "reinforce": 0.9,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.535,
+     "place": 0.08
+    },
+    0.5,
+    0.41466
+   ],
+   [
+    {
+     "learn": 0.361,
+     "reinforce": 0.6,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.024,
+     "place": 0.12
+    },
+    0.6000000000000001,
+    0.411796
+   ],
+   [
+    {
+     "learn": -0.097,
+     "reinforce": 0.3,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.555,
+     "place": 0.16
+    },
+    0.0,
+    0.408951
+   ],
+   [
+    {
+     "learn": -0.465,
+     "reinforce": 0.0,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.438,
+     "place": 0.2
+    },
+    0.0,
+    0.406126
+   ],
+   [
+    {
+     "learn": -0.406,
+     "reinforce": 0.7,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.19,
+     "place": 0.24
+    },
+    0.0,
+    0.403321
+   ],
+   [
+    {
+     "learn": 0.027,
+     "reinforce": 0.4,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.597,
+     "place": 0.28
+    },
+    0.0,
+    0.400535
+   ],
+   [
+    {
+     "learn": 0.434,
+     "reinforce": 0.1,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.306,
+     "place": 0.32
+    },
+    0.0,
+    0.397768
+   ],
+   [
+    {
+     "learn": 0.443,
+     "reinforce": 0.8,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.342,
+     "place": 0.36
+    },
+    0.0,
+    0.395021
+   ],
+   [
+    {
+     "learn": 0.044,
+     "reinforce": 0.5,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.591,
+     "place": 0.4
+    },
+    0.6000000000000001,
+    0.392292
+   ],
+   [
+    {
+     "learn": -0.395,
+     "reinforce": 0.2,
+     "recent": 0.286,
+     "series": 1.0,
+     "level": -0.111,
+     "taste": -0.15,
+     "place": 0.44
+    },
+    0.0,
+    0.389582
+   ],
+   [
+    {
+     "learn": -0.471,
+     "reinforce": 0.9,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.466,
+     "place": 0.48
+    },
+    0.8,
+    0.386891
+   ],
+   [
+    {
+     "learn": -0.114,
+     "reinforce": 0.6,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.538,
+     "place": 0.52
+    },
+    0.0,
+    0.384219
+   ],
+   [
+    {
+     "learn": 0.348,
+     "reinforce": 0.3,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.019,
+     "place": 0.56
+    },
+    0.0,
+    0.381565
+   ],
+   [
+    {
+     "learn": 0.49,
+     "reinforce": 0.0,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.553,
+     "place": 0.6
+    },
+    0.0,
+    0.378929
+   ],
+   [
+    {
+     "learn": 0.182,
+     "reinforce": 0.7,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.442,
+     "place": 0.64
+    },
+    0.0,
+    0.376312
+   ],
+   [
+    {
+     "learn": -0.294,
+     "reinforce": 0.4,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.185,
+     "place": 0.68
+    },
+    0.0,
+    0.373712
+   ],
+   [
+    {
+     "learn": -0.499,
+     "reinforce": 0.1,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.596,
+     "place": 0.72
+    },
+    0.0,
+    0.371131
+   ],
+   [
+    {
+     "learn": -0.246,
+     "reinforce": 0.8,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.311,
+     "place": 0.76
+    },
+    0.8,
+    0.368567
+   ],
+   [
+    {
+     "learn": 0.234,
+     "reinforce": 0.5,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.337,
+     "place": 0.8
+    },
+    0.0,
+    0.366021
+   ],
+   [
+    {
+     "learn": 0.498,
+     "reinforce": 0.2,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.592,
+     "place": 0.84
+    },
+    0.0,
+    0.363493
+   ],
+   [
+    {
+     "learn": 0.305,
+     "reinforce": 0.9,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.155,
+     "place": 0.88
+    },
+    0.0,
+    0.360982
+   ],
+   [
+    {
+     "learn": -0.169,
+     "reinforce": 0.6,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.463,
+     "place": 0.92
+    },
+    0.0,
+    0.358489
+   ],
+   [
+    {
+     "learn": -0.487,
+     "reinforce": 0.3,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.54,
+     "place": 0.96
+    },
+    0.0,
+    0.356013
+   ],
+   [
+    {
+     "learn": -0.357,
+     "reinforce": 0.0,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.013,
+     "place": 0.0
+    },
+    0.0,
+    0.353553
+   ],
+   [
+    {
+     "learn": 0.101,
+     "reinforce": 0.7,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.551,
+     "place": 0.04
+    },
+    0.0,
+    0.351111
+   ],
+   [
+    {
+     "learn": 0.467,
+     "reinforce": 0.4,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.445,
+     "place": 0.08
+    },
+    0.0,
+    0.348686
+   ],
+   [
+    {
+     "learn": 0.403,
+     "reinforce": 0.1,
+     "recent": 0.571,
+     "series": 1.0,
+     "level": 0.0,
+     "taste": -0.18,
+     "place": 0.12
+    },
+    0.0,
+    0.346277
+   ],
+   [
+    {
+     "learn": -0.031,
+     "reinforce": 0.8,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.595,
+     "place": 0.16
+    },
+    0.0,
+    0.343885
+   ],
+   [
+    {
+     "learn": -0.437,
+     "reinforce": 0.5,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.315,
+     "place": 0.2
+    },
+    0.0,
+    0.34151
+   ],
+   [
+    {
+     "learn": -0.441,
+     "reinforce": 0.2,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.333,
+     "place": 0.24
+    },
+    0.0,
+    0.339151
+   ],
+   [
+    {
+     "learn": -0.04,
+     "reinforce": 0.9,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.592,
+     "place": 0.28
+    },
+    0.0,
+    0.336808
+   ],
+   [
+    {
+     "learn": 0.398,
+     "reinforce": 0.6,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.16,
+     "place": 0.32
+    },
+    0.8,
+    0.334482
+   ],
+   [
+    {
+     "learn": 0.47,
+     "reinforce": 0.3,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.459,
+     "place": 0.36
+    },
+    0.0,
+    0.332171
+   ],
+   [
+    {
+     "learn": 0.11,
+     "reinforce": 0.0,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.542,
+     "place": 0.4
+    },
+    0.0,
+    0.329877
+   ],
+   [
+    {
+     "learn": -0.351,
+     "reinforce": 0.7,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.008,
+     "place": 0.44
+    },
+    0.0,
+    0.327598
+   ],
+   [
+    {
+     "learn": -0.489,
+     "reinforce": 0.4,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.549,
+     "place": 0.48
+    },
+    0.5,
+    0.325335
+   ],
+   [
+    {
+     "learn": -0.177,
+     "reinforce": 0.1,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.449,
+     "place": 0.52
+    },
+    0.6000000000000001,
+    0.323088
+   ],
+   [
+    {
+     "learn": 0.297,
+     "reinforce": 0.8,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.175,
+     "place": 0.56
+    },
+    0.7000000000000001,
+    0.320856
+   ],
+   [
+    {
+     "learn": 0.499,
+     "reinforce": 0.5,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.595,
+     "place": 0.6
+    },
+    0.8,
+    0.31864
+   ],
+   [
+    {
+     "learn": 0.242,
+     "reinforce": 0.2,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.32,
+     "place": 0.64
+    },
+    0.0,
+    0.316439
+   ],
+   [
+    {
+     "learn": -0.238,
+     "reinforce": 0.9,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.329,
+     "place": 0.68
+    },
+    1.0,
+    0.314253
+   ],
+   [
+    {
+     "learn": -0.499,
+     "reinforce": 0.6,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.593,
+     "place": 0.72
+    },
+    0.0,
+    0.312083
+   ],
+   [
+    {
+     "learn": -0.301,
+     "reinforce": 0.3,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.165,
+     "place": 0.76
+    },
+    0.0,
+    0.309927
+   ],
+   [
+    {
+     "learn": 0.173,
+     "reinforce": 0.0,
+     "recent": 0.857,
+     "series": 1.0,
+     "level": -0.889,
+     "taste": 0.456,
+     "place": 0.8
+    },
+    0.0,
+    0.307786
+   ],
+   [
+    {
+     "learn": 0.488,
+     "reinforce": 0.7,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.544,
+     "place": 0.84
+    },
+    0.7000000000000001,
+    0.30566
+   ],
+   [
+    {
+     "learn": 0.354,
+     "reinforce": 0.4,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.003,
+     "place": 0.88
+    },
+    0.8,
+    0.303549
+   ],
+   [
+    {
+     "learn": -0.105,
+     "reinforce": 0.1,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.547,
+     "place": 0.92
+    },
+    0.0,
+    0.301452
+   ],
+   [
+    {
+     "learn": -0.468,
+     "reinforce": 0.8,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.452,
+     "place": 0.96
+    },
+    1.0,
+    0.29937
+   ],
+   [
+    {
+     "learn": -0.401,
+     "reinforce": 0.5,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.17,
+     "place": 0.0
+    },
+    0.0,
+    0.297302
+   ],
+   [
+    {
+     "learn": 0.035,
+     "reinforce": 0.2,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.594,
+     "place": 0.04
+    },
+    0.0,
+    0.295248
+   ],
+   [
+    {
+     "learn": 0.439,
+     "reinforce": 0.9,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.324,
+     "place": 0.08
+    },
+    0.6000000000000001,
+    0.293209
+   ],
+   [
+    {
+     "learn": 0.439,
+     "reinforce": 0.6,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.324,
+     "place": 0.12
+    },
+    0.0,
+    0.291183
+   ],
+   [
+    {
+     "learn": 0.035,
+     "reinforce": 0.3,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.594,
+     "place": 0.16
+    },
+    0.0,
+    0.289172
+   ],
+   [
+    {
+     "learn": -0.401,
+     "reinforce": 0.0,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.17,
+     "place": 0.2
+    },
+    0.0,
+    0.287175
+   ],
+   [
+    {
+     "learn": -0.468,
+     "reinforce": 0.7,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.452,
+     "place": 0.24
+    },
+    1.0,
+    0.285191
+   ],
+   [
+    {
+     "learn": -0.105,
+     "reinforce": 0.4,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.547,
+     "place": 0.28
+    },
+    0.0,
+    0.283221
+   ],
+   [
+    {
+     "learn": 0.354,
+     "reinforce": 0.1,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.003,
+     "place": 0.32
+    },
+    0.0,
+    0.281265
+   ],
+   [
+    {
+     "learn": 0.488,
+     "reinforce": 0.8,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.544,
+     "place": 0.36
+    },
+    0.6000000000000001,
+    0.279322
+   ],
+   [
+    {
+     "learn": 0.173,
+     "reinforce": 0.5,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.456,
+     "place": 0.4
+    },
+    0.0,
+    0.277392
+   ],
+   [
+    {
+     "learn": -0.301,
+     "reinforce": 0.2,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.165,
+     "place": 0.44
+    },
+    0.0,
+    0.275476
+   ],
+   [
+    {
+     "learn": -0.499,
+     "reinforce": 0.9,
+     "recent": 0.143,
+     "series": 1.0,
+     "level": -0.778,
+     "taste": -0.593,
+     "place": 0.48
+    },
+    0.0,
+    0.273573
+   ],
+   [
+    {
+     "learn": -0.238,
+     "reinforce": 0.6,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.329,
+     "place": 0.52
+    },
+    0.0,
+    0.271684
+   ],
+   [
+    {
+     "learn": 0.242,
+     "reinforce": 0.3,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.32,
+     "place": 0.56
+    },
+    0.0,
+    0.269807
+   ],
+   [
+    {
+     "learn": 0.499,
+     "reinforce": 0.0,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.595,
+     "place": 0.6
+    },
+    0.0,
+    0.267943
+   ],
+   [
+    {
+     "learn": 0.297,
+     "reinforce": 0.7,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.175,
+     "place": 0.64
+    },
+    0.6000000000000001,
+    0.266093
+   ],
+   [
+    {
+     "learn": -0.177,
+     "reinforce": 0.4,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.449,
+     "place": 0.68
+    },
+    0.0,
+    0.264255
+   ],
+   [
+    {
+     "learn": -0.489,
+     "reinforce": 0.1,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.549,
+     "place": 0.72
+    },
+    0.0,
+    0.262429
+   ],
+   [
+    {
+     "learn": -0.351,
+     "reinforce": 0.8,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.008,
+     "place": 0.76
+    },
+    0.0,
+    0.260616
+   ],
+   [
+    {
+     "learn": 0.11,
+     "reinforce": 0.5,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.542,
+     "place": 0.8
+    },
+    0.0,
+    0.258816
+   ],
+   [
+    {
+     "learn": 0.47,
+     "reinforce": 0.2,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.459,
+     "place": 0.84
+    },
+    0.0,
+    0.257028
+   ],
+   [
+    {
+     "learn": 0.398,
+     "reinforce": 0.9,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.16,
+     "place": 0.88
+    },
+    0.0,
+    0.255253
+   ],
+   [
+    {
+     "learn": -0.04,
+     "reinforce": 0.6,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.592,
+     "place": 0.92
+    },
+    0.6000000000000001,
+    0.25349
+   ],
+   [
+    {
+     "learn": -0.441,
+     "reinforce": 0.3,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": -0.333,
+     "place": 0.96
+    },
+    0.0,
+    0.251739
+   ],
+   [
+    {
+     "learn": -0.437,
+     "reinforce": 0.0,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.315,
+     "place": 0.0
+    },
+    0.0,
+    0.25
+   ],
+   [
+    {
+     "learn": -0.031,
+     "reinforce": 0.7,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.595,
+     "place": 0.04
+    },
+    0.0,
+    0.248273
+   ],
+   [
+    {
+     "learn": 0.403,
+     "reinforce": 0.4,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": -0.18,
+     "place": 0.08
+    },
+    0.0,
+    0.246558
+   ],
+   [
+    {
+     "learn": 0.467,
+     "reinforce": 0.1,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.445,
+     "place": 0.12
+    },
+    0.0,
+    0.244855
+   ],
+   [
+    {
+     "learn": 0.101,
+     "reinforce": 0.8,
+     "recent": 0.429,
+     "series": 1.0,
+     "level": -0.667,
+     "taste": 0.551,
+     "place": 0.16
+    },
+    0.0,
+    0.243164
+   ],
+   [
+    {
+     "learn": -0.357,
+     "reinforce": 0.5,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": -0.013,
+     "place": 0.2
+    },
+    0.0,
+    0.241484
+   ],
+   [
+    {
+     "learn": -0.487,
+     "reinforce": 0.2,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.54,
+     "place": 0.24
+    },
+    0.0,
+    0.239816
+   ],
+   [
+    {
+     "learn": -0.169,
+     "reinforce": 0.9,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.463,
+     "place": 0.28
+    },
+    0.8,
+    0.238159
+   ],
+   [
+    {
+     "learn": 0.305,
+     "reinforce": 0.6,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.155,
+     "place": 0.32
+    },
+    0.0,
+    0.236514
+   ],
+   [
+    {
+     "learn": 0.498,
+     "reinforce": 0.3,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.592,
+     "place": 0.36
+    },
+    0.0,
+    0.234881
+   ],
+   [
+    {
+     "learn": 0.234,
+     "reinforce": 0.0,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": 0.337,
+     "place": 0.4
+    },
+    0.0,
+    0.233258
+   ],
+   [
+    {
+     "learn": -0.246,
+     "reinforce": 0.7,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.311,
+     "place": 0.44
+    },
+    0.0,
+    0.231647
+   ],
+   [
+    {
+     "learn": -0.499,
+     "reinforce": 0.4,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": -0.596,
+     "place": 0.48
+    },
+    0.0,
+    0.230047
+   ],
+   [
+    {
+     "learn": -0.294,
+     "reinforce": 0.1,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": 0.185,
+     "place": 0.52
+    },
+    0.0,
+    0.228458
+   ],
+   [
+    {
+     "learn": 0.182,
+     "reinforce": 0.8,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.442,
+     "place": 0.56
+    },
+    0.0,
+    0.22688
+   ],
+   [
+    {
+     "learn": 0.49,
+     "reinforce": 0.5,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.553,
+     "place": 0.6
+    },
+    0.0,
+    0.225313
+   ],
+   [
+    {
+     "learn": 0.348,
+     "reinforce": 0.2,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": 0.019,
+     "place": 0.64
+    },
+    1.0,
+    0.223756
+   ],
+   [
+    {
+     "learn": -0.114,
+     "reinforce": 0.9,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.538,
+     "place": 0.68
+    },
+    0.4,
+    0.222211
+   ],
+   [
+    {
+     "learn": -0.471,
+     "reinforce": 0.6,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.466,
+     "place": 0.72
+    },
+    0.5,
+    0.220676
+   ],
+   [
+    {
+     "learn": -0.395,
+     "reinforce": 0.3,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.15,
+     "place": 0.76
+    },
+    0.6000000000000001,
+    0.219151
+   ],
+   [
+    {
+     "learn": 0.044,
+     "reinforce": 0.0,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.591,
+     "place": 0.8
+    },
+    0.0,
+    0.217638
+   ],
+   [
+    {
+     "learn": 0.443,
+     "reinforce": 0.7,
+     "recent": 0.714,
+     "series": 1.0,
+     "level": -0.556,
+     "taste": -0.342,
+     "place": 0.84
+    },
+    0.8,
+    0.216134
+   ],
+   [
+    {
+     "learn": 0.434,
+     "reinforce": 0.4,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.306,
+     "place": 0.88
+    },
+    0.0,
+    0.214641
+   ],
+   [
+    {
+     "learn": 0.027,
+     "reinforce": 0.1,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.597,
+     "place": 0.92
+    },
+    0.0,
+    0.213159
+   ],
+   [
+    {
+     "learn": -0.406,
+     "reinforce": 0.8,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": -0.19,
+     "place": 0.96
+    },
+    0.0,
+    0.211686
+   ],
+   [
+    {
+     "learn": -0.465,
+     "reinforce": 0.5,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.438,
+     "place": 0.0
+    },
+    0.5,
+    0.210224
+   ],
+   [
+    {
+     "learn": -0.097,
+     "reinforce": 0.2,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.555,
+     "place": 0.04
+    },
+    0.6000000000000001,
+    0.208772
+   ],
+   [
+    {
+     "learn": 0.361,
+     "reinforce": 0.9,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": -0.024,
+     "place": 0.08
+    },
+    0.7000000000000001,
+    0.20733
+   ],
+   [
+    {
+     "learn": 0.486,
+     "reinforce": 0.6,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.535,
+     "place": 0.12
+    },
+    0.8,
+    0.205898
+   ],
+   [
+    {
+     "learn": 0.165,
+     "reinforce": 0.3,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.444,
+     "taste": 0.469,
+     "place": 0.16
+    },
+    0.0,
+    0.204476
+   ],
+   [
+    {
+     "learn": -0.308,
+     "reinforce": 0.0,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.145,
+     "place": 0.2
+    },
+    0.0,
+    0.203063
+   ],
+   [
+    {
+     "learn": -0.498,
+     "reinforce": 0.7,
+     "recent": 0.0,
+     "series": 0.0,
+     "level": -0.667,
+     "taste": -0.59,
+     "place": 0.24
+    },
+    0.0,
+    0.20166
+   ],
+   [
+    {
+     "learn": -0.23,
+     "reinforce": 0.4,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.778,
+     "taste": 0.346,
+     "place": 0.28
+    },
+    0.0,
+    0.200267
+   ],
+   [
+    {
+     "learn": 0.249,
+     "reinforce": 0.1,
+     "recent": 0.857,
+     "series": 0.0,
+     "level": -0.889,
+     "taste": 0.302,
+     "place": 0.32
+    },
+    0.0,
+    0.198884
+   ],
+   [
+    {
+     "learn": 0.499,
+     "reinforce": 0.8,
+     "recent": 0.286,
+     "series": 0.0,
+     "level": 0.0,
+     "taste": -0.597,
+     "place": 0.36
+    },
+    0.7000000000000001,
+    0.19751
+   ],
+   [
+    {
+     "learn": 0.29,
+     "reinforce": 0.5,
+     "recent": 0.714,
+     "series": 0.0,
+     "level": -0.111,
+     "taste": 0.196,
+     "place": 0.4
+    },
+    0.8,
+    0.196146
+   ],
+   [
+    {
+     "learn": -0.186,
+     "reinforce": 0.2,
+     "recent": 0.143,
+     "series": 0.0,
+     "level": -0.222,
+     "taste": 0.434,
+     "place": 0.44
+    },
+    0.0,
+    0.194791
+   ],
+   [
+    {
+     "learn": -0.491,
+     "reinforce": 0.9,
+     "recent": 0.571,
+     "series": 0.0,
+     "level": -0.333,
+     "taste": -0.557,
+     "place": 0.48
+    },
+    1.0,
+    0.193446
+   ],
+   [
+    {
+     "learn": -0.345,
+     "reinforce": 0.6,
+     "recent": 0.0,
+     "series": 1.0,
+     "level": -0.444,
+     "taste": 0.029,
+     "place": 0.52
+    },
+    0.0,
+    0.192109
+   ],
+   [
+    {
+     "learn": 0.118,
+     "reinforce": 0.3,
+     "recent": 0.429,
+     "series": 0.0,
+     "level": -0.556,
+     "taste": 0.533,
+     "place": 0.56
+    },
+    0.0,
+    0.190782
+   ]
+  ],
+  "weights": {
+   "learn": 0.392,
+   "reinforce": 1.25,
+   "speed": 1.0,
+   "series": 0.2814,
+   "recent": 0.75,
+   "skipped": 1.0
+  }
+ },
+ "quotas": [
+  {
+   "minutes": {},
+   "present": [
+    "video"
+   ],
+   "n": 12,
+   "result": {
+    "video": 12
+   }
+  },
+  {
+   "minutes": {
+    "video": 300.0
+   },
+   "present": [
+    "podcast",
+    "reading",
+    "video"
+   ],
+   "n": 12,
+   "result": {
+    "podcast": 1,
+    "reading": 1,
+    "video": 9
+   }
+  },
+  {
+   "minutes": {
+    "video": 10.0,
+    "reading": 90.0
+   },
+   "present": [
+    "reading",
+    "video"
+   ],
+   "n": 7,
+   "result": {
+    "reading": 5,
+    "video": 2
+   }
+  }
+ ]
+}

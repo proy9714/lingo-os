@@ -1,3 +1,6 @@
+import { BottomSheet } from "../components/BottomSheet";
+import { usePhoneLayout } from "../lib/layout";
+import { PageHeader } from "../components/PageHeader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
@@ -23,6 +26,7 @@ export function WatchPage() {
   const { code, language } = useActiveLanguage();
   const [tab, setTab] = useTabParam<WatchTab>(["for-you", "later", "favourites", "watched"]);
   const [adding, setAdding] = useState(false);
+  const phone = usePhoneLayout();
   const searching = useSearchShown(code);
   const pool = usePool(code).data;
   // the tab shows the same total as the list under it (the pool counts only what's near your level)
@@ -35,23 +39,23 @@ export function WatchPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3 px-1 pt-1">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight">Watch &amp; listen</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            {language?.name} videos picked for your level, each with a transcript to look words up in: {tapOrClick()} a word and the
-            video pauses while you look it up. Watching time counts only while a video actually plays.
-          </p>
-        </div>
+      <PageHeader title="Watch" action={{ icon: "plus", label: "Add a video", run: () => setAdding(true) }} intro={<>{language?.name} videos picked for your level, each with a transcript to look words up in: {tapOrClick()} a word and the
+            video pauses while you look it up. Watching time counts only while a video actually plays.</>}>
         <Button variant={adding ? "secondary" : "primary"} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
           {adding ? "Close" : "+ Add a video"}
         </Button>
-      </header>
+      </PageHeader>
 
-      {adding && (
-        <div className="anim-in">
+      {phone ? (
+        <BottomSheet open={adding} onClose={() => setAdding(false)} label="Add a video">
           <AddVideoPanel lang={code} />
-        </div>
+        </BottomSheet>
+      ) : (
+        adding && (
+          <div className="anim-in">
+            <AddVideoPanel lang={code} />
+          </div>
+        )
       )}
 
       <ContentSearch key={code} lang={code} languageName={language?.name ?? ""} kind="video" />
@@ -301,6 +305,7 @@ function HistoryCard({ lang }: { lang: string }) {
   const data = evidence.data;
   const job = data?.job;
   const running = job?.status === "queued" || job?.status === "running";
+  if (evidence.isError && !data) return null; // the computer works this out: a phone on its own has nothing to show
   return (
     <Panel aria-labelledby="t-history">
       <PanelTitle id="t-history" aside={data && <Chip>{data.videos_analysed}/{data.videos_watched} analysed</Chip>}>

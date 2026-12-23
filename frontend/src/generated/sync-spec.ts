@@ -478,6 +478,23 @@ export const SYNC_SPEC: SyncSpec = {
    "keep_max": []
   },
   {
+   "table": "suggestion_log",
+   "key": [
+    "client_uuid"
+   ],
+   "refs": {
+    "content_item_id": "content_item"
+   },
+   "local": [],
+   "assign": "client_uuid",
+   "only": null,
+   "sums": [],
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
+  },
+  {
    "table": "tutor_sessions",
    "key": [
     "client_uuid"

@@ -60,7 +60,7 @@ def test_a_busy_database_skips_the_save_instead_of_failing_the_read(tmp_path):
             began = time.monotonic()
             weights = ranker.fit_weights(reader, "ja", [], force=True)
             assert weights["weights"] == ranker.WEIGHTS and time.monotonic() - began < 5
-            assert settings_store.get(reader, "reco_weights.ja") is None
+            assert settings_store.get(reader, "daily.weights.ja") is None
         busy.rollback()
     with engine.connect() as reader:
         assert settings_store.put_now(reader, "k", 1) is True

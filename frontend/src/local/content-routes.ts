@@ -3,8 +3,8 @@
 // (backend/app/api/content.py, nlp.py, podcasts.py; services/reading.py, content.py, podcasts.py), with the phone's own
 // word splitter (words.ts).
 //
-// When the computer is in reach it does these itself (its language tools find each word's lemma and, in Japanese, its
-// reading); the phone does them when it isn't, or when it's used alone, and for the texts it analysed itself.
+// The phone does these itself whether or not a computer is paired or in reach (docs/PEERS.md); until a paired phone's
+// first sync is in, the computer does.
 import type { LocalDb } from "./db.ts";
 import { cleanTitle, type Doc, DocumentError, extractArticle, fetchText, parsePodcast, parseText, type Podcast } from "./documents.ts";
 import { scoreItems } from "./engine.ts";
@@ -113,7 +113,7 @@ export function importDocument(
   return id;
 }
 
-/** The phone answers when the computer is out of reach, or for what it analysed itself (the computer may not have it yet). */
+/** The phone answers for itself; before a first sync has finished, only for what it analysed itself. */
 function mine(db: LocalDb, itemId: number, ctx: Context): void {
   if (ctx.alone || ctx.offline) return;
   const phone = db.value("SELECT 1 FROM content_analysis WHERE content_item_id = ? AND analyzer_version = ?", [itemId, PHONE_ANALYZER]);
@@ -345,7 +345,6 @@ route("POST", /^\/api\/content\/(\d+)\/captions$/, async (db, m) => {
   return getItem(db, id);
 }, "offline");
 
-// with the computer in reach its transcript is the one shown: shadowing names a line by the computer's own number
 route("GET", /^\/api\/content\/(\d+)\/transcript$/, (db, m) => {
   const id = Number(m[1]);
   const cues = cuesOf(db, id);

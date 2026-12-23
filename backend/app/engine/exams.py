@@ -2,7 +2,7 @@
 
 Each exam level maps to a CEFR level (or JLPT for Japanese) and so to a receptive vocabulary (profile.SELF_LEVEL_WORDS).
 An exam counts for less as it ages: after two years without it being refreshed, it weighs like a self-assessment.
-A Level Lab test still overrides it, because it measures you now.
+The time you put in since the exam and the content you're comfortable with then move the estimate on.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-EXAM_CONFIDENCE = 0.45  # between a self-assessment (0.2) and a Level Lab measurement (0.6)
+EXAM_CONFIDENCE = 0.45  # firmer than a level you chose yourself (0.2)
 FADES_AFTER_DAYS = 730
 
 _CEFR = ("A1", "A2", "B1", "B2", "C1", "C2")

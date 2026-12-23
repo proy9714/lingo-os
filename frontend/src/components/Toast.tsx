@@ -6,6 +6,7 @@ import { DifficultyRating } from "./DifficultyRating";
 export function Toast() {
   const toast = useUi((s) => s.toast);
   const action = useUi((s) => s.toastAction);
+  const more = useUi((s) => s.toastMore);
   const rating = useUi((s) => s.toastRating);
   const clear = useUi((s) => s.clearToast);
   const [hovered, setHovered] = useState(false);
@@ -26,18 +27,22 @@ export function Toast() {
           className="anim-toast glass-strong pointer-events-auto flex max-w-[min(92vw,560px)] flex-col gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-ink"
         >
           <div className="flex items-center gap-3">
-            <span>{toast}</span>
-            {action && (
-              <button
-                type="button"
-                onClick={() => {
-                  action.run();
-                  clear();
-                }}
-                className="-my-1 ml-auto rounded-lg px-2.5 py-1 font-semibold text-accent hover:bg-accent/12"
-              >
-                {action.label}
-              </button>
+            <span className="min-w-0 flex-1">{toast}</span>
+            {[more, action].map(
+              (button) =>
+                button && (
+                  <button
+                    key={button.label}
+                    type="button"
+                    onClick={() => {
+                      clear();
+                      button.run();
+                    }}
+                    className="-my-2 -mx-1 min-h-10 shrink-0 rounded-lg px-2.5 font-semibold text-accent hover:bg-accent/12"
+                  >
+                    {button.label}
+                  </button>
+                ),
             )}
           </div>
           {rating && (

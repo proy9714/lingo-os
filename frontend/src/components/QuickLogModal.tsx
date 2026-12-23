@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useActiveLanguage, useLogManual } from "../api/hooks";
 import { ACTIVITY_LABELS, formatMinutes, todayIso } from "../lib/format";
 import { useUi } from "../state/ui";
+import { usePhoneLayout } from "../lib/layout";
+import { BottomSheet } from "./BottomSheet";
 import { Icon } from "./Icon";
 import { Button, cx } from "./ui";
 
@@ -49,6 +51,7 @@ export function QuickLogModal() {
     if (open && !fine) dialog.current?.focus();
   }, [open, fine]);
 
+  const phone = usePhoneLayout();
   if (!open) return null;
 
   const submit = (event: FormEvent) => {
@@ -67,26 +70,7 @@ export function QuickLogModal() {
     );
   };
 
-  return (
-    <div className="anim-fade fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center" onClick={close}>
-      <div
-        ref={dialog}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="anim-dialog glass-strong max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6 outline-none"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="mb-5 flex items-center justify-between">
-          <h2 id={titleId} className="text-lg font-bold">
-            Log offline time
-          </h2>
-          <button type="button" onClick={close} aria-label="Close" className="flex size-11 items-center justify-center rounded-xl text-ink-2 hover:bg-white/8">
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-
+  const form = (
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5 text-xs font-medium text-ink-2">
@@ -179,6 +163,35 @@ export function QuickLogModal() {
             </Button>
           </div>
         </form>
+  );
+  if (phone) {
+    return (
+      <BottomSheet open onClose={close} label="Log time" title="Log time">
+        <div className="px-5 pt-1">{form}</div>
+      </BottomSheet>
+    );
+  }
+  return (
+    <div className="anim-fade fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center" onClick={close}>
+      <div
+        ref={dialog}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="anim-dialog glass-strong max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6 outline-none"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-5 flex items-center justify-between">
+          <h2 id={titleId} className="text-lg font-bold">
+            Log offline time
+          </h2>
+          <button type="button" onClick={close} aria-label="Close" className="flex size-11 items-center justify-center rounded-xl text-ink-2 hover:bg-white/8">
+            <Icon name="close" size={20} />
+          </button>
+        </div>
+
+        {form}
       </div>
     </div>
   );

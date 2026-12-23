@@ -1,3 +1,5 @@
+import { usePhoneLayout } from "../lib/layout";
+import { usePageTitle } from "../state/page";
 import { useEffect, useRef, useState } from "react";
 
 import { pairWith } from "../sync/remote";
@@ -82,11 +84,13 @@ export function Pairing({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanning]);
 
+  const phone = usePhoneLayout();
+  usePageTitle("Sync");
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
       {intro && (
         <header className="px-1 pt-1">
-          <h1 className="text-[28px] font-bold tracking-tight">
+          <h1 className={phone ? "sr-only" : "text-[28px] font-bold tracking-tight"}>
             Connect to your Lingo OS
           </h1>
           <p className="mt-1.5 text-sm text-ink-2">

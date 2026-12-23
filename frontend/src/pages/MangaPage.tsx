@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
@@ -54,13 +55,8 @@ function MangaLibrary() {
   const report = upload.data ?? last;
   return (
     <div className="flex flex-col gap-4">
-      <header className="px-1 pt-1">
-        <h1 className="text-[28px] font-bold tracking-tight">Manga</h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-          Read manga with a text layer over the speech bubbles (mokuro format).{" "}
-          {tapOrClick() === "tap" ? "Tap a bubble to see its text, then tap a word" : "Hover a bubble to see its text, click a word"} to look it up.
-        </p>
-      </header>
+      <PageHeader title="Manga" intro={<>Read manga with a text layer over the speech bubbles (mokuro format).{" "}
+          {tapOrClick() === "tap" ? "Tap a bubble to see its text, then tap a word" : "Hover a bubble to see its text, click a word"} to look it up.</>} />
 
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))]">
         <Panel aria-labelledby="t-add-manga">
