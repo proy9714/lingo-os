@@ -20,18 +20,20 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
-      - name: Backend tests
-        run: |
-          uv sync --project backend --locked
-          uv run --project backend pytest -q backend/tests
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Frontend typecheck and build
+      # Before the backend tests: some of them run the phone's code under Node, which imports frontend packages.
+      - name: Install frontend packages
+        run: npm ci --prefix frontend
+
+      - name: Backend tests
         run: |
-          npm ci --prefix frontend
-          npm --prefix frontend run build
+          uv sync --project backend --locked
+          uv run --project backend pytest -q backend/tests
+
+      - name: Frontend typecheck and build
+        run: npm --prefix frontend run build

@@ -93,12 +93,13 @@ def test_an_epub_gives_its_cover_and_a_protected_one_says_so(client, tmp_path) -
 
 
 def test_a_book_deleted_on_a_phone_comes_back_when_added_again(client, cfg) -> None:
-    book = upload(client, epub(CHAPTERS))
+    file = epub(CHAPTERS)  # built once: a zip holds the time it was made, so a second one would be another book
+    book = upload(client, file)
     engine = make_engine(cfg.db_path)
     with engine.begin() as conn:
         conn.execute(text("UPDATE content_items SET status = 'archived', progress = 0.4 WHERE id = :i"), {"i": book["id"]})
     engine.dispose()
-    again = upload(client, epub(CHAPTERS))
+    again = upload(client, file)
     assert (again["id"], again["status"]) == (book["id"], "in_progress")
 
 
