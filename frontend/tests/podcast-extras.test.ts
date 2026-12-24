@@ -209,7 +209,7 @@ test("a beginner is only offered native shows known to fit; a text's level needs
   const db = german("A1");
   pages(SHOWS);
   sources.directory = async (term) =>
-    term.startsWith(PODCAST_DIRECTORY.learner_queries.de) ? [] : [{ collectionName: "news", artistName: "news", feedUrl: "https://news.example/f" }];
+    term.startsWith(PODCAST_DIRECTORY.learner_queries.de) || PODCAST_DIRECTORY.learner_asks.de.some((ask) => term.startsWith(ask)) ? [] : [{ collectionName: "news", artistName: "news", feedUrl: "https://news.example/f" }];
   assert.deepEqual((await call(db, "POST", "/api/podcasts/suggestions", { lang: "de" })).shows, []);
   const bare = phone();
   addGerman(bare);

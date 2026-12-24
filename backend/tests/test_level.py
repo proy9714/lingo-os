@@ -116,18 +116,50 @@ def test_time_since_you_chose_a_level_moves_it_on(client, cfg) -> None:
     assert _size(client) > before + 300
 
 
-def test_a_finished_test_of_an_older_version_is_a_start_not_a_verdict(client, cfg) -> None:
+def test_a_test_of_an_older_version_no_longer_counts(client, cfg) -> None:
+    """One claimed 29,520 German words for someone between A2 and B1, and held the level at C1."""
     client.put("/api/languages/de/level", json={"level": "A2"})
     with client.app.state.engine.begin() as conn:
         conn.execute(text("INSERT INTO assessments (language_code, skill, method, status, result_json, finished_at, client_uuid) VALUES "
-                          "('de', 'vocabulary', 'vocab_adaptive', 'done', '{\"vocabulary\": 5200}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'a1')"))
+                          "('de', 'vocabulary', 'vocab_adaptive', 'done', '{\"vocabulary\": 29520}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'a1')"))
         sync_language(conn, cfg, "de")
         guess = level_guess(conn, cfg, "de")
-    assert guess["start_kind"] == "test" and guess["words"] == 5200 and guess["confidence"] == 0.45
-    items = _watched(client, 1000, n=8)
+    assert guess["start_kind"] == "level" and guess["level"] == "A2" and guess["words"] == 1500
+
+
+def test_watching_a_lot_without_rating_it_doesnt_decide_the_level(client, cfg) -> None:
+    client.put("/api/languages/de/level", json={"level": "A2"})
+    _watched(client, 5500, n=60)  # native videos, all watched to the end, none rated
+    with client.app.state.engine.begin() as conn:
+        sync_language(conn, cfg, "de")
+        assert level_guess(conn, cfg, "de")["level"] in ("A2", "B1")
+    assert blend_with_start(1500, {"vocabulary_needed": 5500, "items_used": 1000, "items_rated": 0}) == blend_with_start(
+        1500, {"vocabulary_needed": 5500, "items_used": 60, "items_rated": 0})
+
+
+def test_suggestions_keep_fitting_when_the_level_is_corrected(client, cfg) -> None:
+    """What's comfortable is an item, not a number: when the words you're thought to know fall, so does the coverage
+    that's just right, or everything would turn "too hard"."""
+    from app.services import calibration, content
+
+    items = _watched(client, 2500, n=6)
+    with client.app.state.engine.begin() as conn:
+        conn.execute(text("DELETE FROM activity_sessions"))  # (heard this often, the one word they hold would count as known)
+
+        def know(words: int) -> None:
+            conn.execute(text("UPDATE proficiency_profiles SET vocab_r50 = :r, est_vocab_size = :w WHERE language_code = 'de'"), {"r": solve_r50(words), "w": words})
+
+        know(9000)
+        content.rescore_language(conn, "de")
     for item in items:
-        client.put(f"/api/content/{item}/difficulty", json={"value": 4})
-    assert _size(client) < 5200
+        client.put(f"/api/content/{item}/difficulty", json={"value": 3})
+    with client.app.state.engine.begin() as conn:
+        know(9000)
+        content.rescore_language(conn, "de")
+        before = calibration.ideal(conn, "de", "listening")
+        know(2500)
+        content.rescore_language(conn, "de")
+        assert calibration.ideal(conn, "de", "listening") < before - 0.03
 
 
 def test_what_the_content_says() -> None:
@@ -138,9 +170,9 @@ def test_what_the_content_says() -> None:
     assert comfortable_vocabulary([item(2000, 1)]) == 3000 and comfortable_vocabulary([item(2000, 5)]) == 1200
     # old, easier things don't hold back what you're comfortable with now
     assert comfortable_vocabulary([item(800, None, "2026-01-01"), item(800, None, "2026-01-02"), item(2500, None)]) == 2500
-    words, confidence = blend_with_start(600, {"vocabulary_for_90_percent": 2400, "items_used": 1, "items_rated": 1})
+    words, confidence = blend_with_start(600, {"vocabulary_needed": 2400, "items_used": 1, "items_rated": 1})
     assert (words, confidence) == (600, 0.2)  # one rating is not enough to go on
-    more = [blend_with_start(600, {"vocabulary_for_90_percent": 2400, "items_used": n, "items_rated": n}) for n in (3, 10, 40, 400)]
+    more = [blend_with_start(600, {"vocabulary_needed": 2400, "items_used": n, "items_rated": n}) for n in (3, 10, 40, 400)]
     assert sorted(more) == more and more[-1][0] < 2400 and more[-1][1] == 0.45
 
 

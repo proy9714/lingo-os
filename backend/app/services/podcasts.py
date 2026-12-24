@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import timedelta
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from pathlib import Path
@@ -52,6 +53,16 @@ LEARNER_QUERIES = {
     "pt": "português para estrangeiros", "ru": "русский язык для иностранцев", "ja": "日本語 学習者", "ko": "한국어 학습",
     "zh": "中文 学习", "hi": "हिंदी सीखें", "bn": "বাংলা শিখুন", "ar": "تعلم العربية",
 }
+
+# Most shows for learners say what they teach in English and are listed in the US directory
+LEARNER_ENGLISH = {
+    "de": "german", "es": "spanish", "fr": "french", "it": "italian", "ro": "romanian", "pt": "portuguese", "ru": "russian", "ja": "japanese",
+    "ko": "korean", "zh": "chinese", "hi": "hindi", "bn": "bengali", "ar": "arabic",
+}
+LEARNER_ASKS = ("learn {}", "slow {}")
+BROWSE_LIMIT = 60  # asked for when browsing, so there's something left once the first ones are known
+STOPPED_DAYS = 120  # a show with nothing new for this long comes after the others
+WORD_LISTS = r"while you sleep|pendant ton sommeil|mientras duermes|im schlaf|자면서|\b\d{3,}\+? (?:words|phrases|verbs)"  # lists of words, not listening
 
 
 class PodcastError(Exception):
@@ -94,6 +105,15 @@ def _directory(http: Any, term: str, country: str, limit: int) -> list[dict[str,
         return response.json().get("results", []) if response.status_code == 200 else []
     except (httpx.HTTPError, ValueError):
         return []  # one country or topic not answering leaves the others
+
+
+def _living(shows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each show once, those that still publish first; the directory says when each last did."""
+    before = to_iso(utc_now() - timedelta(days=STOPPED_DAYS))
+    once: dict[Any, dict[str, Any]] = {}
+    for show in shows:
+        once.setdefault(show.get("feedUrl"), show)  # one that several countries list takes one turn
+    return sorted(once.values(), key=lambda r: (_published(r.get("releaseDate")) or "9") < before)
 
 
 def _round_robin(lists: list[list[Any]]) -> list[Any]:
@@ -144,15 +164,22 @@ def search(lang: str, query: str | None, limit: int = 20, http: Any = httpx, for
         natives = NATIVE_QUERIES.get(lang, ())
         day = date.today().toordinal()
         topics = _browse_topics(natives, day, formats) if natives else []
-        asks = [(learner_term, country, "learner") for country in countries] + [(t, countries[0], t) for t in topics]
+        asks = [(learner_term, country, "learner") for country in countries]
+        asks += [(ask.format(LEARNER_ENGLISH[lang]), "us", "learner") for ask in LEARNER_ASKS if lang in LEARNER_ENGLISH]
+        asks += [(t, countries[0], t) for t in topics]
     key = (lang, typed.casefold())
     cached = _FOUND.get(key)
     if cached and time.monotonic() - cached[0] < (SEARCH_CACHE_SECONDS if typed else BROWSE_CACHE_SECONDS) and http is httpx:
         return cached[1][:limit]
     with ThreadPoolExecutor(max_workers=min(8, len(asks)), thread_name_prefix="podcast-search") as pool:
-        answers = list(pool.map(lambda ask: _directory(http, ask[0], ask[1], limit), asks))
+        answers = list(pool.map(lambda ask: _directory(http, ask[0], ask[1], limit if typed else max(limit, BROWSE_LIMIT)), asks))
     # one list per topic; shows for learners and shows for native speakers then take turns (the native topics in
     # rotation), so neither kind fills the screen and nothing found is dropped
+    if not typed:
+        learner = _round_robin([[r for r in results if not re.search(WORD_LISTS, r.get("collectionName") or "", re.I)]
+                                for (_t, _c, topic), results in zip(asks, answers) if topic == "learner"])
+        rest = [(ask, results) for ask, results in zip(asks, answers) if ask[2] != "learner"]
+        asks, answers = [("", "", "learner"), *(ask for ask, _ in rest)], [_living(learner), *(_living(results) for _, results in rest)]
     lists: dict[str | None, list[dict[str, Any]]] = {}
     for (_term, _country, topic), results in zip(asks, answers):
         lists.setdefault(topic, []).extend(results)
@@ -175,10 +202,10 @@ def search(lang: str, query: str | None, limit: int = 20, http: Any = httpx, for
             "episodes": r.get("trackCount"),
             "audience": audience,
         }
-    out = list(found.values())[:limit]
+    out = list(found.values())
     if http is httpx and out:
         _FOUND[key] = (time.monotonic(), out)
-    return out
+    return out[:limit]
 
 
 # ------------------------------------------------------------------ following shows

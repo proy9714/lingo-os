@@ -48,7 +48,7 @@ What you started and didn't finish has a row of its own on Today, **Continue**, 
 
 ## 1. Can you follow it? (level fit)
 
-Every measured item has a **coverage**: the share of its running words you probably know. It's computed from each word's frequency, your vocabulary profile, the statuses you've set, the memory model, and how often you've heard the word in things you actually watched (counting the share you got through, not whole items).
+Every measured item has a **coverage**: the share of its running words you probably know. It's computed from each word's frequency, your vocabulary profile, the statuses you've set, the memory model, and how often you've heard the word in things you actually watched (counting the share you got through, not whole items). A word that no frequency list has (a rare verb form, say) counts as about as common as the word it is most likely a form of (`frequency.py` `guessed_rank`); Arabic is looked up without vowel marks.
 
 Research on comprehensible input says you understand and learn best somewhere around **90–98% coverage**. Below that it's a struggle; well above it there's little left to learn. Your personal ideal is learned from your **difficulty ratings** ("very easy" … "very hard"), separately for listening and reading, because the same coverage feels harder by ear. A weekly review nudges it too.
 
@@ -76,7 +76,8 @@ On top of the fit, each item gets parts, each 0 when neutral. Together they mult
 | **learn** | learnable new words per minute, compared with the other suggestions | −0.5 … +0.5 | 0.55 |
 | **reinforce** | words you're learning that it brings back, as they start to fade | 0 … 1 | 0.5 |
 | **series** | it's the next episode or volume of something you're following | 0 or 1 | 0.45 |
-| **recent** | news and podcast episodes from the last weeks | 0 … 1 | 0.3 |
+| **recent** | how new it is: it wears off over 14 days for an article, 21 for a podcast episode, 30 for a video | 0 … 1 | 0.35 |
+| **named** | a level named in the title ("Hörverstehen A2-B1"), against your range: it says what counting words can't, like how fast people speak. Not fitted | −0.6 … +0.25 | 1.0 |
 | **speed** | speech much faster than the videos you finish | −0.5 … 0 | 1.0 |
 | **skipped** | a card you've scrolled past several times without opening (fades over 3 weeks) | −1 … 0 | 1.0 |
 
@@ -183,9 +184,13 @@ Sorting by score would give you five videos from the same channel about the same
 
 On a real German library (2,068 videos), the first 24 places of Watch went from 11 channels, with 6 from one, to 18 channels, with at most 3 from one. The first 60 places went from 15 channels to 33.
 
-Content outside your band isn't left out: the 6th place and every 8th after it go to it, mostly **challenges** above your level and sometimes something **easy**, each marked on its card. Each comes from a channel not already on screen when there's one near the top.
+Content outside your band isn't left out: the 6th place and every 8th after it go to it, mostly **challenges** above your level and sometimes something **easy**, each marked on its card. Each comes from a channel not already on screen when there's one near the top. Once 30 items are near your level, what's hopelessly above it (a fit under 0.05) takes none of these places and waits at the end.
 
-**Exploring.** Exploring places start with the third and come every 4th to 8th place after it, as often as new finds tend to work out for you (section 3). Each goes to the most promising item the model is **unsure** about: one whose level is only estimated, or from a channel or show you've never spent time on. The best few of those compete wherever they are in the list. That's how it keeps discovering what you like, and how estimated finds get a chance to be measured. These picks say *"something new to try"*.
+**What's new** is never far away: when 5 neighbouring places have nothing from this week, the next goes to the best waiting new item, if it's worth at least 35% of what stood there (`variety.keep_fresh`).
+
+**News** takes at most 4 of any 12 neighbouring places in Read, but gives way only to something worth at least 40% of it. A news article at your level isn't pushed down by a text far above it.
+
+**Exploring.** Exploring places start with the third and come every 4th to 8th place after it, as often as new finds tend to work out for you (section 3). Each goes to the most promising item the model is **unsure** about: one whose level is only estimated, or from a channel or show you've never spent time on. The best few of those compete wherever they are in the list. That's how it keeps discovering what you like, and how estimated finds get a chance to be measured. A pick must be worth at least a third of what would stand there otherwise. These picks say *"something new to try"*.
 
 ```mermaid
 flowchart LR
@@ -223,9 +228,9 @@ Skipping is the outcome here, not a feature, so its weight isn't fitted. Nothing
 
 ## 7. Podcasts
 
-Episodes of the shows you follow are suggested on the **Podcasts** tab by the same scoring. Two parts matter especially here: **series** (the next episode of a show you're working through) and **recent** (new this week). An episode with a publisher transcript is measured at once. Others are estimated from the show's measured episodes until Whisper transcribes them, a few a day. It takes them in the order of your own Listen list, so the episodes you're most likely to play are measured first.
+Episodes of the shows you follow, and new ones from other shows found once a day (`podcast_finder.py`), are suggested on the **Podcasts** tab by the same scoring. Two parts matter especially here: **series** (the next episode of a show you're working through) and **recent** (new this week). An episode with a publisher transcript is measured at once. Others are estimated from the show's measured episodes until Whisper transcribes them, a few a day. It takes them in the order of your own Listen list, so the episodes you're most likely to play are measured first.
 
-With no search typed, the podcast directory shows podcasts for learners alongside ones for native speakers on a few topics a day. Topics in the formats you finish come up on more days (talk shows on about 9 days in 10 for someone who finishes interviews, against 2 in 3 by plain rotation). Every topic still comes up.
+With no search typed, the podcast directory shows podcasts for learners alongside ones for native speakers on a few topics a day. Topics in the formats you finish come up on more days (talk shows on about 9 days in 10 for someone who finishes interviews, against 2 in 3 by plain rotation). Every topic still comes up. The learners' half also asks the US directory ("learn german", "slow german"), since many such shows are listed there in English. Shows that stopped publishing come last, and word lists to sleep to are left out.
 
 ## Discovery follows you too
 

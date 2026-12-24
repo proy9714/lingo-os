@@ -77,7 +77,7 @@ def engine() -> dict[str, Any]:
         "baselines": _read_yaml(ROOT / "config" / "baselines.yaml"),
         "default_k": vocab_model.DEFAULT_K, "max_rank": vocab_model.MAX_RANK, "unranked": vocab_model.UNRANKED,
         "exposure_scale": knowledge.EXPOSURE_SCALE,
-        "self_level_words": profile.SELF_LEVEL_WORDS, "past_test_confidence": profile.PAST_TEST_CONFIDENCE,
+        "self_level_words": profile.SELF_LEVEL_WORDS,
         "status_p": vocab.STATUS_P,
         "exams": {s.code: exams.catalogue(s.code) for s in registry.CATALOG},
         "exam_confidence": exams.EXAM_CONFIDENCE, "exam_fades_after_days": exams.FADES_AFTER_DAYS,
@@ -87,7 +87,7 @@ def engine() -> dict[str, Any]:
             "half_life_days": calibration.HALF_LIFE_DAYS, "ideal_range": list(calibration.IDEAL_RANGE),
         },
         "evidence": {
-            "comfort": evidence.COMFORT, "rated_weight": evidence.RATED_WEIGHT, "unrated_share": evidence.UNRATED_SHARE,
+            "comfort": evidence.COMFORT, "rated_weight": evidence.RATED_WEIGHT, "unrated_share": evidence.UNRATED_SHARE, "unrated_max": evidence.UNRATED_MAX, "coverage_target": evidence.COVERAGE_TARGET,
             "substantial": evidence.SUBSTANTIAL, "recency_days": evidence.RECENCY_DAYS, "min_items": evidence.MIN_ITEMS,
             "blend_half": evidence.BLEND_HALF, "max_blend": evidence.MAX_BLEND,
         },
@@ -120,10 +120,13 @@ def engine_cases() -> dict[str, Any]:
     from app.services.calibration import band_and_fit
     from app.services.estimate import hours_estimate
 
+    from app.languages import frequency
+
     spec = engine()
     ranks = [None, 1, 37, 800, 5000, 40_000]
     return {
         "korean_forms": [[w, list(ko.lemma_and_forms(w, "", "", "NOUN")[1])] for w in KOREAN_WORDS],
+        "ranks": [[lang, word, frequency.rank_of(lang, word) or frequency.guessed_rank(lang, word)] for lang, word in RANK_WORDS],
         "p_known": [[r, r50, k, p_known(r, r50, k)] for r in ranks for r50 in (300.0, 1200.0) for k in (2.5, 1.6)],
         "knowledge_p": [
             [rank, status, p_user, heard, 900.0, 2.5, knowledge_p(rank, status, p_user, heard, 900.0, 2.5)]
@@ -146,9 +149,9 @@ def engine_cases() -> dict[str, Any]:
         "comfortable_vocabulary": [[items, comfortable_vocabulary(items)] for items in COMFORT_CASES],
         "blend_with_start": [
             [start, need, used, rated, list(blend_with_start(start, {
-                "vocabulary_for_90_percent": need, "items_used": used, "items_rated": rated}))]
+                "vocabulary_needed": need, "items_used": used, "items_rated": rated}))]
             for start, need, used, rated in ((600, 2400, 1, 1), (600, 2400, 2, 2), (600, 2400, 3, 0), (600, 2400, 12, 8),
-                                             (4700, 1500, 90, 40), (1500, None, 0, 0), (2700, 3000, 400, 200))
+                                             (4700, 1500, 90, 40), (1000, 2200, 180, 0), (1500, None, 0, 0), (2700, 3000, 400, 200))
         ],
         "words_range": [[size, conf, [round_words(w) for w in words_range(size, conf)]]
                         for size in (100, 612, 1525, 4700) for conf in (0.2, 0.33, 0.45, 0.6)],
@@ -280,6 +283,10 @@ def podcasts() -> dict[str, Any]:
     return {
         "countries": {k: list(v) for k, v in service.COUNTRIES.items()},
         "learner_queries": service.LEARNER_QUERIES,
+        "learner_asks": {k: [ask.format(name) for ask in service.LEARNER_ASKS] for k, name in service.LEARNER_ENGLISH.items()},
+        "browse_limit": service.BROWSE_LIMIT,
+        "stopped_days": service.STOPPED_DAYS,
+        "word_lists": service.WORD_LISTS,
         "native_queries": {k: list(v) for k, v in service.NATIVE_QUERIES.items()},
         "native_per_day": service.NATIVE_PER_DAY,
         "search_url": service.SEARCH_URL,
@@ -371,7 +378,7 @@ def discovery() -> dict[str, Any]:
     sources = discover.load_sources(load_config())
     keys = ("searches", "topics", "native_searches", "native_topics")
     return {
-        "defaults": {k: sources["defaults"][k] for k in ("per_run", "articles_per_run", "per_feed", "min_minutes", "max_minutes", "prune_days", "keep_bands")},
+        "defaults": {k: sources["defaults"][k] for k in ("per_run", "articles_per_run", "per_feed", "min_minutes", "max_minutes", "prune_days", "keep_bands", "avoid_sites")},
         "feed_rule": {"tries": discover.FEED_TRIES, "min_rate": discover.FEED_MIN_RATE, "retry_every": discover.FEED_RETRY_EVERY},
         "cooldown_minutes": {
             **{shelf: round(wait.total_seconds() / 60) for shelf, wait in topup.COOLDOWN.items()},
@@ -382,7 +389,7 @@ def discovery() -> dict[str, Any]:
                 "locale": s.default_variant.locale,
                 **{k: [str(v) for v in (sources["languages"].get(s.code, {}).get(k) or [])] for k in keys},
                 "feeds": [
-                    {"name": f.get("name") or f["url"], "url": f["url"], "learner": bool(f.get("learner")), "about": f.get("about") or "news"}
+                    {"name": f.get("name") or f["url"], "url": f["url"], "learner": bool(f.get("learner")), "about": f.get("about") or "news", **({"links": f["links"]} if f.get("links") else {})}
                     for f in (sources["languages"].get(s.code, {}).get("feeds") or []) if f.get("url")
                 ],
             }
@@ -441,7 +448,7 @@ def discovery_cases() -> dict[str, Any]:
     from app.config import load_config
     from app.ingest import feeds
     from app.languages import detect, registry
-    from app.services import catalog, discover
+    from app.services import catalog, discover, web_sources
 
     languages = discover.load_sources(load_config())["languages"]
     codes = [s.code for s in registry.CATALOG]
@@ -450,21 +457,47 @@ def discovery_cases() -> dict[str, Any]:
             {"lang": code, "level": level, "run": run, "count": count, "result": discover._queries(languages.get(code, {}), level, run, count)}
             for code in codes for level, run, count in (("A2", 0, 3), ("B1", 7, 3), ("C1", 23, 2))
         ],
-        "feeds": [{"xml": xml, "entries": [{"title": e.title, "url": e.url} for e in feeds.parse_feed(xml)]} for xml in FEED_SAMPLES],
+        "feeds": [{"xml": xml, "entries": [{"title": e.title, "url": e.url, **({"published": e.published} if e.published else {})} for e in feeds.parse_feed(xml)]} for xml in FEED_SAMPLES],
         "looks_like": [{"text": t, "in": [c for c in codes if detect.looks_like(c, t)]} for t in TEXT_SAMPLES],
         "other_language": [{"title": t, "for": [c for c in codes if catalog.other_language_title(t, c)]} for t in TITLE_SAMPLES],
+        "another_language": [{"title": t, "for": [c for c in codes if detect.title_in_another(c, t)]} for t in (*TITLE_SAMPLES, *SEARCH_TITLES)],
+        "pages": [{**p, "entries": [{"title": e.title, "url": e.url} for e in feeds.page_entries(p["html"], p["url"], p.get("links"))]} for p in PAGE_SAMPLES],
+        "site_names": [{"title": t, "name": web_sources.site_name(t, "site.example")} for t in SITE_TITLES],
         "title_keys": [{"title": t, "key": catalog.title_key(t)} for t in (*TITLE_SAMPLES, "Straße & Weg #3 – Teil ②", "हिंदी सीखें")],
     }
+
+
+RANK_WORDS = (
+    ("de", "schäle"), ("de", "Straße"), ("de", "xyzzyt"), ("es", "rallo"), ("it", "mescolo"), ("pt", "varro"), ("fr", "râpe"),
+    ("ru", "режу"), ("ru", "чищу"), ("ru", "рычит"), ("hi", "पढ\u093cना"), ("hi", "प\u095dना"), ("hi", "जलाता"), ("ko", "좋아하다"), ("ko", "일하다"),
+    ("ko", "먹다"), ("ar", "أَب"), ("ar", "يسبح"), ("ar", "زرافتان"),
+)
+SEARCH_TITLES = (
+    "Cómo hacer paella valenciana", "The best street food in Mexico City", "Viagem para o sertão: não perca", "Wie man einen Vulkan besteigt",
+    "I went to the Alps and it was amazing", "Tokyo Vlog", "東京旅行の思い出を話します", "东京旅行最好吃的十家店", "한국 여행 브이로그 서울 맛집", "Delhi se Manali tak ka safar",
+    "How to cook the best biryani for you", "Поездка на Байкал зимой", "Viaggio in Sicilia con la mia famiglia", "رحلة إلى القاهرة القديمة", "Vlog 7",
+)
+PAGE_SAMPLES = (
+    {"url": "https://www.leicht.example/", "html": """<html><body><a href="/">Start</a><a href="/der-neue-park-100.html" title="In der Stadt gibt es einen neuen Park">
+        <img src="a.jpg"></a><a href='https://leicht.example/wetter-am-wochen-ende-101.html#top'>Das Wetter wird am Wochen-Ende sehr gut</a>
+        <a href="/kontakt">Kontakt zu uns und noch mehr davon</a><a href="https://other.example/ein-langer-artikel-hier">Ein Artikel auf einer anderen Seite</a>
+        <a href="/tag/ein-langes-wort-hier/">Alle Artikel zu einem langen Wort</a><a href="/news/1234567">Kurz</a><a href="/news/7654321">Ein &quot;Bericht&quot; <b>aus</b> dem S&uuml;den</a></body></html>"""},
+    {"url": "https://lexikon.example/wiki/Start", "links": "/wiki/(?!Start$)[^:/]+",
+     "html": """<html><a href="/wiki/Start">Start</a><a href="/wiki/R%C3%B6mische_G%C3%B6tter"><img></a><a href="/wiki/Spezial:Neu">Neu</a><a href="/wiki/Vulkan" title="Vulkan">Vulkane</a>
+        <a href="/wiki/Vulkan?action=edit">Bearbeiten</a></html>"""},
+    {"url": "https://news.example/", "html": """<html><a href="/articles/1234567">東京で新しい美術館が開きました</a><a href="/articles/1234568">短い題</a></html>"""},
+)
+SITE_TITLES = ("GEO - Aktuelle Artikel", "BILD - Home", "Muy Interesante", "RSS de noticias de España", "Portada", "OK! Magazin hat exklusive Storys aus der Welt der Stars sowie die neuesten Trends", "", "DW.com | Nachrichten")
 
 
 def render_discovery() -> str:
     body = json.dumps(discovery(), ensure_ascii=False, indent=1)
     return HEADER.format(source="config/sources.yaml, app/languages/detect.py and app/services/catalog.py") + (
-        "export interface FeedSource {\n  name: string;\n  url: string;\n  learner: boolean;\n  about: string;\n}\n\n"
+        "export interface FeedSource {\n  name: string;\n  url: string;\n  learner: boolean;\n  about: string;\n  links?: string;\n}\n\n"
         "export interface LanguageSources {\n  locale: string;\n  searches: string[];\n  topics: string[];\n  native_searches: string[];\n"
         "  native_topics: string[];\n  feeds: FeedSource[];\n}\n\n"
         "export interface Discovery {\n"
-        "  defaults: { per_run: number; articles_per_run: number; per_feed: number; min_minutes: number; max_minutes: number; prune_days: number; keep_bands: string[] };\n"
+        "  defaults: { per_run: number; articles_per_run: number; per_feed: number; min_minutes: number; max_minutes: number; prune_days: number; keep_bands: string[]; avoid_sites: string[] };\n"
         "  feed_rule: { tries: number; min_rate: number; retry_every: number };\n"
         "  cooldown_minutes: { watch: number; read: number; at_end: number };\n"
         "  languages: Record<string, LanguageSources>;\n  language_words: Record<string, string[]>;\n  other_words: string[];\n"
@@ -505,7 +538,8 @@ def ranking() -> dict[str, Any]:
             "formats": list(variety.FORMATS), "native_section": variety.NATIVE_SECTION.pattern,
             "series_min_letters": variety.SERIES_MIN_LETTERS, "reach_first": variety.REACH_FIRST, "reach_every": variety.REACH_EVERY,
             "challenge_per_easy": variety.CHALLENGE_PER_EASY, "reach_screen": variety.REACH_SCREEN, "reach_lookahead": variety.REACH_LOOKAHEAD,
-            "news_window": variety.NEWS_WINDOW, "news_cap": variety.NEWS_CAP, "news_sites": sorted(variety.news_sites()),
+            "news_window": variety.NEWS_WINDOW, "news_cap": variety.NEWS_CAP, "news_gives_way": variety.NEWS_GIVES_WAY,
+            "fresh_first": variety.FRESH_FIRST, "fresh_every": variety.FRESH_EVERY, "fresh_worth": variety.FRESH_WORTH, "reach_fit": variety.REACH_FIT, "news_sites": sorted(variety.news_sites()),
         },
         "subjects": {
             "words": {k: list(v) for k, v in subjects.SUBJECT_WORDS.items()}, "min_lemmas": subjects.MIN_LEMMAS, "lead": subjects.LEAD,
@@ -537,13 +571,13 @@ def ranking() -> dict[str, Any]:
             "weights": ranker.WEIGHTS, "learned": list(ranker.LEARNED), "weight_range": list(ranker.WEIGHT_RANGE),
             "reinforce_cap": ranker.REINFORCE_CAP, "skip_free": ranker.SKIP_FREE, "skip_step": ranker.SKIP_STEP, "skip_floor": ranker.SKIP_FLOOR,
             "skip_half_life_days": ranker.SKIP_HALF_LIFE_DAYS, "seen_every_hours": ranker.SEEN_EVERY.total_seconds() / 3600,
-            "recent_days": ranker.RECENT_DAYS, "reading_wpm": ranker.READING_WPM, "variety": ranker.MMR_LAMBDA, "window": ranker.MMR_WINDOW,
+            "recent_days": ranker.RECENT_DAYS, "new_days": ranker.NEW_DAYS, "named": [ranker.NAMED_FITS, ranker.NAMED_STEP, ranker.NAMED_MOST], "reading_wpm": ranker.READING_WPM, "variety": ranker.MMR_LAMBDA, "window": ranker.MMR_WINDOW,
             "top": ranker.MMR_TOP, "lookahead": ranker.MMR_LOOKAHEAD, "tail_lookahead": ranker.TAIL_LOOKAHEAD,
             "balance_window": ranker.BALANCE_WINDOW, "native_share": ranker.NATIVE_SHARE, "balance_bonus": ranker.BALANCE_BONUS,
             "owner_window": ranker.OWNER_WINDOW, "owner_cap": ranker.OWNER_CAP, "owner_screen": ranker.OWNER_SCREEN,
             "owner_fatigue": ranker.OWNER_FATIGUE, "owner_heads": ranker.OWNER_HEADS, "reserve": ranker.RESERVE,
             "explore_reserve": ranker.EXPLORE_RESERVE, "word_overlap_penalty": ranker.WORD_OVERLAP_PENALTY,
-            "explore_first": ranker.EXPLORE_FIRST, "explore_every": ranker.EXPLORE_EVERY, "explore_bonus": ranker.EXPLORE_BONUS,
+            "explore_first": ranker.EXPLORE_FIRST, "explore_every": ranker.EXPLORE_EVERY, "explore_bonus": ranker.EXPLORE_BONUS, "explore_reach": ranker.EXPLORE_REACH,
             "fit_every_hours": ranker.FIT_EVERY.total_seconds() / 3600, "min_impressions": ranker.MIN_IMPRESSIONS, "min_opened": ranker.MIN_OPENED,
             "fit_version": ranker.FIT_VERSION, "mix_window": ranker.MIX_WINDOW, "mix_range": list(ranker.MIX_RANGE), "mix_cost": ranker.MIX_COST,
             "mix_prior_minutes": ranker.MIX_PRIOR_MINUTES, "surprise": {k: list(v) for k, v in ranker.SURPRISE.items()},
@@ -583,7 +617,7 @@ def ranking_cases() -> dict[str, Any]:
             "site": None, "duration_sec": None if kind == "article" else 120 + 97 * (n % 23), "word_count": 200 + 113 * (n % 19) if kind == "article" else None,
             "kind": taste.kind_of_type(kind), "band": ("i_plus_1", "comfortable", "stretch", "too_hard", "too_easy")[(n * 7 + n // 5) % 5],
             "origin": "scraper", "estimated": n % 6 == 0, "published_at": f"2026-11-{1 + n % 28:02d}T00:00:00Z", "status": "candidate",
-            "value": round(math.exp(-n / 40) * (1 + (n * 37 % 11) / 20), 6),
+            "value": round(math.exp(-n / 40) * (1 + (n * 37 % 11) / 20), 6), "i1_score": round((n * 13 % 20) / 60, 3), "_new": n % 9 == 4,
         }
 
     # newspapers beside other sites: the Read shelf holds news back while there's something else (variety.space_news)
@@ -627,13 +661,17 @@ def ranking_cases() -> dict[str, Any]:
                   for k in ("easygerman", "küche", "日本語") for d in ("2026-12-23", "2026-12-24") for a, b in ((1.5, 1.5), (6.2, 2.1))],
         "signals": [{"item": s, "engagement": taste.engagement(s)} for s in signals],
         "fit": {"rows": rows, "weights": _fitted(ranker, rows)},
+        "named": [{"lang": lang, "title": title, "yours": yours, "fit": ranker.named_fit(lang, title, None, yours)}
+                  for lang, title in (("de", "Hörverstehen Deutsch A2-B1 | Der erste Arbeitstag"), ("de", "Advanced German Listening (C1)"), ("de", "Radio B2"),
+                                      ("de", "Deutsch lernen A1"), ("de", "Ein Tag in Berlin"), ("ja", "日本語 N3 聴解"))
+                  for yours in (("A2", "B1"), ("C1", "C2"), None)],
         "quotas": [{"minutes": m, "present": p, "n": n, "result": recommend.kind_quotas(m, set(p), n)}
                    for m, p, n in (({}, ["video"], 12), ({"video": 300.0}, ["podcast", "reading", "video"], 12), ({"video": 10.0, "reading": 90.0}, ["reading", "video"], 7))],
     }
 
 
 def recommend_compose(recommend: Any, items: list[dict[str, Any]], ctx: dict[str, Any]) -> list[int]:
-    items = [{**i, "_score": i["value"], "i1_score": i["value"], "level_basis": None} for i in items]
+    items = [{**i, "_score": i["value"], "level_basis": None} for i in items]
     return [i["id"] for i in recommend.compose(items, {}, ctx, frozenset({"easygerman"}))]
 
 
@@ -659,12 +697,19 @@ def render_korean() -> str:
     return HEADER.format(source="app/languages/ko.py") + (
         f"export const PARTICLES: string[] = {json.dumps(ko.PARTICLES, ensure_ascii=False)};\n\n"
         f"export const ENDINGS: string[] = {json.dumps(ko.ENDINGS, ensure_ascii=False)};\n"
+        + "".join(f"export const {name}: string[] = {json.dumps(getattr(ko, name), ensure_ascii=False)};\n"
+                  for name in ("EU_ENDINGS", "N_ENDINGS", "L_ENDINGS", "B_ENDINGS", "A_ENDINGS", "D_STEMS"))
+        + f"export const COMMON: Record<string, string> = {json.dumps(ko.COMMON, ensure_ascii=False)};\n"
     )
 
 
 KOREAN_WORDS = (
     "공원에", "사람들이", "갔어요", "마셨습니다", "공부했어요", "합니다", "갑니다", "먹었습니다", "좋았고", "왔는데", "가겠습니다", "하세요",
     "예쁜", "갈", "친구들에게", "학교에서는", "됐어요", "아이", "읽으면서", "산책하러",
+    # irregular verbs, contracted and joined endings, particles in a row
+    "추워요", "도와요", "들었어요", "걸어서", "지었어요", "지은", "몰라요", "불렀다", "바빠요", "썼어요", "그래요", "어때요", "빨간", "만드는", "만듭니다",
+    "아는", "갈게요", "먹을까요", "먹었을", "하셨습니다", "계세요", "읽으십시오", "먹읍시다", "배워요", "켰어요", "봤지만", "먹었는데", "말한다", "가려면", "예쁜데",
+    "추우면", "들으면", "만드세요", "있는", "있었어요", "됩니다", "죽었대요", "아니에요", "아이들에게는", "학생이라고", "책이었어요", "서울까지는", "시", "네", "ABC",
 )
 
 
@@ -672,6 +717,7 @@ def render_podcasts() -> str:
     body = json.dumps(podcasts(), ensure_ascii=False, indent=1)
     return HEADER.format(source="app/services/podcasts.py and variety.py") + (
         "export interface PodcastDirectory {\n  countries: Record<string, string[]>;\n  learner_queries: Record<string, string>;\n"
+        "  learner_asks: Record<string, string[]>;\n  browse_limit: number;\n  stopped_days: number;\n  word_lists: string;\n"
         "  native_queries: Record<string, string[]>;\n  native_per_day: number;\n  search_url: string;\n  learner_words: string[];\n"
         "  english_words: string[];\n  level_words: Record<string, string[]>;\n  level_offsets: number[];\n"
         "  jlpt: Record<string, string>;\n  hsk: Record<string, string>;\n}\n\n"
@@ -714,11 +760,16 @@ def render_languages() -> str:
 
 def outputs(root: Path) -> dict[Path, str]:
     from app import phone_export_ai
+    from app.languages import frequency
 
     folder = root / "frontend" / "src" / "generated"
     return {
         folder / "sync-spec.ts": render_sync_spec(),
         folder / "languages.ts": render_languages(),
+        folder / "frequency.ts": HEADER.format(source="app/languages/frequency.py") + (
+            f"export const ARABIC_MARKS = {json.dumps(frequency.ARABIC_MARKS)};\n\n// beginning, ending, what replaces the ending\n"
+            f"export const GUESSES: Record<string, [string, string, string[]][]> = {json.dumps(frequency.GUESSES, ensure_ascii=False, indent=1)};\n"
+        ),
         folder / "engine.ts": render_engine(),
         folder / "podcasts.ts": render_podcasts(),
         folder / "discovery.ts": render_discovery(),

@@ -7,6 +7,7 @@ Japanese ruby readings (<rt>) are dropped from the text.
 from __future__ import annotations
 
 import posixpath
+import html
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -267,12 +268,29 @@ def article_images(markdown: str, paragraphs: list[str], lead: str | None) -> li
     return out
 
 
+STORY_SITE = "storybookscanada.ca"
+_STORY_TEXT = re.compile(r'<(span|div)\b[^>]*class="[^"]*\bdef\b[^"]*"[^>]*>(.*?)</\1>', re.S)
+
+
+def story_page(page: str) -> Document:
+    """A story of Storybooks Canada (openly licensed, for early readers): each line stands there in three languages, and
+    the story's own is marked `def`."""
+    lines = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", inside)).split()) for _tag, inside in _STORY_TEXT.findall(page)]
+    lines = [line for line in lines if line]
+    if len(lines) < 4:
+        raise DocumentError("no article text found on that page")
+    picture = re.search(r'src="(/images/[^"]+)"', page)
+    return Document(lines[0], None, None, [Section(None, lines[1:])], image=f"https://www.{STORY_SITE}{picture[1]}" if picture else None, site="Storybooks Canada")
+
+
 def fetch_article(url: str) -> Document:
     import trafilatura
 
     downloaded = trafilatura.fetch_url(url)
     if not downloaded:
         raise DocumentError("could not download that page")
+    if f"{STORY_SITE}/stories/" in url:
+        return story_page(downloaded)
     downloaded = RUBY_READINGS.sub("", downloaded)  # 渋谷駅<rt>しぶやえき</rt> -> 渋谷駅
     result = trafilatura.bare_extraction(downloaded, url=url, include_comments=False, include_tables=False, with_metadata=True)
     if not result:

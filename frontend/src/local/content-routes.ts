@@ -11,8 +11,8 @@ import { scoreItems } from "./engine.ts";
 import { ensureLexeme } from "./changelog.ts";
 import { getItem } from "./api.ts";
 import { formsOf } from "./forms.ts";
-import { bestRank, pack, rankOf, reapplyScores, type Suggestions } from "./packs.ts";
-import { estimateShow, measureEpisodes, publisherLines, rememberTranscripts, shownLevel } from "./podcast-extras.ts";
+import { bestRank, pack, reapplyScores, type Suggestions } from "./packs.ts";
+import { estimateShow, exploreShows, measureEpisodes, publisherLines, rememberTranscripts, shownLevel } from "./podcast-extras.ts";
 import { inOrder } from "./podcast-transcripts.ts";
 import { dayOrdinal, searchPodcasts } from "./podcasts.ts";
 import { int, LocalApiError, NotHere, nowOf, pyJson, pyRound, requireLanguage, route, type Context } from "./router.ts";
@@ -164,7 +164,7 @@ export async function recount(db: LocalDb, lang: string, live: () => boolean = (
 export function applyRanks(db: LocalDb, lang: string): void {
   db.tx(() => {
     for (const [id, lemma] of db.rows("SELECT id, lemma FROM lexemes WHERE language_code = ? AND freq_rank IS NULL", [lang])) {
-      const rank = rankOf(db, lang, String(lemma));
+      const rank = bestRank(db, lang, String(lemma), []);
       if (rank !== null) db.run("UPDATE lexemes SET freq_rank = ? WHERE id = ?", [rank, id]);
     }
     const unscored = db.rows(
@@ -630,6 +630,7 @@ route("POST", /^\/api\/podcasts\/refresh$/, async (db, _m, _q, body, ctx) => {
     markFetched(db, Number(id), now);
   }
   const measured = await measureEpisodes(db, lang, ctx, Boolean(body?.force || body?.followed));
+  added += await exploreShows(db, lang, ctx).catch(() => 0);
   return { added, errors, measured };
 }, "offline");
 

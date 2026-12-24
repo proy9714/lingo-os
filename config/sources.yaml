@@ -8,12 +8,17 @@
 defaults:
   per_run: 10          # new videos to check per language per run (each one is a request to YouTube)
   youtube_parallel: 3  # YouTube requests at once, their starts spaced (1 = one at a time, the slowest and gentlest)
-  articles_per_run: 8  # new articles per language per run (taken from the feeds in turn)
+  articles_per_run: 12 # new articles per language per run (from the feeds, sites found by itself and open searches, in turn)
   per_feed: 3          # at most this many from one feed per run
   min_minutes: 3
   max_minutes: 45
   prune_days: 30       # unopened candidates older than this are removed
   keep_bands: [stretch, i_plus_1, comfortable]
+  # tabloids and gossip: never read from a search nor followed by the app itself (add any you don't want to see)
+  avoid_sites: [bild.de, ok-magazin.de, bunte.de, gala.de, promiflash.de, intouch.wunderweib.de, express.de, tag24.de, news.de, closermag.fr,
+    public.fr, voici.fr, gala.fr, purepeople.com, hola.com, semana.es, lecturas.com, 20minutos.tv, chi-e.it, novella2000.it,
+    dagospia.com, gossip.it, contigo.com.br, extra.globo.com, cancan.ro, click.ro, libertatea.ro, spynews.ro, kp.ru, life.ru, starhit.ru,
+    dailymail.co.uk, thesun.co.uk, joseilbo.com, dispatch.co.kr, bollywoodlife.com]
 
 languages:
   de:
@@ -27,7 +32,11 @@ languages:
     native_searches: ["{topic} Doku", "{topic} Reportage", "Interview {topic}", "{topic} Vlog"]
     native_topics: [Geschichte, Wissenschaft, Natur, Reisen, Kochen, Technik, Fußball, Musik, Kunst, Gesellschaft, Tiere, Wirtschaft]
     feeds:              # easier sources first; feeds whose articles keep landing off your level are read less often
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/de/", links: "/stories/de/\\d{4}/", learner: true, about: everyday }
       - { name: DW Langsam gesprochene Nachrichten, url: "https://rss.dw.com/xml/DKpodcast_lgn_de", learner: true }
+      - { name: nachrichtenleicht (einfache Sprache), url: "https://www.nachrichtenleicht.de/", learner: true }  # no feed: its front page is read
+      # a children's encyclopaedia; `links` says which addresses on its pages are articles
+      - { name: Klexikon, url: "https://klexikon.zum.de/wiki/Klexikon:Willkommen_im_Klexikon", links: "/wiki/(?!Hauptseite|Wikipedia$)[^:/]+", about: science }
       - { name: duda.news (Kindernachrichten), url: "https://www.duda.news/feed/" }
       - { name: DW Nachrichten, url: "https://rss.dw.com/xml/rss-de-all" }
       - { name: tagesschau, url: "https://www.tagesschau.de/index~rss2.xml" }
@@ -46,6 +55,8 @@ languages:
     native_searches: ["documental {topic}", "reportaje {topic}", "entrevista {topic}", "vlog {topic}"]
     native_topics: [historia, ciencia, naturaleza, viajes, cocina, tecnología, fútbol, música, arte, sociedad, animales, economía]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/es/", links: "/stories/es/\\d{4}/", learner: true, about: everyday }
+      - { name: Planeta Fácil (lectura fácil), url: "https://planetafacil.plenainclusion.org/", learner: true, about: society }
       - { name: Muy Interesante, url: "https://www.muyinteresante.com/feed", about: science }
       - { name: BBC Mundo, url: "https://feeds.bbci.co.uk/mundo/rss.xml" }
       - { name: 20minutos, url: "https://www.20minutos.es/rss/" }
@@ -67,7 +78,10 @@ languages:
     native_searches: ["{topic} ドキュメンタリー", "{topic} インタビュー", "{topic} vlog", "{topic} 解説"]
     native_topics: [歴史, 科学, 自然, 旅行, 料理, テクノロジー, サッカー, 音楽, 美術, 社会, 動物, 経済]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/ja/", links: "/stories/ja/\\d{4}/", learner: true, about: everyday }
+      - { name: スローコミュニケーション (わかりやすいニュース), url: "https://slow-communication.jp/news/", links: "/news/\\d+/?", learner: true }
       - { name: 和タのＣ (watanoc, JLPT N5–N4), url: "https://watanoc.com/feed", learner: true }
+      - { name: Todaii (やさしいニュース), url: "https://japanese.todaiinews.com/en/feed.xml", learner: true }
       - { name: MATCHA やさしい日本語, url: "https://matcha-jp.com/easy/feed", learner: true, about: travel }
       - { name: 日本語多読道場 (yomujp), url: "https://yomujp.com/feed/", learner: true, about: everyday }
       - { name: NHKニュース, url: "https://www3.nhk.or.jp/rss/news/cat0.xml" }
@@ -85,6 +99,7 @@ languages:
     native_searches: ["{topic} 纪录片", "{topic} 采访", "{topic} vlog", "{topic} 讲解"]
     native_topics: [历史, 科学, 自然, 旅行, 美食, 科技, 足球, 音乐, 艺术, 社会, 动物, 经济]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/zh/", links: "/stories/zh/\\d{4}/", learner: true, about: everyday }
       - { name: BBC 中文 (简体), url: "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml" }
       - { name: DW 中文, url: "https://rss.dw.com/rdf/rss-chi-all" }
       - { name: RFI 华语, url: "https://www.rfi.fr/cn/rss" }
@@ -103,6 +118,7 @@ languages:
     native_searches: ["documentaire {topic}", "reportage {topic}", "interview {topic}", "vlog {topic}"]
     native_topics: [histoire, science, nature, voyage, cuisine, technologie, football, musique, art, société, animaux, économie]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/fr/", links: "/stories/fr/\\d{4}/", learner: true, about: everyday }
       - { name: 20 Minutes, url: "https://www.20minutes.fr/feeds/rss-une.xml" }
       - { name: franceinfo, url: "https://www.francetvinfo.fr/titres.rss" }
       - { name: Futura Sciences, url: "https://www.futura-sciences.com/rss/actualites.xml", about: science }
@@ -122,6 +138,7 @@ languages:
     native_searches: ["documentário {topic}", "reportagem {topic}", "entrevista {topic}", "vlog {topic}"]
     native_topics: [história, ciência, natureza, viagem, culinária, tecnologia, futebol, música, arte, sociedade, animais, economia]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/pt/", links: "/stories/pt/\\d{4}/", learner: true, about: everyday }
       - { name: Ciência Hoje das Crianças, url: "https://chc.org.br/feed/", about: science }
       - { name: Agência Brasil, url: "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml" }
       - { name: BBC News Brasil, url: "https://feeds.bbci.co.uk/portuguese/rss.xml" }
@@ -141,6 +158,8 @@ languages:
     native_searches: ["документальный фильм {topic}", "репортаж {topic}", "интервью {topic}", "влог {topic}"]
     native_topics: [история, наука, природа, путешествия, кулинария, технологии, футбол, музыка, искусство, общество, животные, экономика]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/ru/", links: "/stories/ru/\\d{4}/", learner: true, about: everyday }
+      - { name: Russian Podcast, url: "https://russianpodcast.eu/feed", learner: true, about: culture }
       - { name: Би-би-си Русская служба, url: "https://feeds.bbci.co.uk/russian/rss.xml" }
       - { name: DW на русском, url: "https://rss.dw.com/rdf/rss-ru-all" }
       - { name: N + 1 (наука), url: "https://nplus1.ru/rss", about: science }
@@ -160,6 +179,7 @@ languages:
     native_searches: ["{topic} 다큐", "{topic} 인터뷰", "{topic} 브이로그", "{topic} 이야기"]
     native_topics: [역사, 과학, 자연, 여행, 요리, 기술, 축구, 음악, 미술, 사회, 동물, 경제]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/ko/", links: "/stories/ko/\\d{4}/", learner: true, about: everyday }
       - { name: BBC 코리아, url: "https://feeds.bbci.co.uk/korean/rss.xml" }
       - { name: 연합뉴스, url: "https://www.yna.co.kr/rss/news.xml" }
       - { name: 한겨레, url: "https://www.hani.co.kr/rss/" }
@@ -177,6 +197,8 @@ languages:
     native_searches: ["documentario {topic}", "reportage {topic}", "intervista {topic}", "vlog {topic}"]
     native_topics: [storia, scienza, natura, viaggi, cucina, tecnologia, calcio, musica, arte, società, animali, economia]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/it/", links: "/stories/it/\\d{4}/", learner: true, about: everyday }
+      - { name: Adgblog (italiano per stranieri), url: "https://www.adgblog.it/feed/", learner: true }
       - { name: Focus Junior, url: "https://www.focusjunior.it/feed/", about: science }
       - { name: ANSA, url: "https://www.ansa.it/sito/ansait_rss.xml" }
       - { name: Wired Italia, url: "https://www.wired.it/feed/rss", about: tech }
@@ -196,6 +218,7 @@ languages:
     native_searches: ["{topic} डॉक्यूमेंट्री", "{topic} इंटरव्यू", "{topic} व्लॉग", "{topic} की कहानी"]
     native_topics: [इतिहास, विज्ञान, प्रकृति, यात्रा, खाना, तकनीक, क्रिकेट, संगीत, कला, समाज, जानवर, अर्थव्यवस्था]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/hi/", links: "/stories/hi/\\d{4}/", learner: true, about: everyday }
       - { name: BBC हिंदी, url: "https://feeds.bbci.co.uk/hindi/rss.xml" }
       - { name: अमर उजाला, url: "https://www.amarujala.com/rss/breaking-news.xml" }
       - { name: दैनिक भास्कर, url: "https://www.bhaskar.com/rss-v1--category-1061.xml" }
@@ -217,6 +240,7 @@ languages:
     native_searches: ["{topic} ডকুমেন্টারি", "{topic} সাক্ষাৎকার", "{topic} ভ্লগ", "{topic} গল্প"]
     native_topics: [ইতিহাস, বিজ্ঞান, প্রকৃতি, ভ্রমণ, রান্না, প্রযুক্তি, ক্রিকেট, গান, শিল্প, সমাজ, প্রাণী, অর্থনীতি]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/bn/", links: "/stories/bn/\\d{4}/", learner: true, about: everyday }
       - { name: BBC বাংলা, url: "https://feeds.bbci.co.uk/bengali/rss.xml" }
       - { name: প্রথম আলো, url: "https://www.prothomalo.com/feed" }
       - { name: ইত্তেফাক, url: "https://www.ittefaq.com.bd/feed/" }
@@ -236,6 +260,8 @@ languages:
     native_searches: ["وثائقي {topic}", "مقابلة {topic}", "فلوق {topic}", "قصة {topic}"]
     native_topics: [تاريخ, علوم, طبيعة, سفر, طبخ, تكنولوجيا, كرة القدم, موسيقى, فن, مجتمع, حيوانات, اقتصاد]
     feeds:
+      - { name: Storybooks Canada, url: "https://www.storybookscanada.ca/stories/ar/", links: "/stories/ar/\\d{4}/", learner: true, about: everyday }
+      - { name: تعلم العربية (الجزيرة), url: "https://learning.aljazeera.net/ar", links: "/ar/articles/pages/\\d+", learner: true, about: culture }
       - { name: BBC عربي, url: "https://feeds.bbci.co.uk/arabic/rss.xml" }
       - { name: DW عربية, url: "https://rss.dw.com/xml/rss-ar-all" }
       - { name: فرانس 24, url: "https://www.france24.com/ar/rss" }

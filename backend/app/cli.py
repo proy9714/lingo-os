@@ -168,7 +168,7 @@ def content_fetch_history(
         console.print(
             f"{code.upper()}: {ev['videos_analysed']}/{ev['videos_watched']} videos analysed · "
             f"{ev['content_words_heard']:,} content words heard · {ev['lemmas_heard_10_plus']:,} words heard 10+ times · "
-            f"typical video needs ~{ev['vocabulary_for_90_percent']} words for 90% coverage"
+            f"typical video needs ~{ev['vocabulary_needed']} words"
         )
 
 
@@ -196,7 +196,7 @@ def content_rescore(
             profile = get_profile(conn, code) or {}
             out[code] = {
                 "rescored": rescore_language(conn, code),
-                "vocabulary_for_90_percent": content_evidence(conn, code)["vocabulary_for_90_percent"],
+                "vocabulary_needed": content_evidence(conn, code)["vocabulary_needed"],
                 "profile_words": round(profile.get("vocab_size") or 0),
                 "level": profile.get("level"),
                 "confidence": profile.get("confidence"),
@@ -206,8 +206,8 @@ def content_rescore(
         return
     for code, row in out.items():
         console.print(
-            f"{code.upper()}: {row['rescored']} items re-scored · typical item needs ~{row['vocabulary_for_90_percent']} words "
-            f"for 90% · estimate ≈ {row['profile_words']:,} words, {row['level']} (confidence {row['confidence'] or 0:.2f})"
+            f"{code.upper()}: {row['rescored']} items re-scored · typical item needs ~{row['vocabulary_needed']} words "
+            f"· estimate ≈ {row['profile_words']:,} words, {row['level']} (confidence {row['confidence'] or 0:.2f})"
         )
 
 
@@ -860,6 +860,34 @@ def feed(
 
 level_app = typer.Typer(help="The app's best guess of your level (read-only).", no_args_is_help=True)
 app.add_typer(level_app, name="level")
+
+
+@level_app.command("why")
+def level_why(
+    lang: Optional[str] = typer.Option(None, "--lang", help="A language code. Default: the active language."),
+    as_json: bool = typer.Option(True, "--json", help="Machine-readable output (the only kind)."),
+) -> None:
+    """What the guess rests on: where it started, and what the content you got through says (read-only)."""
+    from app.db import settings_store
+    from app.engine.evidence import explain
+    from app.engine.profile import work_out
+    from app.main import bootstrap
+
+    cfg = load_config()
+    with bootstrap(cfg).connect() as conn:
+        code = _language(cfg, lang, as_json) or settings_store.get(conn, "active_language") or cfg.language_codes[0]
+        out = {"language": code, "guess": work_out(conn, cfg, code), "content": explain(conn, code)}
+    _emit_json(out)
+
+
+@level_app.command("check")
+def level_check() -> None:
+    """Check the rule behind the guess on content whose title names its level: the words each level's items need (read-only)."""
+    from app.engine.evidence import labelled_needs
+    from app.main import bootstrap
+
+    with bootstrap(load_config()).connect() as conn:
+        _emit_json(labelled_needs(conn))
 
 
 @level_app.command("show")

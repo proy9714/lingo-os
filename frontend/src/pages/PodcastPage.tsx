@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import {
   useActiveLanguage,
+  useFeed,
   useLibrary,
   usePodcastEpisodes,
   usePodcastMutation,
@@ -15,6 +16,7 @@ import {
   usePodcastShows,
 } from "../api/hooks";
 import type { ContentItem, PodcastSearchResult, PodcastShow } from "../api/types";
+import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { DownloadButton } from "../components/DownloadButton";
 import { Icon } from "../components/Icon";
 import { BANDS, LaterButton } from "../components/cards";
@@ -37,14 +39,20 @@ export function PodcastPage() {
   const showList = usePodcastShows(code);
   const shows = showList.data?.shows;
   usePodcastRefresh(code);
+  const searching = useSearchShown(code);
   const following = shows?.length ?? 0;
+  // episodes the app found by itself are there to play before you follow anything
+  const found = useFeed(code, "listen").data?.pages[0]?.items.length ?? 0;
   const later = useLibrary(code, "listen", "later", "").data?.pages[0]?.total;
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Podcasts" intro={<>{language?.name} podcasts picked for your level from the shows you follow. Episodes with a transcript are measured
+      <PageHeader title="Podcasts" intro={<>{language?.name} podcasts picked for your level: from the shows you follow, and new ones found for you every day. Episodes with a transcript are measured
           like videos ({tapOrClick()} any word); the others get one from Whisper when transcription is on. Listening time counts while
           an episode plays, and you can download episodes to listen offline.</>} />
+      <ContentSearch key={code} lang={code} languageName={language?.name ?? ""} kind="podcast" />
+      {!searching && (
+      <>
       <Tabs<PodcastTab>
         label="Podcasts"
         value={tab}
@@ -61,6 +69,7 @@ export function PodcastPage() {
           following === 0 && shows ? (
             <div className="flex flex-col gap-6">
             <ShowsToTry lang={code} />
+            {found > 0 && <SuggestionGrid key={code} lang={code} shelf="listen" />}
             <Panel>
               <p className="text-sm text-ink-2">
                 Follow a show or two first: pick from podcasts for learners of {language?.name ?? "your language"} below, or search
@@ -85,6 +94,8 @@ export function PodcastPage() {
           <ListenedTab lang={code} />
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

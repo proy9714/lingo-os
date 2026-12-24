@@ -36,9 +36,12 @@ def _share(chars: str, pattern: str) -> float:
     return sum(1 for c in letters if re.match(pattern, c)) / len(letters)
 
 
+MARKS = re.compile(r"[\u064b-\u0652\u0670]")  # Arabic vowel marks, as texts for learners have them: the common words are listed without
+
+
 def looks_like(lang: str, text: str) -> bool:
     """True when `text` reads as `lang`. Too little text to tell counts as yes."""
-    sample = text[:6000]
+    sample = MARKS.sub("", text[:6000])
     if sum(1 for c in sample if c.isalpha()) < 40:
         return True
     if lang == "ja":
@@ -58,6 +61,38 @@ def looks_like(lang: str, text: str) -> bool:
     if _share(sample, r"[A-Za-zÀ-ɏ]") < 0.6:
         return False
     return _most_like(lang, sample, LATIN, floor=0.12)
+
+
+LETTERS_OF = {"es": "ñ¿¡", "pt": "ãõ", "de": "ß", "ro": "șță"}  # letters (almost) only one of the Latin-script languages has
+
+
+def title_in_another(lang: str, title: str) -> bool:
+    """A title that is clearly in another language: a few words are enough to say so, never enough to be sure it's the
+    right one. For videos a search brought up; their subtitles are the real check."""
+    low = title.lower()
+    if sum(1 for c in low if c.isalpha()) < 8:
+        return False
+    words = [w.strip(PUNCT) for w in low.split()]
+
+    def common(code: str) -> int:
+        return sum(1 for w in words if w and w in _stop_words(code))
+
+    latin = _share(low, r"[a-zà-ɏ]")
+    if lang not in LATIN:
+        own = {"ja": r"[぀-ヿ㐀-鿿]", "zh": r"[㐀-鿿]", "ko": r"[가-힯]", "ru": r"[Ѐ-ӿ]", **SCRIPTS}.get(lang)
+        if own is None:
+            return False
+        if lang == "zh" and _share(low, r"[぀-ヿ]") > 0.05:
+            return True
+        if lang in ("hi", "bn") and latin > 0.8:
+            return common("en") >= 2  # Hindi and Bengali titles are often written in Latin letters
+        return _share(low, own) < 0.25
+    if latin < 0.5:
+        return True
+    if any(c in low for code, letters in LETTERS_OF.items() if code != lang for c in letters):
+        return True
+    mine, theirs = common(lang), max(common(code) for code in LATIN if code != lang)
+    return theirs >= 2 and theirs >= mine + 2
 
 
 def _most_like(lang: str, sample: str, rivals: tuple[str, ...], floor: float) -> bool:

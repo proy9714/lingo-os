@@ -18,9 +18,6 @@ from app.engine.vocab_model import DEFAULT_K, solve_r50
 from app.services.estimate import hours_estimate
 from app.timeutil import to_iso, utc_now
 
-# older versions had a vocabulary test: a finished one still counts, as a dated starting point like an exam
-PAST_TEST_CONFIDENCE = 0.45
-
 
 def band_for_size(baselines: dict[str, Any], lang: str, size: float) -> tuple[str | None, str | None]:
     """Approximate CEFR band (and JLPT for Japanese) for a receptive vocabulary size."""
@@ -88,36 +85,17 @@ def exam_result(conn: Connection, lang: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) and value.get("level") in SELF_LEVEL_WORDS else None
 
 
-def past_test(conn: Connection, lang: str) -> dict[str, Any] | None:
-    """The vocabulary a finished test of an older version found, with its date."""
-    row = conn.execute(
-        text(
-            "SELECT CAST(json_extract(result_json, '$.vocabulary') AS REAL), finished_at FROM assessments WHERE "
-            "language_code = :l AND skill = 'vocabulary' AND status = 'done' AND finished_at IS NOT NULL "
-            "AND json_extract(result_json, '$.vocabulary') > 0 ORDER BY finished_at DESC, id DESC LIMIT 1"
-        ),
-        {"l": lang},
-    ).first()
-    return {"words": float(row[0]), "at": row[1]} if row else None
-
-
 def chosen_start(conn: Connection, lang: str) -> dict[str, Any] | None:
-    """What your estimate starts from: a passed exam or an older test, whichever is later, until it's old; else the
-    level you chose. {kind, words, label, since, weight}: `since` is when it was true, `weight` how much an exam or
-    test still counts. None if there's none: then only your hours count."""
-    dated = []
+    """What your estimate starts from: a passed exam, until it's old; else the level you chose. {kind, words, label,
+    since, weight}: `since` is when it was true, `weight` how much an exam still counts. None if there's none: then only
+    your hours count. (The vocabulary test of older versions doesn't count: it could claim several times the words
+    someone knows, and there's no way left to take it again.)"""
     exam = exam_result(conn, lang)
     if exam and exams.weight(exam.get("passed_on")) > 0:
         label = f"{exam.get('name') or 'exam'} {exam.get('label') or exam['level']}"
         since = exam.get("passed_on") or _saved_at(conn, f"exam.{lang}")
-        dated.append({"kind": "exam", "words": float(SELF_LEVEL_WORDS[exam["level"]]), "label": label, "since": since,
-                      "weight": exams.weight(exam.get("passed_on"))})
-    test = past_test(conn, lang)
-    if test and exams.weight(test["at"]) > 0:
-        dated.append({"kind": "test", "words": test["words"], "label": "an earlier vocabulary test", "since": test["at"],
-                      "weight": exams.weight(test["at"])})
-    if dated:
-        return max(dated, key=lambda d: d["since"] or "")
+        return {"kind": "exam", "words": float(SELF_LEVEL_WORDS[exam["level"]]), "label": label, "since": since,
+                "weight": exams.weight(exam.get("passed_on"))}
     chosen = self_level(conn, lang)
     if not chosen:
         return None
@@ -164,10 +142,9 @@ def sync_baselines(conn: Connection, cfg: AppConfig, *, only_missing: bool = Fal
         sync_language(conn, cfg, lang)
 
 
-def sync_language(conn: Connection, cfg: AppConfig, lang: str) -> bool:
-    """Work out the best guess for one language afresh: where you started plus the hours since, blended with the
-    content you're comfortable with. True if it changed."""
-    profile = get_profile(conn, lang)
+def work_out(conn: Connection, cfg: AppConfig, lang: str) -> dict[str, Any]:
+    """The best guess for one language, afresh and not saved: where you started plus the hours since, blended with the
+    content you're comfortable with."""
     start = chosen_start(conn, lang)
     if start:  # your own word (or a certificate) for where you were outranks what your hours alone would suggest
         since = seconds_since(conn, lang, start["since"]) / 3600
@@ -180,11 +157,20 @@ def sync_language(conn: Connection, cfg: AppConfig, lang: str) -> bool:
     counts = {"items_used": evidence["items_used"], "items_rated": evidence["items_rated"]}
     words, confidence = blend_with_start(prior_words, evidence)
     if start and start["weight"] > 0:
-        firm = exams.EXAM_CONFIDENCE if start["kind"] == "exam" else PAST_TEST_CONFIDENCE
-        confidence = round(max(confidence, confidence + (firm - confidence) * start["weight"]), 3)
+        confidence = round(max(confidence, confidence + (exams.EXAM_CONFIDENCE - confidence) * start["weight"]), 3)
     words = round(words)
-    r50 = solve_r50(words, DEFAULT_K)
     level, alt = band_for_size(cfg.baselines, lang, words)
+    return {"start": start, "start_words": round(prior_words), "content_words": evidence["vocabulary_needed"], "words": words,
+            "level": level, "alt": alt, "confidence": confidence, "counts": counts}
+
+
+def sync_language(conn: Connection, cfg: AppConfig, lang: str) -> bool:
+    """Work out the best guess for one language and save it. True if it changed."""
+    profile = get_profile(conn, lang)
+    found = work_out(conn, cfg, lang)
+    start, words, confidence, counts = found["start"], found["words"], found["confidence"], found["counts"]
+    level, alt = found["level"], found["alt"]
+    r50 = solve_r50(words, DEFAULT_K)
     if profile and abs(profile["vocab_size"] - words) < 5 and abs(profile["confidence"] - confidence) < 0.01:
         if _evidence_counts(conn, lang) != counts:  # the same guess, on more to go on: nothing needs scoring again
             conn.execute(

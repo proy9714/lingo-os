@@ -78,6 +78,19 @@ def try_episode(body: TryEpisode, request: Request, conn: Connection = Depends(g
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.post("/episode")
+def add_episode(body: TryEpisode, request: Request, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """An episode found by searching, as an item to play; the show isn't followed for it."""
+    from app.services import podcast_finder, search as everywhere
+
+    require_language(conn, body.lang)
+    try:
+        return podcast_finder.add_episode(
+            request.app.state.engine, body.lang, body.feed_url, body.guid, everywhere.known_episode(body.feed_url, body.guid))
+    except podcasts.PodcastError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/search")
 def search(lang: str = Query(..., min_length=2, max_length=8), q: str = Query("", max_length=200), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
     """Shows in the Apple Podcasts directory (with no search: podcasts for learners in your language and, in turn

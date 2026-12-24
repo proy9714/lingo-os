@@ -42,9 +42,11 @@ function mostLike(lang: string, sample: string, rivals: string[], floor: number)
   return mine >= floor && mine >= 0.85 * Math.max(...shares.values());
 }
 
+const MARKS = /[\u064b-\u0652\u0670]/g; // Arabic vowel marks, as texts for learners have them: the common words are listed without
+
 /** True when `text` reads as `lang`. Too little text to tell counts as yes. */
 export function looksLike(lang: string, text: string): boolean {
-  const sample = [...text.slice(0, 12_000)].slice(0, 6000).join("");
+  const sample = [...text.slice(0, 12_000)].slice(0, 6000).join("").replace(MARKS, "");
   const letters = lettersOf(sample);
   if (letters.length < 40) return true;
   if (lang === "ja") return share(letters, KANA) >= 0.08; // kana: only Japanese uses them
@@ -54,6 +56,31 @@ export function looksLike(lang: string, text: string): boolean {
   if (SCRIPTS[lang]) return share(letters, SCRIPTS[lang]) >= 0.5 && mostLike(lang, sample, DISCOVERY.same_script[lang] ?? [lang], 0.08);
   if (!DISCOVERY.latin.includes(lang)) return true;
   return share(letters, LATIN) >= 0.6 && mostLike(lang, sample, DISCOVERY.latin, 0.12);
+}
+
+const LETTERS_OF: Record<string, string> = { es: "ñ¿¡", pt: "ãõ", de: "ß", ro: "șță" }; // letters (almost) only one of them has
+const OWN: Record<string, RegExp> = { ja: /[぀-ヿ㐀-鿿]/, zh: /[㐀-鿿]/, ko: /[가-힯]/, ru: /[Ѐ-ӿ]/ };
+
+/** A title that is clearly in another language (languages/detect.py title_in_another): for videos a search brought up. */
+export function titleInAnother(lang: string, title: string): boolean {
+  const low = title.toLowerCase();
+  const letters = lettersOf(low);
+  if (letters.length < 8) return false;
+  const words = low.split(/\s+/).map(strip).filter(Boolean);
+  const common = (code: string) => words.filter((w) => stopWordsOf(code).has(w)).length;
+  const latin = share(letters, /[a-zà-ɏ]/);
+  if (!DISCOVERY.latin.includes(lang)) {
+    const own = OWN[lang] ?? SCRIPTS[lang];
+    if (!own) return false;
+    if (lang === "zh" && share(letters, KANA) > 0.05) return true;
+    if ((lang === "hi" || lang === "bn") && latin > 0.8) return common("en") >= 2;
+    return share(letters, own) < 0.25;
+  }
+  if (latin < 0.5) return true;
+  if (Object.entries(LETTERS_OF).some(([code, own]) => code !== lang && [...own].some((c) => low.includes(c)))) return true;
+  const mine = common(lang);
+  const theirs = Math.max(...DISCOVERY.latin.filter((c) => c !== lang).map(common));
+  return theirs >= 2 && theirs >= mine + 2;
 }
 
 const casefold = (text: string) => text.toLowerCase().replace(/ß/g, "ss").replace(/ς/g, "σ");

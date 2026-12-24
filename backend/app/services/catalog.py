@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
@@ -491,9 +492,16 @@ def measure(conn: Connection, item_id: int, lang: str, captions: youtube.Caption
         content.set_metadata(conn, item_id, captions="none", discovery="no_captions")
         return "no_captions"
     content.save_transcript(conn, item_id, lang, captions.kind, captions.fmt, captions.cues)
+    if captions.published:
+        conn.execute(text("UPDATE content_items SET published_at = :p WHERE id = :i"),
+                     {"p": f"{captions.published}T00:00:00.000Z", "i": item_id})
     content.set_metadata(conn, item_id, captions=captions.kind, caption_track=captions.track_lang)
     content.analyze_item(conn, item_id)
     band = conn.execute(text("SELECT band FROM content_scores WHERE content_item_id = :i"), {"i": item_id}).scalar()
+    if band is None:  # captions without a word to learn, such as "[Music]": as good as none
+        conn.execute(text("UPDATE content_items SET status = 'dismissed' WHERE id = :i AND status = 'candidate'"), {"i": item_id})
+        content.set_metadata(conn, item_id, discovery="no_captions")
+        return "no_captions"
     if band not in keep_bands:  # kept as a candidate: it fills the lists while little fits your level
         content.set_metadata(conn, item_id, discovery="off_level")
         return "off_level"
@@ -509,11 +517,13 @@ def to_measure(conn: Connection, lang: str, limit: int) -> list[tuple[int, str, 
         text(
             "SELECT ci.id, ci.external_id, ci.title FROM content_items ci LEFT JOIN content_scores cs "
             "ON cs.content_item_id = ci.id WHERE ci.language_code = :l AND ci.source = 'youtube' AND ci.status = 'candidate' "
-            "AND ci.analysis_status != 'done' AND cs.content_item_id IS NULL ORDER BY ci.added_at DESC, ci.id DESC LIMIT :n"
+            "AND ci.analysis_status != 'done' AND cs.content_item_id IS NULL ORDER BY COALESCE(ci.published_at >= :week, 0) DESC, ci.added_at DESC, ci.id DESC LIMIT :n"  # this week's first
         ),
-        {"l": lang, "n": limit},
+        {"l": lang, "n": limit, "week": to_iso(utc_now() - timedelta(days=7))},
     ).all()
     estimated = [i for i in ranked(conn, lang, "watch") if i.get("estimated")]
+    fresh = [i for i in estimated if i.get("_new")][: max(1, limit // 4)]  # new uploads of known channels don't wait behind the archive
+    estimated = fresh + [i for i in estimated if i not in fresh]
     # up to half for finds from channels not known yet (searches for native content find most of them), the rest for
     # the best-ranked estimates
     n_unknown = min(len(unknown), max(1, limit // 2)) if estimated else len(unknown)

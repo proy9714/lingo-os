@@ -48,6 +48,10 @@ It replaces decision 7 in [ARCHITECTURE.md](ARCHITECTURE.md) ("the laptop is the
   * **Videos**: YouTube's own search, as its mobile site asks for it (`youtube.ts`, no key and no plugin), with the
     computer's searches from `config/sources.yaml`. Each video is measured from its subtitles before it's suggested;
     the subtitles aren't kept (opening the video fetches them). Ten a run, at most two of one channel.
+  * **What's new on the web** (`web-sources.ts`, a port of `services/web_sources.py`): the news about your topics on any
+    site, Wikipedia's most-read pages, YouTube's uploads of the week, new podcast episodes once a day
+    (`podcast-extras.ts` exploreShows), and new sites, tried out and kept or retired. Found sites sync as
+    `content_sources` rows, so one found by any device is read by all.
   * **Articles**: the same feeds as the computer's (`generated/discovery.ts`), each of which can be switched off under
     Settings → New content. A site whose articles keep landing off your level is read less often.
   * **When**: in the background when a list runs low (40 videos, 20 articles), with the computer's waiting times, and
@@ -57,7 +61,7 @@ It replaces decision 7 in [ARCHITECTURE.md](ARCHITECTURE.md) ("the laptop is the
     `discovery-cases.json` checks the searches, the feed reader and the language test against the computer's answers.
   * **Syncing**: a find is one item on every device. A find's text stays on the phone, so the computer reads a phone's
     articles from their sites (`arrivals.py`) and measures its videos with its own.
-* **Searching from the phone** (`web-search.ts`): YouTube, the news, Wikipedia and your library, with the level of each
+* **Searching from the phone** (`web-search.ts`): YouTube, the news, followed sites, Wikipedia, podcast episodes and shows, your library and the texts in it, with the level of each
   page's first eight results worked out (three on mobile data).
 * **Word ranks in the app.** Each language's frequency list ships with it (`frontend/public/ranks`, 2.6 MB compressed for
   all 13), so a phone that never met a computer can tell a text's level. A computer's `ranks` pack replaces it.

@@ -142,7 +142,9 @@ def _reasons(item: dict[str, Any]) -> list[str]:
         reasons.append(f"brings back {item['learning_words']} of your saved words")
     if (item.get("_parts") or {}).get("learn", 0) >= 0.2:
         reasons.append("teaches more new words you're ready for than most")
-    if (item.get("_parts") or {}).get("recent", 0) >= 0.5:
+    if (item.get("_parts") or {}).get("named", 0) > 0:
+        reasons.append("made for your level, by its title")
+    if item.get("_new"):
         reasons.append("new this week")
     if item.get("_explore"):
         reasons.append("something new to try: it helps the suggestions learn what you like")
@@ -412,8 +414,12 @@ def compose(items: list[dict[str, Any]], vectors: dict[int, dict[int, float]], c
     variety.label(items, owners)
     near = [i for i in items if in_band(i)]
     off = [i for i in items if not in_band(i)]
+    far: list[dict[str, Any]] = []
+    if len(near) >= MIN_IN_BAND:  # what's hopelessly above your level takes no place among the others
+        far = [i for i in off if i["reach"] == "challenge" and (i["i1_score"] or 0.0) < variety.REACH_FIT]
+        off = [i for i in off if i not in far]
     if len(near) >= MIN_IN_BAND and not any(i["reach"] == "challenge" for i in off):
-        # nothing far above your level: the upper edge of what fits is the challenge, at the same regular places
+        # nothing a little above your level: the upper edge of what fits is the challenge, at the same regular places
         edge = [i for i in near if i["band"] == "stretch"][: len(near) // variety.REACH_EVERY]
         for item in edge:
             item["reach"] = "challenge"
@@ -423,7 +429,8 @@ def compose(items: list[dict[str, Any]], vectors: dict[int, dict[int, float]], c
         for item in off:
             item["_fill"] = True  # little fits your level yet: the closest found so far fill the list
     varied = ranker.diversify(near, _score, vectors, ctx, balance=True, whole=True)
-    return variety.space_news(variety.interleave_reach(varied, off, _score))
+    # variety first, then news and new things in their places, and last what's outside your level, which nothing moves
+    return variety.interleave_reach(variety.keep_fresh(variety.space_news(varied, _score), _score), off, _score) + far
 
 
 def ranked_all(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:

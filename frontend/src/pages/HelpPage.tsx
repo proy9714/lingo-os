@@ -231,8 +231,8 @@ const TOPICS: Topic[] = [
         </p>
         <H3>How it knows what you understand</H3>
         <p>
-          The app keeps track of the words you know: from your level test, from the words you mark as you go, and from everything
-          you've watched and read. Every video, podcast episode and article is checked word by word against that list.
+          The app keeps track of the words you know: from the words you mark as you go, and from everything you've watched, read
+          and listened to comfortably. Every video, podcast episode and article is checked word by word against that list.
         </p>
         <Example>
           A 10-minute video contains 1,000 words, and you know 930 of them: it's <strong>93% known</strong>. You'll follow what's
@@ -551,8 +551,20 @@ const TOPICS: Topic[] = [
         </p>
         <Tip>
           Want more right now? Scroll to the end of the list on Watch or Read and press <strong>Find more now</strong>. To turn the
-          automatic search off, or to choose channels: <Go to="/settings">Settings</Go> → New content. Article sites are listed in{" "}
-          <Code>config/sources.yaml</Code>.
+          automatic search off, or to choose channels: <Go to="/settings">Settings</Go> → New content.
+        </Tip>
+        <H3>It finds new sources by itself</H3>
+        <p>
+          New videos, articles and podcasts come from all over the web, not from a fixed list. Every search also looks at what came
+          out in the last days: YouTube's newest uploads about your subjects, the day's news on any site, Wikipedia's most-read
+          pages, and new podcast episodes. A site that comes up this way, or that an article you liked links to, is tried out: it
+          stays if its articles suit you, and goes if they don't or if you put away three of them without opening any. Tabloids are
+          left out. What came out this week gets regular places near the top of your lists, as long as it fits you. So something that starts tomorrow can turn up without an update
+          of the app. Below B2, about half the new articles come from sites made for learners, such as short illustrated stories.
+        </p>
+        <Tip>
+          The sites it found are under <Go to="/settings">Settings</Go> → New content → Sites with articles, marked{" "}
+          <em>found by the app</em>. Switch off any you don't want.
         </Tip>
       </>
     ),
@@ -713,10 +725,14 @@ const TOPICS: Topic[] = [
           {[
             <>
               <strong className="text-ink">Follow a show or two</strong> on <Go to="/listen">Podcasts</Go>: pick from the podcasts for
-              learners it lists, search for one you like, or paste a show's feed address.
+              learners it lists, or paste a show's feed address.
             </>,
             <>
-              <strong className="text-ink">For you</strong> then suggests episodes from the shows you follow, chosen like every
+              <strong className="text-ink">Search</strong> at the top finds single episodes about any subject, and whole shows. Play an
+              episode without following its show. Filter by date, length and level, as on Read.
+            </>,
+            <>
+              <strong className="text-ink">For you</strong> then suggests episodes from the shows you follow, and new ones it finds every day, chosen like every
               other suggestion: right for your level, the next episode of a show you're working through, and new episodes first.
             </>,
             <>
@@ -757,8 +773,11 @@ const TOPICS: Topic[] = [
               <Code>.txt</Code> file (up to 80 MB), a link to a web article (its text is kept on this computer), or a pasted text.
             </>,
             <>
-              <strong className="text-ink">Search the news and Wikipedia</strong>: the search bar at the top of Read asks the news,
-              Wikipedia and your shelf at once and shows each one's results as they arrive, with more as you scroll. Each result
+              <strong className="text-ink">Search the web</strong>: the search bar at the top of Read asks the news, the sites the app
+              follows, Wikipedia, Wikisource and Wikivoyage, your shelf and the inside of your texts at once, and shows each one's
+              results as they arrive. Type an English word and it's looked up in your language first.{" "}
+              <Code>"an exact phrase"</Code>, <Code>-word</Code> to leave one out and <Code>site:example.org</Code> work too. Filter by
+              date, length and level, or put the newest first. Each result
               is then downloaded and measured against what you know, so it gets a level label like a suggestion. Articles behind a
               paywall or a bot check can't be read here; they stay in the list, marked, and open on their own site.
             </>,
@@ -1104,7 +1123,7 @@ const TOPICS: Topic[] = [
           {[
             "Reading your texts and articles, and podcasts from their feeds, with every word clickable.",
             "Opening suggested articles and YouTube videos straight from the web, with the video's subtitles, whether or not your computer is on. Nothing has to be downloaded first; downloads are for when you have no internet.",
-            "Finding new videos (YouTube searches at your level) and articles (news and learner sites) by itself, in the background on Wi-Fi, or when you press Find more now. Choose the sites under Settings → New content.",
+            "Finding new videos, articles, podcasts and sites on the web by itself, in the background on Wi-Fi, or when you press Find more now. Choose the sites under Settings → New content.",
             "Searching YouTube, the news, Wikipedia and your library from Watch and Read, with the level of the first results worked out.",
             "Working out how much of a text or video you know, with word lists that come with the app: how common each word is (from wordfreq by Robyn Speer) and which forms belong to it, so geht, ging and gegangen count as one word (from Wiktionary, Jitendex and Tatoeba). All CC BY-SA 4.0.",
             "Adding YouTube videos from their links.",
@@ -1254,7 +1273,7 @@ const TOPICS: Topic[] = [
         <Bullets>
           {[
             "Play YouTube videos and fetch their captions, and search YouTube when looking for new videos.",
-            "Read the news and learner sites listed in config/sources.yaml, and the Comprehensible Input Wiki page for your language (at most once a week).",
+            "Read news, learner and other sites that suit you, look for new ones (Bing News, Google Trends and Wikipedia are asked about your subjects), and the Comprehensible Input Wiki page for your language (at most once a week).",
             "Check the podcasts you follow for new episodes, search the podcast directory, and download episodes you play.",
             "Ask the AI service you set up, only when you request an explanation or use the tutor.",
             "Send a sentence to Microsoft's speech service the first time it's read aloud (Settings → Voices can switch this off).",

@@ -35,6 +35,10 @@ from typing import Any, Callable
 
 from sqlalchemy import Connection, text
 
+NEWS_GIVES_WAY = 0.4  # ... but only to something worth at least this share of the news item: not to a text far above your level
+FRESH_FIRST, FRESH_EVERY = 2, 6  # from the 3rd place, any 6 neighbouring places have something of this week, while there is some...
+FRESH_WORTH = 0.35  # ... worth at least this share of what would stand there
+REACH_FIT = 0.05  # content above your level fits at least this well to take a place among the others; the rest waits at the end
 REACH_FIRST, REACH_EVERY = 5, 8  # the 6th place, then every 8th, goes to content outside your band
 CHALLENGE_PER_EASY = 2
 NEWS_WINDOW, NEWS_CAP = 12, 4  # about a screenful of the Read shelf, and how much of it may be news
@@ -338,10 +342,42 @@ def interleave_reach(core: list[dict[str, Any]], reach: list[dict[str, Any]], sc
     return out + rest
 
 
-def space_news(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def keep_fresh(items: list[dict[str, Any]], score_of: Callable[[dict[str, Any]], float]) -> list[dict[str, Any]]:
+    """The same list with what came out this week (`_new`) never far away: a place whose last FRESH_EVERY - 1 have
+    nothing new goes to the best waiting new item, if it's worth FRESH_WORTH of what stood there and its channel or
+    site isn't in those places already. The others keep their order, and nothing is dropped."""
+    from app.services.catalog import name_key
+    from app.services.taste import owner_of
+
+    def owner(item: dict[str, Any]) -> str:
+        return name_key(owner_of(item.get("type", ""), item.get("creator"), item.get("site")) or f"#{item['id']}")
+
+    fresh = sorted((i for i in items if i.get("_new")), key=lambda i: (-score_of(i), i["id"]))
+    if not fresh:
+        return items
+    out: list[dict[str, Any]] = []
+    moved: set[int] = set()
+    for item in items:
+        if item["id"] in moved:
+            continue
+        last = out[-(FRESH_EVERY - 1):]
+        if len(out) >= FRESH_FIRST and not item.get("_new") and not any(i.get("_new") for i in last):
+            near = {owner(i) for i in last}
+            waiting = next((i for i in fresh if i["id"] not in moved and owner(i) not in near), None)
+            if waiting is not None and score_of(waiting) >= FRESH_WORTH * score_of(item):
+                moved.add(waiting["id"])
+                out.append(waiting)
+        out.append(item)
+        if item.get("_new"):
+            moved.add(item["id"])
+    return out
+
+
+def space_news(items: list[dict[str, Any]], score_of: Callable[[dict[str, Any]], float] | None = None) -> list[dict[str, Any]]:
     """The same list with news articles spread out: at most NEWS_CAP of any NEWS_WINDOW neighbouring places while
     anything else is waiting (the next one from a channel or site that isn't crowding the last places, if there is one).
-    Both keep their own order, and nothing is dropped."""
+    Both keep their own order, and nothing is dropped. With `score_of`, news only gives way to something worth
+    NEWS_GIVES_WAY of it: a newspaper article at your level beats a poem far above it."""
     from app.services.catalog import name_key
     from app.services.ranker import OWNER_CAP, OWNER_WINDOW
     from app.services.taste import owner_of
@@ -360,6 +396,12 @@ def space_news(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             others = list(islice((n for n, i in enumerate(queue) if not is_news(i)), REACH_LOOKAHEAD))
             if not others:
                 return out + queue  # only news is left: the cap gives way
+            if score_of is not None:
+                floor = score_of(queue[0]) * NEWS_GIVES_WAY
+                others = [n for n in others if score_of(queue[n]) >= floor]
+                if not others:
+                    out.append(queue.pop(0))
+                    continue
             last = [owner(i) for i in out[-(OWNER_WINDOW - 1):]]
             index = next((n for n in others if not owner(queue[n]) or last.count(owner(queue[n])) < OWNER_CAP), others[0])
         out.append(queue.pop(index))

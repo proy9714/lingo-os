@@ -1,13 +1,15 @@
 """Layer 2 of the level estimate (ARCHITECTURE §6.11): what you watched and read, and how comfortable you were with it.
 
-Each video, episode or text you got through says roughly how many words you know: enough for 90% of what's in it. Your
+Each video, episode or text you got through says roughly how many words you know: enough for 85% of what's in it. Your
 difficulty ratings correct that: "very easy" means you know clearly more words than it needs, "very hard" fewer. Rated
-items count double and unrated ones for less, recent ones more than old ones. The app's best guess of your level is
+items count double and unrated ones for less (having watched something doesn't say you understood it), recent ones more
+than old ones. The app's best guess of your level is
 the typical item's figure, blended with where you started (blend_with_start)."""
 
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from datetime import date
 from itertools import islice
@@ -24,7 +26,10 @@ WATCHES = (
     "NULLIF(ci.word_count, 0) * 0.4, 600))) AS watches, SUM(s.active_seconds) AS seconds FROM activity_sessions s "
     "JOIN content_items ci ON ci.id = s.content_item_id WHERE s.is_baseline = 0 GROUP BY s.content_item_id"
 )
-COVERAGE_TARGET = 0.90
+# Not the 90-95% often quoted for comfortable understanding: that counts every name and rare compound, so on real captions
+# beginner videos (titled A1 or A2) come out needing 5,000 words. At 85% content labelled A2 and B1 needs about 2,000,
+# which is what those levels mean (`lingo level check` measures it on your own library).
+COVERAGE_TARGET = 0.85
 UNRANKED = 100_000  # the rank given to a word outside the frequency list
 # how your vocabulary compares with what an item needs, by how it felt: 1 very easy … 3 comfortable … 5 very hard
 COMFORT = {1: 1.5, 2: 1.2, 3: 1.0, 4: 0.8, 5: 0.6}
@@ -32,6 +37,7 @@ RATED_WEIGHT = 2.0  # an item you rated counts for this much, against 1 for one 
 UNRATED_SHARE = 0.4  # as evidence that the estimate can be trusted, an unrated item is worth this much of a rated one
 SUBSTANTIAL = 0.3  # an unrated item counts once you got through this much of it: one you gave up on says little
 RECENCY_DAYS = 120.0  # an item's weight halves for every so many days before the latest one
+UNRATED_MAX = 8.0  # and however many there are, they never count for more than this
 MIN_ITEMS = 1.5  # below this much evidence (two ratings, say) the estimate stays where you started
 BLEND_HALF = 15.0  # with this much evidence your content decides half of the estimate
 MAX_BLEND = 0.75
@@ -206,7 +212,7 @@ def _measure_evidence(conn: Connection, lang: str) -> dict[str, Any]:
         "lemmas_heard": len(heard),
         "lemmas_heard_10_plus": sum(1 for h in heard if h >= 10),
         "lemmas_heard_3_to_9": sum(1 for h in heard if 3 <= h < 10),
-        "vocabulary_for_90_percent": comfortable_vocabulary(comfort),
+        "vocabulary_needed": comfortable_vocabulary(comfort),
         "items_used": len(comfort),
         "items_rated": rated,
         "coverage_target": COVERAGE_TARGET,
@@ -220,7 +226,7 @@ def comfort_items(conn: Connection, lang: str) -> list[dict[str, Any]]:
             f"SELECT ci.id, COALESCE(w.watches, 0), COALESCE(w.seconds, 0), ci.perceived_difficulty, ci.status, "
             "COALESCE(ci.duration_sec, ci.word_count * 0.4, 600), "
             "COALESCE((SELECT MAX(s.started_at) FROM activity_sessions s WHERE s.content_item_id = ci.id), "
-            "json_extract(ci.metadata_json, '$.rated_at'), ci.added_at) "
+            "json_extract(ci.metadata_json, '$.rated_at'), ci.added_at), ci.type "
             f"FROM content_items ci JOIN content_analysis ca ON ca.content_item_id = ci.id LEFT JOIN ({WATCHES}) w "
             "ON w.content_item_id = ci.id WHERE ci.language_code = :l AND ca.token_count > 0 "
             "AND (ci.perceived_difficulty IS NOT NULL OR w.watches IS NOT NULL) ORDER BY ci.id"
@@ -230,14 +236,51 @@ def comfort_items(conn: Connection, lang: str) -> list[dict[str, Any]]:
     used = [r for r in rows if r[3] or r[4] == "finished" or r[1] >= SUBSTANTIAL]
     needs = _needs_of(conn, [r[0] for r in used])
     return [
-        {"need": needs[r[0]], "rating": r[3], "seconds": float(r[2] or r[5] or 600), "at": str(r[6])[:10]}
+        {"need": needs[r[0]], "rating": r[3], "seconds": float(r[2] or r[5] or 600), "at": str(r[6])[:10], "kind": r[7]}
         for r in used if 0 < (needs.get(r[0]) or 0) < UNRANKED  # it needs a word with no rank: no telling how many
     ]
 
 
+def explain(conn: Connection, lang: str) -> list[dict[str, Any]]:
+    """What the items behind the guess need, by kind and how they felt: the spread of the words each needs."""
+    items = comfort_items(conn, lang)
+    out = []
+    for key in sorted({(i["kind"], i["rating"] or 0) for i in items}):
+        group = [i for i in items if (i["kind"], i["rating"] or 0) == key]
+        needs = sorted(i["need"] for i in group)
+        out.append({
+            "kind": key[0], "rating": key[1] or None, "items": len(group), "hours": round(sum(i["seconds"] for i in group) / 3600, 1),
+            "words_needed": [needs[int((len(needs) - 1) * q)] for q in (0.1, 0.25, 0.5, 0.75, 0.9)],
+        })
+    return out
+
+
+_NAMES_LEVEL = re.compile(r"(?<![A-Za-z0-9])(A1|A2|B1|B2|C1|C2|N5|N4|N3|N2|N1)(?![A-Za-z0-9])")
+
+
+def labelled_needs(conn: Connection, targets: tuple[float, ...] = (0.8, 0.85, 0.9)) -> list[dict[str, Any]]:
+    """For content whose title names exactly one level: the middle number of words that cover each share of it."""
+    found: dict[tuple[str, str], list[int]] = defaultdict(list)
+    for item_id, lang, title in conn.execute(
+        text("SELECT ci.id, ci.language_code, ci.title FROM content_items ci JOIN content_analysis ca ON ca.content_item_id = ci.id "
+             "WHERE ca.token_count > 0")
+    ):
+        names = set(_NAMES_LEVEL.findall(title or ""))
+        if len(names) == 1:
+            found[(lang, names.pop())].append(item_id)
+    out = []
+    for (lang, level), ids in sorted(found.items()):
+        row: dict[str, Any] = {"language": lang, "level": level, "items": len(ids)}
+        for target in targets:
+            needs = sorted(n for i in ids if (n := vocabulary_for_coverage(conn, i, target)) is not None)
+            row[f"words_for_{round(target * 100)}"] = [needs[int((len(needs) - 1) * q)] for q in (0.25, 0.5, 0.75)] if needs else None
+        out.append(row)
+    return out
+
+
 def comfortable_vocabulary(items: list[dict[str, Any]]) -> int | None:
     """The vocabulary at which the content you've been through is comfortable: the weighted middle of what each item
-    says. `items`: need (words for 90% of it), rating (1–5 or None), seconds spent, at (YYYY-MM-DD)."""
+    says. `items`: need (words for COVERAGE_TARGET of it), rating (1–5 or None), seconds spent, at (YYYY-MM-DD)."""
     if not items:
         return None
     latest = date.fromisoformat(max(i["at"] for i in items))
@@ -265,9 +308,9 @@ def _weighted_median(values: list[tuple[int, float]]) -> int | None:
 def blend_with_start(start_words: float, evidence: dict[str, Any]) -> tuple[float, float]:
     """Where you started, moved toward the vocabulary your content points to; more so the more of it there is.
     Returns (words, confidence)."""
-    need = evidence.get("vocabulary_for_90_percent")
+    need = evidence.get("vocabulary_needed")
     rated = evidence.get("items_rated", 0)
-    amount = rated + UNRATED_SHARE * (evidence.get("items_used", 0) - rated)
+    amount = rated + min(UNRATED_MAX, UNRATED_SHARE * (evidence.get("items_used", 0) - rated))
     if not need or amount < MIN_ITEMS:
         return start_words, 0.2
     weight = min(MAX_BLEND, amount / (amount + BLEND_HALF))

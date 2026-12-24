@@ -4,12 +4,14 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ApiError, api } from "../api/client";
-import type { SearchProvider, SearchResult, SearchState } from "../api/types";
+import type { SearchKind, SearchProvider, SearchResult, SearchState } from "../api/types";
+import { formatDay, localDayOf } from "../lib/format";
 import { displayTitle } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { LevelChip, readingMinutes, videoThumb } from "./cards";
 import { ListFooter } from "./ListFooter";
 import { PlaylistPicture, SavePlaylistButton, isChannelLink, isChannelList, playlistIdFrom } from "./Playlists";
+import { useFollowShow } from "./ShowsToTry";
 import { GRID, Spinner } from "./Suggestions";
 import { Button, Skeleton, Thumb, cx } from "./ui";
 
@@ -67,14 +69,14 @@ export function useSearchShown(lang: string): boolean {
 }
 
 /**
- * Search YouTube (videos and whole playlists) and your library (Watch), or the news, Wikipedia and your library (Read),
- * in the language you're learning. The places searched answer side by side and each one's results show the moment it answers, in the order
+ * Search YouTube (videos and whole playlists) and your library (Watch); the news, the sites you follow, Wikipedia, your
+ * library and inside your texts (Read); or single episodes and shows (Podcasts), in the language you're learning. The places searched answer side by side and each one's results show the moment it answers, in the order
  * they came; each result's level is then checked in the background and filled in on its card. Nothing found is left
  * out: results that suit your level are marked, and "Best for you" puts them first. Scrolling on asks every place
  * for its next page (backend services/search.py; a phone out of its computer's reach searches itself:
  * local/web-search.ts).
  */
-export function ContentSearch({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
+export function ContentSearch({ lang, languageName, kind }: { lang: string; languageName: string; kind: SearchKind }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const shown = useShownSearch(lang);
@@ -155,6 +157,12 @@ export function ContentSearch({ lang, languageName, kind }: { lang: string; lang
           {(start.error ?? openChannel.error)?.message}
         </p>
       )}
+      {kind !== "video" && !searchId && !start.isPending && (
+        <p className="-mt-2 px-1 text-xs text-ink-3">
+          Any topic, in {languageName} or English. Also: "an exact phrase",{" "}
+          <span className="whitespace-nowrap">-word</span> to leave one out{kind === "article" && ", site:example.org for one site"}.
+        </p>
+      )}
       {start.isPending && <SkeletonGrid count={6} label="Searching" />}
       {results.isError && !results.data && !expired && (
         <p role="alert" className="text-sm text-red-200">
@@ -184,7 +192,7 @@ function SearchBox({
   busy,
 }: {
   lang: string;
-  kind: "video" | "article";
+  kind: SearchKind;
   languageName: string;
   query: string;
   onQuery: (q: string) => void;
@@ -229,7 +237,7 @@ function SearchBox({
     input.current?.blur();
     onSearch(text);
   };
-  const where = kind === "video" ? "YouTube" : "the news and Wikipedia";
+  const where = { video: "YouTube", article: "the web, Wikipedia and your texts", podcast: "podcast episodes and shows" }[kind];
 
   return (
     <form
@@ -301,8 +309,8 @@ function SearchBox({
           }}
           placeholder={
             phone
-              ? kind === "video" ? "Search videos" : "Search news and Wikipedia"
-              : kind === "video" ? `Search YouTube videos and playlists in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
+              ? { video: "Search videos", article: "Search the web to read", podcast: "Search episodes and shows" }[kind]
+              : `Search ${kind === "video" ? "YouTube videos and playlists" : where} in ${languageName}…`
           }
           className="focus-in-frame min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
           enterKeyHint="search"
@@ -417,7 +425,55 @@ const STATE_NOTE: Record<SearchResult["state"], string | null> = {
   playlist: null,
 };
 
-type Shown = "all" | "videos" | "playlists";
+type Shown = "all" | "videos" | "playlists" | "episodes" | "shows";
+
+const isShow = (r: SearchResult) => Boolean(r.feed_url) && !r.guid;
+
+interface Filters { days: number; length: "any" | "short" | "medium" | "long"; mine: boolean }
+const NO_FILTERS: Filters = { days: 0, length: "any", mine: false };
+const FITTING = ["i_plus_1", "comfortable", "stretch"];
+
+const minutesOf = (r: SearchResult): number | null => {
+  const seconds = r.item?.duration_sec ?? r.duration_sec;
+  return seconds ? seconds / 60 : readingMinutes(r.item?.word_count ?? null);
+};
+
+/** What a filter can't tell about a result (no date, no length, no level yet) leaves it out while the filter is on. */
+function passes(r: SearchResult, f: Filters): boolean {
+  if (f.days && !(r.published && Date.now() - Date.parse(r.published) <= f.days * 86_400_000)) return false;
+  if (f.mine && !FITTING.includes(r.item?.band ?? r.level?.band ?? "")) return false;
+  if (f.length === "any") return true;
+  const minutes = minutesOf(r);
+  if (!minutes) return false;
+  return f.length === "short" ? minutes < 10 : f.length === "long" ? minutes > 30 : minutes >= 10 && minutes <= 30;
+}
+
+/** Newest first; what has no date comes after. */
+const newestFirst = (a: SearchResult, b: SearchResult) => (b.published ?? "").localeCompare(a.published ?? "") || a.position - b.position;
+
+function FilterBar({ filters, onChange }: { filters: Filters; onChange: (f: Filters) => void }) {
+  const pill = (on: boolean) =>
+    cx("min-h-8 shrink-0 rounded-full border bg-transparent px-3 text-xs! font-semibold phone:min-h-10", on ? "border-accent/60 bg-accent/18 text-accent" : "border-white/12 text-ink-2");
+  return (
+    <div role="group" aria-label="Filter the results" className="flex flex-wrap items-center gap-1.5 px-1 phone:-mx-1 phone:flex-nowrap phone:overflow-x-auto phone:[scrollbar-width:none]">
+      <select aria-label="When it came out" value={filters.days} onChange={(e) => onChange({ ...filters, days: Number(e.target.value) })} className={pill(filters.days > 0)}>
+        <option value={0}>Any date</option>
+        <option value={7}>Past week</option>
+        <option value={31}>Past month</option>
+        <option value={366}>Past year</option>
+      </select>
+      <select aria-label="Length" value={filters.length} onChange={(e) => onChange({ ...filters, length: e.target.value as Filters["length"] })} className={pill(filters.length !== "any")}>
+        <option value="any">Any length</option>
+        <option value="short">Under 10 min</option>
+        <option value="medium">10 to 30 min</option>
+        <option value="long">Over 30 min</option>
+      </select>
+      <button type="button" aria-pressed={filters.mine} onClick={() => onChange({ ...filters, mine: !filters.mine })} className={pill(filters.mine)}>
+        Near my level
+      </button>
+    </div>
+  );
+}
 
 /**
  * "All", as on YouTube: the videos in their order with a playlist after every sixth (from the third); the rest of the
@@ -480,14 +536,20 @@ function Results({
 
   const playlistsAsked = state.providers.some((p) => p.name === "playlists");
   const videosComing = state.providers.some((p) => p.name !== "playlists" && (p.state === "running" || p.more));
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const shown = useMemo(() => {
-    const kept = state.results.filter((r) => (type === "videos" ? !r.playlist_id : type === "playlists" ? Boolean(r.playlist_id) : true));
+    const kept = state.results.filter(
+      (r) => (type === "videos" ? !r.playlist_id : type === "playlists" ? Boolean(r.playlist_id) : type === "episodes" ? !isShow(r) : type === "shows" ? isShow(r) : true) && passes(r, filters),
+    );
     if (!sorted) return type === "all" && playlistsAsked ? mixPlaylists(kept, videosComing) : kept;
     const byKey = new Map(kept.map((r) => [r.key, r]));
     const first = sorted.map((key) => byKey.get(key)).filter((r): r is SearchResult => Boolean(r));
     const placed = new Set(sorted);
     return [...first, ...kept.filter((r) => !placed.has(r.key))];
-  }, [state.results, sorted, type, playlistsAsked, videosComing]);
+  }, [state.results, sorted, type, playlistsAsked, videosComing, filters]);
+  const showCount = state.results.filter(isShow).length;
+  const order = (by: (a: SearchResult, b: SearchResult) => number) => setSorted([...state.results].sort(by).map((r) => r.key));
+  const [sortedBy, setSortedBy] = useState<"best" | "new">("best");
   const playlistCount = state.results.filter((r) => r.playlist_id).length;
 
   const picks = state.results.filter((r) => r.pick).length;
@@ -528,26 +590,60 @@ function Results({
               </SortButton>
             </div>
           )}
+          {state.kind === "podcast" && (
+            <div role="group" aria-label="Show" className="flex gap-1">
+              <SortButton pressed={type === "all"} onClick={() => setType("all")} hint="Episodes and shows">
+                All
+              </SortButton>
+              <SortButton pressed={type === "episodes"} onClick={() => setType("episodes")} hint="Only single episodes">
+                Episodes
+              </SortButton>
+              <SortButton pressed={type === "shows"} onClick={() => setType("shows")} hint="Only whole shows, to follow">
+                {`Shows${showCount ? ` · ${showCount}` : ""}`}
+              </SortButton>
+            </div>
+          )}
           {state.results.length > 1 && (
             <div role="group" aria-label="Order" className="flex gap-1">
               <SortButton pressed={!sorted} onClick={() => setSorted(null)} hint="In the order the results arrived">
                 Search order
               </SortButton>
               <SortButton
-                pressed={Boolean(sorted)}
-                onClick={() => setSorted([...state.results].sort(bestFirst).map((r) => r.key))}
+                pressed={Boolean(sorted) && sortedBy === "best"}
+                onClick={() => {
+                  order(bestFirst);
+                  setSortedBy("best");
+                }}
                 hint="Right for your level and your taste first; sorted now, later results join at the end"
               >
                 Best for you
               </SortButton>
+              {state.kind !== "video" && (
+                <SortButton
+                  pressed={Boolean(sorted) && sortedBy === "new"}
+                  onClick={() => {
+                    order(newestFirst);
+                    setSortedBy("new");
+                  }}
+                  hint="Newest first, then those without a date; later results join at the end"
+                >
+                  Newest
+                </SortButton>
+              )}
             </div>
           )}
-          <Button variant="ghost" className="min-h-9 px-3" onClick={onClear}>
+          <Button variant="ghost" className={cx("min-h-9 px-3", state.kind !== "video" && "phone:hidden")} onClick={onClear}>
             ← Back to suggestions
           </Button>
         </div>
       </div>
+      {state.also_searched && (
+        <p className="px-1 text-sm text-ink-2">
+          In {languageName} that's <strong lang={lang} className="text-ink">{state.also_searched}</strong>, so that was searched for.
+        </p>
+      )}
       <ProviderBar providers={state.providers} />
+      {state.kind !== "video" && state.results.length > 0 && <FilterBar filters={filters} onChange={setFilters} />}
       {nothing ? (
         failedProviders.length === state.providers.length ? (
           <p role="alert" className="rounded-2xl border border-red-400/25 bg-red-500/[0.07] p-5 text-sm text-red-100">
@@ -562,12 +658,18 @@ function Results({
         <ul className={GRID}>
           {shown.map((result, n) => (
             <li key={result.key} className="anim-in" style={{ "--i": n % 18 } as React.CSSProperties}>
-              {result.playlist_id ? <PlaylistCard lang={lang} result={result} /> : <ResultCard lang={lang} result={result} kind={state.kind} />}
+              {isShow(result) ? <ShowResult lang={lang} result={result} /> : result.playlist_id ? <PlaylistCard lang={lang} result={result} /> : <ResultCard lang={lang} result={result} kind={state.kind} />}
             </li>
           ))}
-          {shown.length === 0 && !searching && type !== "all" && (
+          {shown.length === 0 && state.results.length > 0 && filters !== NO_FILTERS && (
+            <li className="col-span-full flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.035] p-5 text-sm text-ink-2">
+              None of the {state.results.length} results fits these filters.
+              <Button className="min-h-9 px-3" onClick={() => setFilters(NO_FILTERS)}>Clear the filters</Button>
+            </li>
+          )}
+          {shown.length === 0 && !searching && type !== "all" && filters === NO_FILTERS && (
             <li className="col-span-full rounded-2xl border border-white/10 bg-white/[0.035] p-5 text-sm text-ink-2">
-              No {type === "playlists" ? "playlists" : "single videos"} found for “{state.query}”.
+              No {{ all: "results", playlists: "playlists", videos: "single videos", episodes: "episodes", shows: "shows" }[type]} found for “{state.query}”.
             </li>
           )}
           {searching &&
@@ -651,7 +753,35 @@ const PROVIDER_SHORT: Record<string, string> = {
   playlists: "YouTube",
   news: "News",
   wikipedia: "Wikipedia",
+  texts: "In your texts",
+  sites: "Followed site",
+  wikis: "Wikimedia",
+  episodes: "Apple Podcasts",
+  shows: "Apple Podcasts",
 };
+
+/** A whole show in the results: follow it, and its episodes come to Podcasts. */
+function ShowResult({ lang, result }: { lang: string; result: SearchResult }) {
+  const follow = useFollowShow(lang);
+  return (
+    <div className="flex h-full flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.045] p-3">
+      <div className="flex gap-3">
+        <Thumb src={result.image} className="size-24 shrink-0 rounded-xl object-cover" fallback={<div className="size-24 shrink-0 rounded-xl bg-white/8" />} />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-3 text-[15px] leading-snug font-semibold">{result.title}</p>
+          <p className="mt-1 truncate text-xs text-ink-3">{result.channel}</p>
+          <p className="mt-1 text-xs text-ink-2">
+            {["Show", result.video_count ? `${result.video_count} episodes` : null, result.level?.named].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      </div>
+      {follow.isError && <p role="alert" className="text-xs text-red-200">{follow.error.message}</p>}
+      <Button className="mt-auto" disabled={follow.isPending || follow.isSuccess} onClick={() => follow.mutate(result.feed_url as string)}>
+        {follow.isSuccess ? "Following" : follow.isPending ? "Following…" : "Follow"}
+      </Button>
+    </div>
+  );
+}
 
 /** A whole playlist in the results: opens its page (its videos in order); the bookmark saves all of it to Watch later,
  * the heart to Favourites. */
@@ -699,26 +829,30 @@ function PlaylistCardText({ result }: { result: SearchResult }) {
   );
 }
 
-function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult; kind: "video" | "article" }) {
+const ITEM_PAGE = { video: "/watch/$itemId", article: "/read/$itemId", podcast: "/listen/$itemId" } as const;
+
+function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult; kind: SearchKind }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const item = result.item;
   const open = useMutation({
     // a result not saved yet (an article whose level is still being checked) is added when you open it
     mutationFn: () =>
-      kind === "video"
+      kind === "podcast"
+        ? api.podcastEpisode(lang, result.feed_url ?? "", result.guid ?? "")
+        : kind === "video"
         ? api.addYouTube(lang, result.url ?? `https://www.youtube.com/watch?v=${result.video_id}`)
         : api.addArticle(lang, result.url ?? ""),
     onSuccess: (added) => {
       void qc.invalidateQueries({ queryKey: ["search"] });
-      void navigate({ to: kind === "video" ? "/watch/$itemId" : "/read/$itemId", params: { itemId: String(added.id) } });
+      void navigate({ to: ITEM_PAGE[kind], params: { itemId: String(added.id) } });
     },
   });
   const externalId = item?.external_id ?? result.video_id;
   const picture = kind === "video" && externalId ? videoThumb({ source: "youtube", external_id: externalId }) : (item?.image ?? result.image);
   const seconds = item?.duration_sec ?? result.duration_sec;
-  const minutes = kind === "video" ? (seconds ? Math.round(seconds / 60) : null) : readingMinutes(item?.word_count ?? null);
-  const length = minutes ? (kind === "video" ? `${minutes} min` : `${minutes} min read`) : null;
+  const minutes = kind !== "article" ? (seconds ? Math.round(seconds / 60) : null) : readingMinutes(item?.word_count ?? null);
+  const length = minutes ? (kind !== "article" ? `${minutes} min` : `${minutes} min read`) : null;
   const title = displayTitle(item?.title ?? result.title);
   const sub = item?.creator ?? result.channel ?? item?.site ?? result.site ?? "";
   const note = STATE_NOTE[result.state];
@@ -740,7 +874,7 @@ function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult
               <Spinner className="size-3" /> checking level…
             </span>
           ) : (
-            <LevelChip band={item?.band ?? null} coverage={item?.coverage ?? null} estimated={Boolean(item?.estimated)} className="bg-black/55" />
+            <LevelChip band={item?.band ?? result.level?.band ?? null} coverage={item?.coverage ?? result.level?.coverage ?? null} estimated={item ? Boolean(item.estimated) : result.level?.basis === "label"} className="bg-black/55" />
           )}
         </div>
         {result.pick && (
@@ -753,7 +887,7 @@ function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult
         )}
         {item?.watched && !result.pick && (
           <span className="absolute top-2 right-2 rounded-full bg-emerald-400/85 px-2 py-0.5 text-[11px] font-bold text-emerald-950">
-            {kind === "video" ? "watched" : "read"}
+            {{ video: "watched", article: "read", podcast: "heard" }[kind]}
           </span>
         )}
         {length && <span className="absolute right-2 bottom-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold">{length}</span>}
@@ -761,13 +895,15 @@ function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult
       <div className="flex flex-1 flex-col gap-1 p-3">
         <span className={cx("line-clamp-2 text-[15px] leading-snug font-semibold", off && "text-ink-2")}>{title}</span>
         <span className="truncate text-xs text-ink-3">{sub}</span>
-        {kind === "article" && result.snippet && !item && <span className="line-clamp-2 text-xs text-ink-3">{result.snippet}</span>}
+        {kind !== "video" && result.snippet && (!item || result.provider === "texts") && <span className="line-clamp-2 text-xs text-ink-3">{result.snippet}</span>}
         <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs text-ink-2">
           {note ? (
             <span className={off ? "text-warn" : "text-ink-3"}>{note}</span>
           ) : (
             item?.expected_unknown != null && <span>≈ {Math.round(item.expected_unknown)} new words</span>
           )}
+          {result.level?.named && <span>{result.level.named}</span>}
+          {result.published && <span className="text-ink-3">{formatDay(localDayOf(result.published))}</span>}
           <span className="text-ink-3">{from.join(" · ")}</span>
         </span>
         {open.isError && (
@@ -784,7 +920,7 @@ function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult
   );
   if (item) {
     return (
-      <Link to={kind === "video" ? "/watch/$itemId" : "/read/$itemId"} params={{ itemId: String(item.id) }} className={shell}>
+      <Link to={ITEM_PAGE[kind]} params={{ itemId: String(item.id) }} className={shell}>
         {body}
       </Link>
     );
@@ -801,7 +937,7 @@ function ResultCard({ lang, result, kind }: { lang: string; result: SearchResult
     <button
       type="button"
       className={shell}
-      disabled={open.isPending || !(result.url || result.video_id)}
+      disabled={open.isPending || !(result.url || result.video_id || result.guid)}
       onClick={() => open.mutate()}
       aria-busy={open.isPending}
     >

@@ -48,12 +48,20 @@ the video was and your suggestions adjust.
 Articles from news and learner sites (pictures included), your own books (EPUB), PDFs and pasted texts. Every word is
 clickable and colour-coded by how likely you are to know it, and the page tells you how much of it you should follow.
 
-### Search YouTube and the news, rated for you
+### Search videos, podcasts and the web, rated for you
 
 <img src="docs/screenshots/search.jpg" alt="Searching YouTube for 'recette crêpes': 18 results, each with a level label such as 'Stretch · 81% known' or 'Hard · 77% known' and the number of new words, while the rest are still being rated" width="100%" />
 
 Search in the language you're learning: results appear at once, like on YouTube, and each one's level fills in a few
-seconds later, so you see how hard a video or article is before you open it.
+seconds later, so you see how hard a video or article is before you open it. Read searches the news, sites, Wikipedia
+and inside your own texts; Podcasts searches single episodes as well as shows. An English word is looked up in your
+language first.
+
+### New sources, found by themselves
+
+The app looks for what's new on the web every day: fresh uploads, the news about your subjects, new podcast episodes. It
+tries out sites it comes across, keeps those that suit your level and drops the others, so a site or show that starts
+tomorrow can turn up without an update.
 
 ### And also
 
@@ -177,7 +185,8 @@ computer, and the app's own storage on the phone. Every device backs itself up e
 and how many to keep in **Settings → Backups**), one `.lingo` file each time; **Restore** puts it back exactly as it
 was (a new install offers it on its first screen). `npm run lingo -- data backups`, `data schedule`, `data export` and
 `data import` do the same from a terminal. The app goes online only to play and search YouTube, search the
-news (Bing) and Wikipedia, suggest searches as you type (Google), read the article sites in `config/sources.yaml`, read a sentence aloud the first time (Microsoft's speech service; can be turned off), ask the AI
+news (Bing) and Wikipedia, see what people look up today (Google Trends), suggest searches as you type (Google), search
+podcasts (Apple), read article sites (those in `config/sources.yaml` and ones it finds), read a sentence aloud the first time (Microsoft's speech service; can be turned off), ask the AI
 provider you set up when you ask for an explanation, and talk to your own phone over your Wi-Fi, encrypted.
 
 ## For developers
@@ -225,7 +234,8 @@ stopping Vite.
 The word forms in `frontend/public/forms` come from [Wiktionary](https://www.wiktionary.org/), [Jitendex](https://jitendex.org/)
 and [Tatoeba](https://tatoeba.org/), and are CC BY-SA 4.0 (see the README there).
 The word frequency lists in `frontend/public/ranks` come from [wordfreq](https://github.com/rspeer/wordfreq) and are
-licensed CC BY-SA 4.0; see the README there. Everything else:
+licensed CC BY-SA 4.0; see the README there. The stories the app reads from [Storybooks Canada](https://www.storybookscanada.ca/)
+come from the openly licensed African Storybook and aren't part of the app. Everything else:
 
 Lingo OS is free software under the [GNU Affero General Public License v3.0](LICENSE) or later. You may use, study,
 change and share it; if you distribute a changed version, or run one as a service others use over a network, you must

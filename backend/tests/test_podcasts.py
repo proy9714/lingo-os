@@ -200,7 +200,8 @@ def test_searching_the_directory_lists_shows_with_their_feeds(monkeypatch) -> No
     results = podcasts.search("de", "", http=Http())
     # learner shows from each German-speaking country, and podcasts for native speakers on a few topics, asked at once
     assert {term for term, _ in asked if term == "Deutsch lernen"} and {c for t, c in asked if t == "Deutsch lernen"} == {"de", "at", "ch"}
-    natives = [term for term, _ in asked if term != "Deutsch lernen"]
+    assert {("learn german", "us"), ("slow german", "us")} <= set(asked)  # most shows for learners describe themselves in English
+    natives = [term for term, country in asked if term != "Deutsch lernen" and country != "us"]
     assert len(natives) == podcasts.NATIVE_PER_DAY and set(natives) <= set(podcasts.NATIVE_QUERIES["de"])
     assert results[0] == {"title": "Easy German", "author": "Easy German", "feed_url": "https://example.org/eg.xml",
                           "image": "https://example.org/eg.jpg", "genre": "News", "episodes": 500, "audience": "learner"}
@@ -214,6 +215,19 @@ def test_searching_the_directory_lists_shows_with_their_feeds(monkeypatch) -> No
     typed = podcasts.search("de", "Berlin", http=Http())
     assert sorted(asked) == [("Berlin", "at"), ("Berlin", "ch"), ("Berlin", "de")]  # what you typed, in each country
     assert [r["title"] for r in typed] == ["Berlin de", "Berlin at", "Berlin ch"]
+
+
+def test_browsing_puts_shows_that_stopped_last_and_leaves_out_word_lists() -> None:
+    def show(title: str, released: str) -> dict:
+        return {"collectionName": title, "feedUrl": f"https://example.org/{title}.xml", "releaseDate": released}
+
+    class Http:
+        @staticmethod
+        def get(url, params, headers, timeout):  # noqa: ANN001, ANN205, ARG004
+            shows = [show("Alt", "2019-01-01T00:00:00Z"), show("Learn German While You Sleep", "2099-01-01T00:00:00Z"), show("Neu", "2099-01-01T00:00:00Z")]
+            return type("R", (), {"status_code": 200, "json": staticmethod(lambda: {"results": shows if params["term"] == "learn german" else []})})
+
+    assert [r["title"] for r in podcasts.search("de", "", http=Http())] == ["Neu", "Alt"]
 
 
 def test_a_country_not_answering_leaves_the_others() -> None:

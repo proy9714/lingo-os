@@ -141,6 +141,7 @@ interface DirectoryShow {
   artworkUrl100?: string;
   primaryGenreName?: string;
   trackCount?: number;
+  releaseDate?: string;
 }
 
 /** Ask the directory for one term in one country; nothing (not an error) when it doesn't answer. */
@@ -161,6 +162,14 @@ export const appleDirectory: Directory = async (term, country, limit) => {
     clearTimeout(timer);
   }
 };
+
+/** Shows that still publish first; the directory says when each last did. */
+function living(shows: DirectoryShow[]): DirectoryShow[] {
+  const stopped = (r: DirectoryShow) => (Date.parse(r.releaseDate ?? "") < Date.now() - D.stopped_days * 86_400_000 ? 1 : 0);
+  const once = new Map<string | undefined, DirectoryShow>();
+  for (const show of shows) if (!once.has(show.feedUrl)) once.set(show.feedUrl, show); // one that several countries list takes one turn
+  return [...once.values()].sort((a, b) => stopped(a) - stopped(b));
+}
 
 export function roundRobin<T>(lists: T[][]): T[] {
   const out: T[] = [];
@@ -196,16 +205,23 @@ export async function searchPodcasts(
     const count = Math.min(D.native_per_day, natives.length);
     const topics = Array.from({ length: count }, (_, n) => natives[(day + n) % natives.length]);
     for (const country of countries) asks.push([D.learner_queries[lang] ?? "podcast", country, "learner"]);
+    for (const ask of D.learner_asks[lang] ?? []) asks.push([ask, "us", "learner"]); // most say what they teach in English
     for (const topic of topics) asks.push([topic, countries[0], topic]);
   }
   const key = `${lang}|${casefold(typed)}`;
   const cached = found.get(key);
   if (cached && !opts.directory && Date.now() - cached.at < (typed ? SEARCH_CACHE_MS : BROWSE_CACHE_MS)) return cached.shows.slice(0, limit);
 
-  const answers = await Promise.all(asks.map(([term, country]) => directory(term, country, limit)));
+  const answers = await Promise.all(asks.map(([term, country]) => directory(term, country, typed ? limit : Math.max(limit, D.browse_limit))));
   // one list per topic; shows for learners and for native speakers then take turns, so neither fills the screen
   const lists = new Map<string | null, DirectoryShow[]>();
-  asks.forEach(([, , topic], n) => lists.set(topic, [...(lists.get(topic) ?? []), ...answers[n]]));
+  if (typed) lists.set(null, answers.flat());
+  else {
+    const words = new RegExp(D.word_lists, "i"); // lists of words to sleep to aren't listening
+    const learners = answers.filter((_, n) => asks[n][2] === "learner").map((shows) => shows.filter((r) => !words.test(r.collectionName ?? "")));
+    lists.set("learner", living(roundRobin(learners)));
+    asks.forEach(([, , topic], n) => topic !== "learner" && lists.set(topic, living(answers[n])));
+  }
   const native = roundRobin([...lists].filter(([topic]) => topic !== "learner" && topic !== null).map(([, shows]) => shows));
   const first: [DirectoryShow, "learner" | null][] = typed
     ? (lists.get(null) ?? []).map((r) => [r, null])
@@ -227,7 +243,7 @@ export async function searchPodcasts(
       audience: kind ?? audienceOf(title, r.artistName ?? null),
     });
   }
-  const out = [...shows.values()].slice(0, limit);
+  const out = [...shows.values()];
   if (!opts.directory && out.length) found.set(key, { at: Date.now(), shows: out });
-  return out;
+  return out.slice(0, limit);
 }

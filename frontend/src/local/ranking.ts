@@ -6,13 +6,14 @@
 // ones brought back, closeness to what you enjoyed) comes from the computer with each sync (packs.ts ItemWords).
 import { RANKING } from "../generated/ranking.ts";
 import type { LocalDb } from "./db.ts";
-import { getProfile } from "./engine.ts";
+import { bandForSize, getProfile, wordsRange } from "./engine.ts";
 import { alreadyHad, lessons, record, SEEN_SQL, unfinished, withoutCopies, type Offered } from "./history.ts";
 import {
   kindOf, label, labelSubjects, learnerOwners, nameKey, onePerSeries, ownerKey, type Labelled,
 } from "./labels.ts";
 import { pack, wordSubjects, type ItemWords, type Suggestions } from "./packs.ts";
 import { localDay, LocalApiError, nowOf, putSetting, pyRound, setting, type Context } from "./router.ts";
+import { namedLevel } from "./podcasts.ts";
 import { dot, engagement, lengthBucket, multiplier, muted, signalsOf, tasteOf, type Judged, type Taste, type Vector } from "./taste.ts";
 
 const R = RANKING.ranker;
@@ -25,7 +26,7 @@ export const SHELF_TYPES: Record<string, string[]> = {
   watch: ["youtube", "video", "audio"], listen: ["podcast_episode"], read: ["epub", "pdf", "article", "text"], manga: ["manga_volume"],
 };
 type Parts = Record<string, number>;
-const PARTS = ["learn", "reinforce", "speed", "series", "recent", "skipped"];
+const PARTS = ["learn", "reinforce", "speed", "series", "recent", "skipped", "named"];
 const WEIGHTS = R.weights as Parts;
 const UNMEASURED = 0.3; // the level fit assumed for what couldn't be measured (no frequency list yet): after what fits, before what doesn't
 
@@ -67,6 +68,7 @@ export interface Item extends Judged {
   _today?: number;
   _timeFit?: boolean;
   _fill?: boolean;
+  _new?: boolean; // came out this week
 }
 
 // ------------------------------------------------------------------------------------------------ what may be suggested
@@ -141,6 +143,8 @@ interface Worth extends Shape {
   learnMedian: number | null;
   recall: Map<number, number>;
   comfort: number | null;
+  lang: string;
+  levels: [string, string] | null; // the range your level is thought to be in
   shown: Map<number, number>;
   series: Set<number>;
   wpm: number;
@@ -239,9 +243,27 @@ function worthOf(db: LocalDb, lang: string, items: Item[], taste: Taste, weights
   const [variety, further] = (R.surprise as Record<string, number[]>)[taste.surprise];
   const learned = [...learn.values()].sort((a, b) => a - b);
   return {
-    learn, learnMedian: learned.length >= 2 ? median(learned) : null, recall, learning, comfort: comfortWpm(db, lang), shown, series, tried, wpm, weights, now,
+    learn, learnMedian: learned.length >= 2 ? median(learned) : null, recall, learning, comfort: comfortWpm(db, lang), lang, levels: yourLevels(db, lang), shown, series, tried, wpm, weights, now,
     nativeShare: taste.nativeShare, exploreEvery: Math.max(3, taste.exploreEvery + further), variety, mix: mixTargets(taste.mix, taste.wishes), kindMinutes: taste.kindMinutes,
   };
+}
+
+/** The range your level is thought to be in, as CEFR levels (ranker.your_levels). */
+function yourLevels(db: LocalDb, lang: string): [string, string] | null {
+  const profile = getProfile(db, lang);
+  if (!profile) return null;
+  const [low, high] = wordsRange(profile.vocab_size, profile.confidence).map((w) => bandForSize(lang, w)[0]);
+  return low && high ? [low, high] : null;
+}
+
+/** What a level named in the title says about the item for you; 0 when it names none (ranker.named_fit). */
+export function namedFit(lang: string, title: string, creator: string | null, yours: [string, string] | null): number {
+  const named = yours ? namedLevel(lang, title, creator, null) : [];
+  if (!yours || !named.length) return 0;
+  const at = (level: string) => ["A1", "A2", "B1", "B2", "C1", "C2"].indexOf(level);
+  const away = Math.max(0, at(named[0]) - at(yours[1]), at(yours[0]) - at(named[named.length - 1]));
+  const [fits, step, most] = R.named;
+  return away === 0 ? fits : -step * Math.min(most, away);
 }
 
 /** Each part's contribution (0 = neutral) for one suggestion (ranker.parts). */
@@ -254,10 +276,16 @@ function partsOf(item: Item, worth: Worth): Parts {
   if (need) out.reinforce = Math.log1p(Math.min(need, R.reinforce_cap)) / Math.log1p(R.reinforce_cap);
   if (worth.comfort && item.speech_wpm) out.speed = -Math.min(0.5, Math.max(0, (item.speech_wpm - worth.comfort * 1.15) / worth.comfort));
   if (worth.series.has(item.id)) out.series = 1;
-  if (item.published_at && (item.type === "article" || item.type === "podcast_episode")) {
+  item._new = false;
+  const fades = (R.recent_days as Record<string, number>)[item.type];
+  if (item.published_at && fades) {
     const age = (worth.now.getTime() - Date.parse(item.published_at)) / DAY;
-    if (!Number.isNaN(age)) out.recent = Math.exp(-Math.max(0, age) / R.recent_days);
+    if (!Number.isNaN(age)) {
+      out.recent = Math.exp(-Math.max(0, age) / fades);
+      item._new = age <= R.new_days;
+    }
   }
+  if (item.level_basis !== "label") out.named = namedFit(worth.lang, item.title, item.creator, worth.levels);
   const shown = worth.shown.get(item.id) ?? 0;
   if (shown > R.skip_free && item.status !== "in_progress") out.skipped = Math.max(R.skip_floor, -R.skip_step * (shown - R.skip_free));
   if (item._given) for (const name of ["learn", "reinforce", "speed"]) out[name] = item._given[name] ?? 0;
@@ -487,6 +515,7 @@ export function place<T extends Placeable>(pool: T[], scoreOf: (item: T) => numb
       if (v > plainValue) [plain, plainValue] = [n, v];
       if (exploring && uncertain[n] && (item.estimated || !onlyEstimated) && v + R.explore_bonus > bestValue) [best, bestValue] = [n, v + R.explore_bonus];
     }
+    if (best >= 0 && bestValue - R.explore_bonus < plainValue - R.explore_reach) best = -1; // nothing uncertain here is worth trying
     if (best < 0) [best, exploring] = [plain >= 0 ? plain : found[0], false];
     placed[best] = 1;
     pool[best]._explore = exploring;
@@ -524,16 +553,49 @@ function interleave<T extends Labelled>(core: T[], reach: T[], scoreOf: (item: T
 }
 
 const isNews = (item: Labelled) => item.type === "article" && item.format === "news";
-/** News articles spread out: a few in any screenful while there's something else to read (variety.space_news). */
-export function spaceNews<T extends Labelled>(items: T[]): T[] {
+/** What came out this week is never far away (variety.keep_fresh). */
+export function keepFresh<T extends Labelled & { _new?: boolean }>(items: T[], scoreOf: (item: T) => number): T[] {
+  const owner = (item: T) => ownerKey(item) || `#${item.id}`;
+  const fresh = items.filter((i) => i._new).sort(best(scoreOf));
+  if (!fresh.length) return items;
+  const out: T[] = [];
+  const moved = new Set<number>();
+  for (const item of items) {
+    if (moved.has(item.id)) continue;
+    const last = out.slice(1 - V.fresh_every);
+    if (out.length >= V.fresh_first && !item._new && !last.some((i) => i._new)) {
+      const close = new Set(last.map(owner));
+      const waiting = fresh.find((i) => !moved.has(i.id) && !close.has(owner(i)));
+      if (waiting && scoreOf(waiting) >= V.fresh_worth * scoreOf(item)) {
+        moved.add(waiting.id);
+        out.push(waiting);
+      }
+    }
+    out.push(item);
+    if (item._new) moved.add(item.id);
+  }
+  return out;
+}
+
+/** News articles spread out: a few in any screenful while there's something else to read that's worth about as much
+ * (variety.space_news). */
+export function spaceNews<T extends Labelled>(items: T[], scoreOf?: (item: T) => number): T[] {
   const out: T[] = [];
   const queue = [...items];
   while (queue.length) {
     let index = 0;
     if (isNews(queue[0]) && out.slice(1 - V.news_window).filter(isNews).length >= V.news_cap) {
-      const others: number[] = [];
+      let others: number[] = [];
       for (let n = 0; n < queue.length && others.length < V.reach_lookahead; n++) if (!isNews(queue[n])) others.push(n);
       if (!others.length) return [...out, ...queue]; // only news is left: the cap gives way
+      if (scoreOf) {
+        const floor = scoreOf(queue[0]) * V.news_gives_way;
+        others = others.filter((n) => scoreOf(queue[n]) >= floor);
+        if (!others.length) {
+          out.push(queue.shift()!);
+          continue;
+        }
+      }
       const last = out.slice(1 - R.owner_window).map(ownerKey);
       index = others.find((n) => !ownerKey(queue[n]) || last.filter((key) => key === ownerKey(queue[n])).length < R.owner_cap) ?? others[0];
     }
@@ -542,13 +604,18 @@ export function spaceNews<T extends Labelled>(items: T[]): T[] {
   return out;
 }
 
-type Composable = Placeable & { origin: string; _fill?: boolean };
+type Composable = Placeable & { origin: string; i1_score: number | null; _fill?: boolean; _new?: boolean };
 const inBand = (item: Composable) => item.band === null || L.in_band.includes(item.band ?? "") || item.origin !== "scraper";
 
 /** The whole list for a shelf, from labelled items sorted best first (recommend.compose). */
 export function compose<T extends Composable>(items: T[], scoreOf: (item: T) => number, vectors: Map<number, Vector>, shape: Shape): T[] {
   let near = items.filter(inBand);
   let off = items.filter((i) => !inBand(i));
+  let far: T[] = [];
+  if (near.length >= L.min_in_band) { // what's hopelessly above your level takes no place among the others
+    far = off.filter((i) => i.reach === "challenge" && (i.i1_score ?? 0) < V.reach_fit);
+    off = off.filter((i) => !far.includes(i));
+  }
   if (near.length >= L.min_in_band && !off.some((i) => i.reach === "challenge")) {
     const edge = near.filter((i) => i.band === "stretch").slice(0, Math.floor(near.length / V.reach_every));
     for (const item of edge) item.reach = "challenge";
@@ -556,7 +623,7 @@ export function compose<T extends Composable>(items: T[], scoreOf: (item: T) => 
     off = [...off, ...edge].sort(best(scoreOf));
   }
   if (near.length < L.min_in_band) for (const item of off) item._fill = true;
-  return spaceNews(interleave(place(near, scoreOf, vectors, shape, true), off, scoreOf));
+  return [...interleave(keepFresh(spaceNews(place(near, scoreOf, vectors, shape, true), scoreOf), scoreOf), off, scoreOf), ...far];
 }
 
 // ------------------------------------------------------------------------------------------------ the orders, kept while they hold
@@ -669,7 +736,8 @@ function reasonsOf(item: Item): string[] {
   if (item._due) reasons.push(`brings back ${item._due} ${item._due === 1 ? "word" : "words"} you're learning, just as they start to fade`);
   else if (item.learning_words) reasons.push(`brings back ${item.learning_words} of your saved words`);
   if ((parts.learn ?? 0) >= 0.2) reasons.push("teaches more new words you're ready for than most");
-  if ((parts.recent ?? 0) >= 0.5) reasons.push("new this week");
+  if ((parts.named ?? 0) > 0) reasons.push("made for your level, by its title");
+  if (item._new) reasons.push("new this week");
   if (item._explore) reasons.push("something new to try: it helps the suggestions learn what you like");
   if (item._timeFit) reasons.push("fits the time left in today's goal");
   if (item._fill) reasons.push("the closest to your level found so far");

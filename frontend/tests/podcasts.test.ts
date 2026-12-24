@@ -40,6 +40,7 @@ test("with nothing typed, shows for learners and for native speakers take turns,
   const asked: string[] = [];
   const directory: Directory = async (term, country) => {
     asked.push(`${term}|${country}`);
+    if (country === "us") return [];
     const kind = term === PODCAST_DIRECTORY.learner_queries.de ? "learn" : term;
     return [1, 2].map((n) => ({ collectionName: `${kind} ${country} ${n}`, feedUrl: `https://x.example/${kind}/${country}/${n}` }));
   };
@@ -48,10 +49,10 @@ test("with nothing typed, shows for learners and for native speakers take turns,
   const shows = await searchPodcasts("de", "", { day, directory, limit: 40 });
   const natives = PODCAST_DIRECTORY.native_queries.de;
   const topics = [0, 1, 2, 3].map((n) => natives[(day + n) % natives.length]);
-  assert.deepEqual(asked, [...PODCAST_DIRECTORY.countries.de.map((c) => `Deutsch lernen|${c}`), ...topics.map((t) => `${t}|de`)]);
+  assert.deepEqual(asked, [...PODCAST_DIRECTORY.countries.de.map((c) => `Deutsch lernen|${c}`), "learn german|us", "slow german|us", ...topics.map((t) => `${t}|de`)]);
   // learner, native, learner, native …: the natives one per topic in turn
   assert.deepEqual(shows.slice(0, 4).map((s) => [s.title, s.audience]), [
-    ["learn de 1", "learner"], [`${topics[0]} de 1`, "native"], ["learn de 2", "learner"], [`${topics[1]} de 1`, "native"],
+    ["learn de 1", "learner"], [`${topics[0]} de 1`, "native"], ["learn at 1", "learner"], [`${topics[1]} de 1`, "native"],
   ]);
   assert.equal(shows.length, 6 + 8);
   // the next day browses other topics
@@ -61,6 +62,11 @@ test("with nothing typed, shows for learners and for native speakers take turns,
 });
 
 test("a country that doesn't answer leaves the others, and nothing is found without an answer", async () => {
+  // shows that stopped publishing come last, and word lists to sleep to are left out
+  const show = (title: string, releaseDate: string) => ({ collectionName: title, feedUrl: `https://example.org/${title}.xml`, releaseDate });
+  const some: Directory = async (term) => (term !== "learn german" ? []
+    : [show("Alt", "2019-01-01T00:00:00Z"), show("Learn German While You Sleep", "2099-01-01T00:00:00Z"), show("Neu", "2099-01-01T00:00:00Z")]);
+  assert.deepEqual((await searchPodcasts("de", "", { directory: some })).map((s) => s.title), ["Neu", "Alt"]);
   assert.deepEqual(await searchPodcasts("de", "zzz", { directory: async () => [] }), []);
 });
 

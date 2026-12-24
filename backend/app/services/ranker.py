@@ -40,14 +40,15 @@ import math
 import statistics
 from collections import defaultdict
 from datetime import timedelta
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import Connection, text
 
 from app.timeutil import from_iso, to_iso, utc_now
 
-WEIGHTS = {"learn": 0.55, "reinforce": 0.5, "speed": 1.0, "series": 0.45, "recent": 0.3, "skipped": 1.0}
-LEARNED = ("learn", "reinforce", "speed", "series", "recent")  # weights fitted to you (skipped is itself an outcome)
+WEIGHTS = {"learn": 0.55, "reinforce": 0.5, "speed": 1.0, "series": 0.45, "recent": 0.35, "skipped": 1.0, "named": 1.0}
+LEARNED = ("learn", "reinforce", "speed", "series", "recent")  # weights fitted to you (skipped is itself an outcome, a named level a fact)
 WEIGHT_RANGE = (0.25, 2.5)  # a fitted weight stays within this multiple of its hand-set value
 COMMON_RANK = 5000  # kept for teach_shares (older callers)
 UNKNOWN_RANK = 1500
@@ -56,7 +57,12 @@ SKIP_FREE = 2  # a card may be passed this many times before it starts to sink
 SKIP_STEP, SKIP_FLOOR = 0.2, -1.0
 SKIP_HALF_LIFE_DAYS = 21.0  # passing a card by counts half as much three weeks later
 SEEN_EVERY = timedelta(hours=6)  # a card on screen counts once per 6 hours, not once per scroll
-RECENT_DAYS = 21.0
+# how fast being new wears off, in days, by kind: news soonest, a video slowest
+RECENT_DAYS = {"article": 14.0, "podcast_episode": 21.0, "youtube": 30.0}
+NEW_DAYS = 7.0  # "new this week"
+# a title that names a level ("Hörverstehen A2-B1") says what counting words can't (how fast, how idiomatic): within your
+# range it counts for the item, outside it against, by how many levels
+NAMED_FITS, NAMED_STEP, NAMED_MOST = 0.25, 0.3, 2
 READING_WPM = 150.0  # until your own pace is known
 MMR_LAMBDA, MMR_WINDOW, MMR_TOP, MMR_LOOKAHEAD = 0.7, 5, 200, 40
 TAIL_LOOKAHEAD = 12  # past the top, places are chosen among fewer items, without topic vectors (cheap for long lists)
@@ -71,6 +77,7 @@ OWNER_HEADS = 10  # per place, the best waiting item of the 10 best other channe
 RESERVE = 3  # per place, the best 3 waiting items of each audience compete too, however far down they are
 EXPLORE_RESERVE = 4  # at an exploring place, the best 4 waiting items the model is unsure about compete too
 WORD_OVERLAP_PENALTY = 0.35
+EXPLORE_REACH = 1.1  # something to try is worth at least a third (e^-1.1) of what would stand there: new, but still for you
 EXPLORE_FIRST, EXPLORE_EVERY, EXPLORE_BONUS = 2, 7, 0.8
 FIT_EVERY = timedelta(days=1)
 MIN_IMPRESSIONS, MIN_OPENED = 60, 8  # showings, and opened ones among them, before the weights move at all
@@ -281,13 +288,13 @@ def series_next(conn: Connection, lang: str, item_ids: list[int]) -> set[int]:
 
 
 def published_ages(conn: Connection, item_ids: list[int]) -> dict[int, float]:
-    """Days since publication, for news and podcast episodes that say when they were published."""
+    """Days since publication, for articles, episodes and videos that say when they came out."""
     if not item_ids:
         return {}
     rows = conn.execute(
         text(
             f"SELECT id, published_at FROM content_items WHERE id IN ({','.join(map(str, item_ids))}) "
-            "AND type IN ('article', 'podcast_episode') AND published_at IS NOT NULL"
+            "AND type IN ('article', 'podcast_episode', 'youtube') AND published_at IS NOT NULL"
         )
     ).all()
     now = utc_now()
@@ -328,9 +335,38 @@ def recall_of_learning(conn: Connection, lang: str) -> dict[int, float]:
 # ------------------------------------------------------------------ scoring
 
 
+def your_levels(conn: Connection, lang: str) -> tuple[str, str] | None:
+    """The range your level is thought to be in, as CEFR levels."""
+    from app.config import load_config
+    from app.engine.profile import band_for_size, get_profile, words_range
+
+    profile = get_profile(conn, lang)
+    if not profile:
+        return None
+    baselines = load_config().baselines
+    low, high = (band_for_size(baselines, lang, w)[0] for w in words_range(profile["vocab_size"], profile["confidence"]))
+    return (low, high) if low and high else None
+
+
+@lru_cache(maxsize=20_000)
+def named_fit(lang: str | None, title: str, creator: str | None, yours: tuple[str, str] | None) -> float:
+    """What a level named in the title says about the item for you; 0 when it names none."""
+    from app.services.podcasts import LEVELS, named_level
+
+    if not lang or not yours:
+        return 0.0
+    named = named_level(lang, title, creator)
+    if not named:
+        return 0.0
+    low, high = LEVELS.index(yours[0]), LEVELS.index(yours[1])
+    first, last = LEVELS.index(named[0]), LEVELS.index(named[-1])
+    away = max(0, first - high, low - last)
+    return NAMED_FITS if away == 0 else -NAMED_STEP * min(NAMED_MOST, away)
+
+
 def parts(item: dict[str, Any], ctx: dict[str, Any]) -> dict[str, float]:
     """Each part's contribution (0 = neutral) for one suggestion."""
-    out = {"learn": 0.0, "reinforce": 0.0, "speed": 0.0, "series": 0.0, "recent": 0.0, "skipped": 0.0}
+    out = {"learn": 0.0, "reinforce": 0.0, "speed": 0.0, "series": 0.0, "recent": 0.0, "skipped": 0.0, "named": 0.0}
     learn = ctx.get("learn", {}).get(item["id"])
     median = ctx.get("learn_median")
     if not item["estimated"] and learn is not None and median:
@@ -347,7 +383,10 @@ def parts(item: dict[str, Any], ctx: dict[str, Any]) -> dict[str, float]:
         out["series"] = 1.0
     age = ctx.get("ages", {}).get(item["id"])
     if age is not None:
-        out["recent"] = math.exp(-age / RECENT_DAYS)
+        out["recent"] = math.exp(-age / RECENT_DAYS.get(item["type"], 21.0))
+    item["_new"] = age is not None and age <= NEW_DAYS
+    if item.get("level_basis") != "label":  # (there the named level is the estimate already)
+        out["named"] = named_fit(ctx.get("language"), item.get("title") or "", item.get("creator"), ctx.get("your_levels"))
     shown = ctx.get("shown", {}).get(item["id"], 0)
     if shown > SKIP_FREE and item["status"] != "in_progress":
         out["skipped"] = max(SKIP_FLOOR, -SKIP_STEP * (shown - SKIP_FREE))
@@ -399,6 +438,8 @@ def context(conn: Connection, lang: str, items: list[dict[str, Any]]) -> dict[st
         "ages": published_ages(conn, ids),
         "tried": tried_owners(conn, lang),
         "wpm": wpm,
+        "language": lang,
+        "your_levels": your_levels(conn, lang),
     }
     ctx["weights"] = fitted_weights(conn, lang)
     return ctx
@@ -789,6 +830,8 @@ def _place(
                 plain, plain_value = item, value
             if exploring and id(item) in uncertain and (item.get("estimated") or not only_estimated) and value + EXPLORE_BONUS > best_value:
                 best, best_value = item, value + EXPLORE_BONUS
+        if best is not None and best_value - EXPLORE_BONUS < plain_value - EXPLORE_REACH:
+            best = None  # nothing uncertain here fits you well enough to be worth trying
         if best is None:  # not an exploring place, or nothing uncertain near the top: an ordinary place
             best, exploring = plain, False
         if best is None and window:

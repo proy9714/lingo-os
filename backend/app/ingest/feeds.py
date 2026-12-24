@@ -6,6 +6,7 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from urllib.parse import unquote, urljoin, urlparse
 
 import httpx
 
@@ -32,6 +33,8 @@ class FeedEntry:
     title: str
     url: str
     published: str | None
+    site: str | None = None  # whose article it is, when the list isn't one site's (services/web_sources.py)
+    via: str | None = None  # the search it came from
 
 
 def _local(tag: str) -> str:
@@ -66,14 +69,61 @@ def parse_feed(xml: str) -> list[FeedEntry]:
     return entries
 
 
-def fetch_feed(url: str, timeout: float = 20) -> list[FeedEntry]:
+_ANCHOR = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.I | re.S)
+_HREF = re.compile(r"""(?:^|\s)href\s*=\s*["']([^"'#]+)""", re.I)
+_TITLE = re.compile(r"""(?:^|\s)title\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_ARTICLE = re.compile(r"/[^/]*(?:[^/-]+-){2,}[^/]+/?$|\d{5,}")  # an article's address: several-words-with-hyphens, or a number
+_NOT_ARTICLE = re.compile(r"\.(?:jpe?g|png|gif|svg|webp|pdf|mp3|mp4|xml|rss|zip|css|js)$|/(?:tag|tags|author|autor|category|kategorie|login|search)/", re.I)
+_WIDE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # scripts that say more with fewer characters
+
+
+def is_page(body: str) -> bool:
+    return bool(re.search(r"<html\b|<!doctype html", body[:3000], re.I))
+
+
+def page_entries(page: str, base: str, links: str | None = None) -> list[FeedEntry]:
+    """The articles a site's page links to, for the many sites without a feed: links within the site that look like an
+    article's (a long address and a real headline), or with `links`, those whose path matches that pattern."""
+    host = (urlparse(base).hostname or "").removeprefix("www.")
+    out: dict[str, FeedEntry] = {}
+    for attributes, inside in _ANCHOR.findall(page):
+        href = _HREF.search(attributes)
+        if not href:
+            continue
+        url = urljoin(base, html.unescape(href[1].strip())).split("#")[0]
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or (parsed.hostname or "").removeprefix("www.") != host or url.rstrip("/") == base.rstrip("/"):
+            continue
+        path = unquote(parsed.path)
+        named = _TITLE.search(attributes)
+        title = clean_title((named[1] or named[2] or "") if named else "") or clean_title(inside)
+        if links:
+            if not re.fullmatch(links, path) or parsed.query:
+                continue
+            title = title or path.rstrip("/").rsplit("/", 1)[-1].replace("_", " ")
+        elif not _ARTICLE.search(path) or _NOT_ARTICLE.search(path) or len(title) < (8 if _WIDE.search(title) else 20):
+            continue
+        if url not in out or (title and out[url].title in ("", unquote(url).rstrip("/").rsplit("/", 1)[-1].replace("_", " "))):
+            out[url] = FeedEntry(title[:300], url, None)  # (a picture often links first, without a title)
+    return list(out.values())
+
+
+def read_source(body: str, url: str, links: str | None = None) -> list[FeedEntry]:
+    """What a source has: a feed's entries, or the articles a page links to."""
+    return page_entries(body, url, links) if links or is_page(body) else parse_feed(body)
+
+
+def fetch_feed(url: str, timeout: float = 20, links: str | None = None) -> list[FeedEntry]:
     try:
         response = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout, follow_redirects=True)
     except httpx.HTTPError as exc:
         raise FeedError(f"couldn't fetch the feed: {exc}") from exc
     if response.status_code != 200:
         raise FeedError(f"the feed answered {response.status_code}")
-    return parse_feed(response.text)
+    entries = read_source(response.text, str(response.url), links)
+    if not entries and is_page(response.text):
+        raise FeedError("no articles found on the page")
+    return entries
 
 
 # ------------------------------------------------------------------ podcasts

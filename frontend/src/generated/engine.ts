@@ -124,7 +124,6 @@ export const ENGINE = {
   "N2": 7500,
   "N1": 11000
  },
- "past_test_confidence": 0.45,
  "status_p": {
   "learning": 0.3,
   "familiar": 0.75,
@@ -1302,6 +1301,8 @@ export const ENGINE = {
   },
   "rated_weight": 2.0,
   "unrated_share": 0.4,
+  "unrated_max": 8.0,
+  "coverage_target": 0.85,
   "substantial": 0.3,
   "recency_days": 120.0,
   "min_items": 1.5,

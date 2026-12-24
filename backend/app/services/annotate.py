@@ -11,7 +11,7 @@ from app.engine.knowledge import knowledge_p
 from app.engine.profile import get_profile
 from app.engine.vocab_model import DEFAULT_K, p_known
 from app.languages import analyze
-from app.languages.frequency import rank_of
+from app.languages.frequency import guessed_rank, rank_of
 from app.services import vocab
 
 MAX_CHARS = 20_000
@@ -109,7 +109,7 @@ def annotate_segments(conn: Connection, lang: str, segments: list[str]) -> tuple
 
 def best_rank(lang: str, lemma: str, display: str, forms: tuple[str, ...] | list[str]) -> int | None:
     """Rank of the lemma itself; other forms only when the lemma is not in the frequency list."""
-    return rank_of(lang, lemma) or rank_of(lang, display) or rank_of(lang, *forms)
+    return rank_of(lang, lemma) or rank_of(lang, display) or rank_of(lang, *forms) or guessed_rank(lang, lemma)
 
 
 def word_info(conn: Connection, lang: str, lemma: str, reading: str, forms: list[str]) -> dict[str, Any]:

@@ -9,6 +9,7 @@ prefixes; the first form the dictionary knows becomes the word's identity.
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import cached_property
 
 from app.languages.base import Sentence, Token
@@ -17,6 +18,7 @@ from app.languages.base import Sentence, Token
 ARABIC_MARKS = re.compile(r"[ؐ-ًؚ-ٰٟۖ-ۭـ]")
 # Arabic letters glued to the front of a word, longest first: and/so + by/for/like + the
 ARABIC_PREFIXES = ("وبال", "وكال", "وال", "فال", "بال", "كال", "لل", "ال", "و", "ف", "ب", "ل", "ك")
+ENDS = re.compile(r"[.,;:!?،؛؟…»”\")\]]+$")
 SINGLE = frozenset({"و", "ف", "ب", "ل", "ك"})  # one letter: only trusted when what's left is itself a dictionary word
 # attached pronouns (her, their, our, my…), longest first
 ARABIC_SUFFIXES = ("هما", "كما", "ها", "هم", "هن", "كم", "كن", "نا", "ني", "ه", "ك", "ي")
@@ -99,22 +101,28 @@ class ScriptPack:
         for t in doc:
             if t.is_space:
                 continue
-            letters = any(ch.isalpha() for ch in t.text)
+            surface, after = t.text, ""
+            if self.code == "ar" and (end := ENDS.search(surface)) and end.start() > 2:
+                surface, after = surface[: end.start()], end[0]  # after a vowel mark spaCy leaves the full stop on the word
+            letters = any(ch.isalpha() for ch in surface)
             is_word = letters and not t.like_num and not t.is_punct
             if not is_word:
                 tokens.append(Token(t.text, t.idx, t.idx + len(t.text), False))
                 continue
+            written = unicodedata.normalize("NFC", surface)  # Hindi ढ़ can be stored as one letter or two
             if self.code == "ar":
-                forms = arabic_forms(t.text)
+                forms = arabic_forms(written)
             else:
-                forms = tuple(dict.fromkeys([t.text, t.text.replace(_NUKTA, "")]))
+                forms = tuple(dict.fromkeys([written, written.replace(_NUKTA, "")]))
             lemma = forms[0]
             stop = lemma in self.stop_words or any(f in self.stop_words for f in forms[1:2])
             tokens.append(
                 Token(
-                    t.text, t.idx, t.idx + len(t.text), True, lemma=lemma, pos="X",
+                    surface, t.idx, t.idx + len(surface), True, lemma=lemma, pos="X",
                     learnable=not stop and len(lemma) > 1, lookup_forms=forms,
                 )
             )
+            if after:
+                tokens.append(Token(after, t.idx + len(surface), t.idx + len(t.text), False))
         sentences = [Sentence(s.start_char, s.end_char) for s in doc.sents]
         return tokens, sentences

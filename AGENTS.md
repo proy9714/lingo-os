@@ -34,7 +34,7 @@ The router is `modes/_shared.md`; each mode's playbook is `modes/<mode>.md`.
 If asked for a mode that is not ready, say which phase delivers it and offer what is available now.
 
 Useful read-only commands for any mode: `uv run --project backend lingo dict list --json` (installed dictionaries),
-`lingo level show --json` (the app's best guess of the level in each language, and what it rests on). There is no level test:
+`lingo level show --json` (the app's best guess of the level in each language, and what it rests on; `lingo level why --lang de` lists the evidence, `lingo level check` compares levels with what titles say). There is no level test:
 the learner picks a level once, when starting a language, and the app works it out from then on. Never offer to change it.
 `lingo changes status --json` and `lingo changes verify --json` show the change log every device keeps of the
 user's data and check that replaying it rebuilds the same data (docs/SYNC.md). Both are read-only.

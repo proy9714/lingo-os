@@ -7,6 +7,7 @@
 //
 // The network is asked before anything is written, and nothing here runs on mobile data unless you asked for it.
 import { analyseItem, cuesOf, episodeId, mergeMeta, readShow, saveTranscript, storeEpisodes } from "./content-routes.ts";
+import { DISCOVERY } from "../generated/discovery.ts";
 import { PODCAST_DIRECTORY } from "../generated/podcasts.ts";
 import type { LocalDb } from "./db.ts";
 import { looksLike, otherLanguageTitle } from "./detect.ts";
@@ -218,7 +219,7 @@ const [MIN_SEC, MAX_SEC] = [2 * 60, 300 * 60];
 const GOOD_SEC = [3 * 60, 45 * 60];
 const DISMISSED_KEPT = 300;
 
-interface Level { coverage: number | null; band: string | null; basis: "measured" | "label"; named: string | null }
+export interface Level { coverage: number | null; band: string | null; basis: "measured" | "label"; named: string | null }
 interface Kept extends FoundShow { level: Level | null; show: Omit<Podcast, "episodes">; tries: Episode[] }
 interface Found { at?: string; shows?: Kept[] }
 
@@ -257,7 +258,7 @@ export function textLevel(db: LocalDb, lang: string, lines: string[]): Level | n
 }
 
 /** Shows worth reading, in the order found: one per author, no genre more than its share. */
-function choose(found: FoundShow[], lang: string, skip: Set<string>, names: Set<string>): FoundShow[] {
+function choose(found: FoundShow[], lang: string, skip: Set<string>, names: Set<string>, beginner: boolean): FoundShow[] {
   const out: FoundShow[] = [];
   const authors = new Set<string>();
   const genres = new Map<string, number>();
@@ -265,7 +266,7 @@ function choose(found: FoundShow[], lang: string, skip: Set<string>, names: Set<
     const author = nameKey(show.author || show.title);
     const genre = `${show.audience}:${show.genre ?? ""}`;
     if (skip.has(show.feed_url) || names.has(nameKey(show.title)) || authors.has(author) || otherLanguageTitle(show.title, lang)) continue;
-    if ((genres.get(genre) ?? 0) >= (show.audience === "learner" ? READ / 2 : 2)) continue;
+    if ((genres.get(genre) ?? 0) >= (show.audience === "learner" ? (beginner ? READ : READ / 2) : 2)) continue;
     authors.add(author);
     genres.set(genre, (genres.get(genre) ?? 0) + 1);
     out.push(show);
@@ -299,7 +300,7 @@ const heard = (db: LocalDb, feedUrl: string, guid: string) => {
   return id !== null && Boolean(db.value(`SELECT ${SEEN_SQL} FROM content_items ci WHERE ci.id = ?`, [id]));
 };
 
-const itemOf = (db: LocalDb, feedUrl: string, guid: string) =>
+export const itemOf = (db: LocalDb, feedUrl: string, guid: string) =>
   db.value<number>("SELECT id FROM content_items WHERE source = 'podcast' AND external_id IN (?, ?) LIMIT 1", [episodeId(feedUrl, guid), `${feedUrl}#${guid}`]);
 
 /** The shows to try as kept, without what you've followed, turned down or heard since. `due`: time to look again. */
@@ -320,11 +321,11 @@ export function currentShows(db: LocalDb, lang: string, ctx: Context) {
   return { shows, searched_at: kept.at ?? null, due, waiting_for_wifi: due && ctx.mobileData?.() === true };
 }
 
-async function lookAt(db: LocalDb, lang: string, found: FoundShow, yours: string | null): Promise<Kept | undefined> {
+async function lookAt(db: LocalDb, lang: string, found: FoundShow, yours: string | null, newest = false): Promise<Kept | undefined> {
   const show = await readShow(found.feed_url);
   const spoken = (show.language ?? "").toLowerCase().split(/[-_]/)[0];
   if (spoken && spoken !== lang && spoken !== "en") return undefined; // (many feeds for learners say "en")
-  const tries = episodesToTry(show);
+  const tries = newest ? show.episodes.slice(0, 5) : episodesToTry(show);
   if (!tries.length) return undefined;
   const transcript = tries[0].transcripts.length ? (await readTranscript(lang, inOrder(tries[0].transcripts).slice(0, 2))).found : null;
   if (spoken === "en" && !transcript && found.audience !== "learner") return undefined; // in English, as far as anyone can tell
@@ -360,7 +361,7 @@ async function findShows(db: LocalDb, lang: string, ctx: Context, force: boolean
   if (yours === "A1" || yours === "A2") found = [...found.filter((s) => s.audience === "learner"), ...found.filter((s) => s.audience !== "learner")];
   const had = db.rows("SELECT source_url, title FROM collections WHERE language_code = ? AND kind = 'podcast'", [lang]);
   const skip = new Set([...had.map((r) => String(r[0])), ...setting<string[]>(db, dismissedKey(lang), []), ...(force ? state.shows.map((s) => s.feed_url) : [])]);
-  const chosen = choose(found, lang, skip, new Set(had.map((r) => nameKey(String(r[1])))));
+  const chosen = choose(found, lang, skip, new Set(had.map((r) => nameKey(String(r[1])))), yours === "A1" || yours === "A2");
   const shows = ordered((await fanOut(chosen, (show) => lookAt(db, lang, show, yours))).filter((s): s is Kept => s !== undefined));
   if (ctx.live?.() === false) return state;
   const before = setting<Found>(db, foundKey(lang), {});
@@ -386,6 +387,126 @@ route("POST", /^\/api\/podcasts\/dismiss$/, (db, _m, _q, body, ctx) => {
   putSetting(db, dismissedKey(lang), (body?.dismissed === false ? urls : [...urls, url]).slice(-DISMISSED_KEPT));
   return currentShows(db, lang, ctx);
 }, "offline");
+
+// ------------------------------------------------------------------------------------------------ new episodes of shows you don't follow
+
+const EXPLORE_HOURS = 20;
+const [EXPLORE_READ, EXPLORE_KEPT, EXPLORE_EPISODES, FRESH_DAYS] = [6, 4, 2, 45];
+
+export interface FoundEpisode extends Episode { feed_url: string; show: string; author: string | null; genre: string | null }
+
+/** Single episodes about something, from Apple's directory (services/podcast_finder.py episode_search). */
+export async function episodeSearch(term: string, country: string, limit = 50): Promise<FoundEpisode[]> {
+  const params = new URLSearchParams({ media: "podcast", entity: "podcastEpisode", term, country, limit: String(limit) });
+  const data = JSON.parse(await fetchText(`${PODCAST_DIRECTORY.search_url}?${params}`, TRANSCRIPT_MS)) as { results?: Record<string, unknown>[] };
+  const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+  return (data.results ?? []).flatMap((r) => {
+    const [feed_url, audio_url, title] = [text(r.feedUrl), text(r.episodeUrl), text(r.trackName)];
+    if (!feed_url || !audio_url || !title) return [];
+    return [{
+      feed_url, audio_url, title, guid: text(r.episodeGuid) ?? audio_url, show: text(r.collectionName) ?? "", author: text(r.artistName),
+      published: text(r.releaseDate), duration_sec: Number(r.trackTimeMillis) ? Math.round(Number(r.trackTimeMillis) / 1000) : null, audio_type: "audio/mpeg",
+      audio_bytes: null, image: text(r.artworkUrl600) ?? text(r.artworkUrl160), number: null, description: (text(r.description) ?? "").slice(0, 1000),
+      link: text(r.trackViewUrl), genre: text((r.genres as { name?: string }[] | undefined)?.[0]?.name), transcripts: [],
+    }];
+  });
+}
+
+const collectionOf = (db: LocalDb, lang: string, feedUrl: string, show: Omit<Podcast, "episodes">, more: object = {}) =>
+  db.value<number>("SELECT id FROM collections WHERE language_code = ? AND kind = 'podcast' AND source_url = ?", [lang, feedUrl]) ??
+  db.run("INSERT INTO collections (language_code, kind, title, creator, source_url, subscribed, metadata_json) VALUES (?, 'podcast', ?, ?, ?, 0, json(?))",
+    [lang, show.title, show.author, feedUrl, JSON.stringify({ image: show.image, description: show.description, link: show.link, feed_language: show.language, ...more })]).lastId;
+
+/** Once a day: recent episodes of a few shows you don't follow, found by topic and among those for learners, so Listen
+ * fills by itself and a show that started yesterday can turn up (services/podcast_finder.py explore). Returns how many. */
+export async function exploreShows(db: LocalDb, lang: string, ctx: Context): Promise<number> {
+  const key = `daily.podcast_finds.${lang}`;
+  const now = nowOf(ctx);
+  const last = setting<string | null>(db, key, null);
+  if ((last && now.getTime() - Date.parse(last) < EXPLORE_HOURS * 3600_000) || ctx.mobileData?.() || ctx.internet?.() === false) return 0;
+  putSetting(db, key, toIso(now)); // (also when it fails: tomorrow again)
+  await ctx.ranks?.(lang);
+  const since = now.getTime() - FRESH_DAYS * 86_400_000;
+  const day = dayOrdinal(now);
+  const country = (PODCAST_DIRECTORY.countries[lang] ?? ["us"])[0];
+  const topics = DISCOVERY.languages[lang]?.native_topics ?? [];
+  const about = topics.length ? [topics[(day * 3) % topics.length], topics[(day * 3 + 5) % topics.length]] : [];
+  const lists = await Promise.all([
+    searchPodcasts(lang, "", { limit: 80, day, directory: sources.directory }).catch(() => [] as FoundShow[]),
+    ...about.map((topic) => episodeSearch(topic, country).then(
+      (found) => found.filter((e) => Date.parse(e.published ?? "") >= since)
+        .map((e): FoundShow => ({ title: e.show, author: e.author, feed_url: e.feed_url, image: e.image, genre: e.genre, episodes: null, audience: "native" })),
+      () => [] as FoundShow[],
+    )),
+  ]);
+  const yours = getProfile(db, lang)?.level?.slice(0, 2) ?? null;
+  let found = roundRobin(lists);
+  if (yours === "A1" || yours === "A2") found = [...found.filter((s) => s.audience === "learner"), ...found.filter((s) => s.audience !== "learner")];
+  const had = db.rows("SELECT source_url, title FROM collections WHERE language_code = ? AND kind = 'podcast'", [lang]);
+  const skip = new Set([...had.map((r) => String(r[0])), ...setting<string[]>(db, dismissedKey(lang), [])]);
+  const chosen = choose(found, lang, skip, new Set(had.map((r) => nameKey(String(r[1])))), yours === "A1" || yours === "A2").slice(0, EXPLORE_READ);
+  const kept = (await fanOut(chosen, (show) => lookAt(db, lang, show, yours, true))).filter((s): s is Kept => s !== undefined).slice(0, EXPLORE_KEPT);
+  if (ctx.live?.() === false) return 0;
+  let added = 0;
+  for (const { show, tries, feed_url } of kept) {
+    const episodes = tries.filter((e) => Date.parse(e.published ?? "") >= since).slice(0, EXPLORE_EPISODES);
+    if (!episodes.length) continue;
+    const collection = collectionOf(db, lang, feed_url, show, { found: true });
+    added += storeEpisodes(db, lang, collection, { ...show, episodes }, "scraper");
+    for (const [n, episode] of episodes.entries()) {
+      const id = itemOf(db, feed_url, episode.guid);
+      if (id === null) continue;
+      mergeMeta(db, id, { found_on: "phone" });
+      const lines = n === 0 && episode.transcripts.length ? (await readTranscript(lang, inOrder(episode.transcripts).slice(0, 2))).found?.lines : null;
+      if (ctx.live?.() === false) return added;
+      if (lines) analyseItem(db, id, lines);
+    }
+    estimateShow(db, lang, collection);
+  }
+  return added;
+}
+
+/** An episode found by searching, as an item to play; the show isn't followed for it. */
+export const searchedEpisodes = new Map<string, FoundEpisode>();
+route("POST", /^\/api\/podcasts\/episode$/, async (db, _m, _q, body) => {
+  const lang = requireLanguage(db, String(body?.lang ?? ""));
+  const [feedUrl, guid] = [String(body?.feed_url ?? ""), String(body?.guid ?? "")];
+  const had = itemOf(db, feedUrl, guid);
+  if (had !== null) return getItem(db, had);
+  const known = searchedEpisodes.get(`${feedUrl}#${guid}`);
+  if (!/^https?:\/\//.test(feedUrl)) throw new LocalApiError(422, "That isn't a podcast's address.");
+  const read = await readShow(feedUrl).catch((error: unknown) => {
+    if (!known) throw error;
+    return null;
+  });
+  const episode = read?.episodes.find((e) => e.guid === guid || e.audio_url === known?.audio_url) ?? known;
+  if (!episode) throw new LocalApiError(422, "The show no longer lists this episode.");
+  const show = read ?? { title: known!.show, author: known!.author, image: known!.image, language: lang, description: "", link: null };
+  const collection = collectionOf(db, lang, feedUrl, show);
+  storeEpisodes(db, lang, collection, { ...show, episodes: [episode] }, "user_added");
+  estimateShow(db, lang, collection);
+  const id = itemOf(db, feedUrl, episode.guid);
+  if (id === null) throw new LocalApiError(422, "This episode is too short or too long to add.");
+  return getItem(db, id);
+}, "offline");
+
+/** An episode's level before it's added: its transcript measured, or the level it names (services/search.py). */
+export async function episodeLevel(db: LocalDb, lang: string, feedUrl: string, guid: string): Promise<Level | null> {
+  const episode = (await readShow(feedUrl)).episodes.find((e) => e.guid === guid);
+  const lines = episode?.transcripts.length ? (await readTranscript(lang, inOrder(episode.transcripts).slice(0, 2))).found?.lines : null;
+  return lines ? textLevel(db, lang, lines) : null;
+}
+
+export function namedAs(db: LocalDb, lang: string, title: string, author: string | null, episode = ""): Level | null {
+  const named = namedLevel(lang, title, author, episode, episode);
+  if (!named.length) return null;
+  const offset = levelOffset(named, getProfile(db, lang)?.level ?? null);
+  const [lo, hi] = difficultyWindow(db, lang, "podcast_episode");
+  return {
+    coverage: null, basis: "label", named: levelLabel(named),
+    band: offset === null ? null : bandAndFit(Math.max(0.5, Math.min(0.995, (lo + hi) / 2 + offset)), lo, hi)[0],
+  };
+}
 
 /** The suggested episode as an item of yours, to play and to count; its show isn't followed for it. */
 route("POST", /^\/api\/podcasts\/try$/, (db, _m, _q, body) => {

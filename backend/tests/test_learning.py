@@ -62,7 +62,7 @@ def test_a_channel_far_down_the_list_still_competes_for_the_first_screen() -> No
 
 def test_exploring_places_reach_far_down_for_something_new() -> None:
     known = [_video(n, f"Bekannt {n % 6}", 0.95 - n * 0.003) for n in range(200)]
-    new = _video(500, "Neu", 0.02, estimated=True)
+    new = _video(500, "Neu", 0.36, estimated=True)
     ctx = {"learning": {}, "tried": {f"bekannt{n}" for n in range(6)}, "explore_every": 4}
     placed = ranker.diversify(known + [new], lambda i: i["score"], {}, ctx, whole=True)
     position = [i["id"] for i in placed].index(500)
@@ -70,6 +70,9 @@ def test_exploring_places_reach_far_down_for_something_new() -> None:
     explored = [n for n, i in enumerate(placed[:20]) if i.get("_explore")]
     assert explored == [ranker.EXPLORE_FIRST]  # the one new thing, at the first exploring place
     assert all((n - ranker.EXPLORE_FIRST) % 4 == 0 for n in explored)
+    # but not for something that hardly fits you
+    placed = ranker.diversify(known + [_video(501, "Neu", 0.02, estimated=True)], lambda i: i["score"], {}, ctx, whole=True)
+    assert not any(i.get("_explore") for i in placed[:20])
 
 
 def test_challenges_mixed_in_come_from_channels_not_already_on_screen() -> None:

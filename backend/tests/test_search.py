@@ -68,9 +68,10 @@ def fake(monkeypatch):
             )
         result["state"] = "ready"
 
-    for name in ("library", "youtube", "playlists", "news", "wikipedia"):
+    for name in search.FETCH:
         monkeypatch.setitem(search.FETCH, name, provider(name))
     monkeypatch.setattr(search, "_measure", measure)
+    monkeypatch.setattr(search, "in_your_language", lambda lang, words: {"cooking": "Kochen"}.get(words))
     yield type("Fake", (), {"calls": calls, "gates": gates, "pages": pages, "errors": errors, "outcomes": outcomes})
     for gate in gates.values():
         gate.set()
@@ -220,3 +221,80 @@ def test_the_search_api_answers_at_once_and_pages(client, fake) -> None:
     wait_for(lambda: client.get(f"/api/search/{body['id']}").json()["running"] == 0)
     assert client.post(f"/api/search/{body['id']}/more").status_code == 200
     assert client.get("/api/search/nope").status_code == 404
+
+
+def test_what_you_type_can_hold_phrases_exclusions_and_a_site() -> None:
+    ask = search.parse_query('Reise "im Winter" -Ski site:https://www.zeit.de/')
+    assert ask["words"] == "Reise im Winter" and ask["exact"] == ["im winter"] and ask["without"] == ["ski"] and ask["site"] == "zeit.de"
+    assert ask["full"] == '"im winter" Reise -ski' or '"im winter"' in ask["full"] and "-ski" in ask["full"]
+    page = {"title": "Reise im Winter", "url": "https://blog.zeit.de/a"}
+    assert search._wanted(page, ask, "sites")
+    assert not search._wanted({**page, "snippet": "mit Ski"}, ask, "sites")
+    assert not search._wanted({**page, "url": "https://notzeit.de/a"}, ask, "news")
+    assert not search._wanted({**page, "title": "Reise im Sommer"}, ask, "sites")
+    assert search.parse_query("Bus-Reise") ["words"] == "Bus-Reise"  # a hyphen inside a word is no exclusion
+    assert not search._asks("wikipedia", ask) and search._asks("news", ask)
+
+
+def test_an_english_word_is_searched_in_the_language(client, cfg, fake) -> None:
+    client.app.state.engine  # the app is up
+    state = search.start(client.app.state.engine, cfg, "de", "article", "cooking")
+    wait_for = time.time() + 5
+    while time.time() < wait_for and (state["running"] or not state["also_searched"]):
+        time.sleep(0.05)
+        state = search.snapshot(client.app.state.engine, state["id"])
+    assert state["also_searched"] == "Kochen"
+    assert fake.calls.count(("news", 0)) == 1
+
+
+def test_podcast_search_lists_episodes_and_shows(client, cfg, fake) -> None:
+    fake.pages["episodes"] = {0: [
+        {"feed_url": "https://a.example/f", "guid": "g1", "title": "Folge 1", "channel": "Show", "published": "2026-12-01T00:00:00.000Z",
+         "level": {"coverage": None, "band": "i_plus_1", "basis": "label", "named": "B1"}, "state": "unchecked"}]}
+    fake.pages["shows"] = {0: [{"feed_url": "https://a.example/f", "title": "Show", "state": "unchecked"}]}
+    state = client.post("/api/search", json={"lang": "de", "kind": "podcast", "q": "Reisen"}).json()
+    until = time.time() + 5
+    while time.time() < until and state["running"]:
+        time.sleep(0.05)
+        state = client.get(f"/api/search/{state['id']}").json()
+    assert {r["guid"] for r in state["results"]} == {"g1", None} and len(state["results"]) == 2  # an episode and its show are two results
+    assert next(r for r in state["results"] if r["guid"])["published"].startswith("2026-12-01")
+
+
+def test_reading_search_looks_on_your_sites_in_your_texts_and_in_the_sister_wikis(client, cfg, monkeypatch) -> None:
+    from app.ingest import feeds
+    from app.services import discover, text_search, web_sources
+
+    engine = client.app.state.engine
+    rss = "<rss><channel>{}</channel></rss>"
+    item = "<item><title>{}</title><link>https://{}/1</link></item>"
+    pages = {
+        "https://blog.example/robots.txt": "",
+        "https://blog.example/?s=Vulkan&feed=rss2": rss.format(item.format("Der alte Vulkan", "blog.example")),  # a blog answers a search
+        "https://zeitung.example/rss": rss.format(item.format("Vulkan bricht aus", "zeitung.example") + item.format("Wetter", "zeitung.example")),
+        "https://stories.example/de/": '<a href="/de/1">Der Hund</a>', "https://stories.example/de/Vulkan": "<html></html>",  # stories aren't looked up by name
+        "https://lexikon.example/wiki/Vulkan": "<html></html>",  # an encyclopaedia has a page of that name
+    }
+
+    def get_page(url: str, timeout: float = 12) -> tuple[str, str]:  # noqa: ARG001
+        if url not in pages:
+            raise feeds.FeedError("404")
+        return url, pages[url]
+
+    monkeypatch.setattr(web_sources, "get_page", get_page)
+    monkeypatch.setattr(discover, "load_sources", lambda _cfg: {"languages": {"de": {"feeds": [
+        {"name": "Blog", "url": "https://blog.example/feed/"}, {"name": "Zeitung", "url": "https://zeitung.example/rss"},
+        {"name": "Lexikon", "url": "https://lexikon.example/wiki/Start", "links": "/wiki/[^:]+"},
+        {"name": "Geschichten", "url": "https://stories.example/de/", "links": r"/de/\d+"}, {"name": "Weg", "url": "https://weg.example/rss"}]}}})
+    search._SITE_CACHE.clear()
+    found = search._sites(engine, "de", "Vulkan", 0)
+    assert [(r["site"], r["title"]) for r in found] == [("Blog", "Der alte Vulkan"), ("Zeitung", "Vulkan bricht aus"), ("Lexikon", "Vulkan")]
+    assert search._sites(engine, "de", "Vulkan", 1) == []
+
+    monkeypatch.setattr(text_search, "search", lambda conn, q, lang: {"items": [
+        {"item": {"id": 7, "title": "Mein Buch", "creator": "Ich"}, "hits": [{"before": "der ", "match": q, "after": " raucht"}]}]})
+    assert search._texts(engine, "de", "Vulkan", 0)[0] | {} == {"item_id": 7, "title": "Mein Buch", "channel": "Ich", "state": "ready", "snippet": "der Vulkan raucht"}
+
+    titles = {"wikisource": ["RE:Mulciber", "Der Vulkan (Heine)"], "wikivoyage": ["Ätna"]}
+    monkeypatch.setattr(search, "_wiki", lambda e, l, q, p, project, name: [{"title": t, "site": name} for t in titles[project]])
+    assert [r["title"] for r in search._wikis(engine, "de", "Vulkan", 0)] == ["Der Vulkan (Heine)", "Ätna"]

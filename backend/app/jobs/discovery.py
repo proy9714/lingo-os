@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from app.jobs.runner import JobContext, register
 from app.services.discover import update_content
+from app.timeutil import utc_now
+
+log = logging.getLogger(__name__)
 
 
 @register("update_content")
@@ -34,6 +38,7 @@ def _podcasts(ctx: JobContext) -> dict[str, Any]:
     for lang in langs:
         ctx.progress(0.95, "checking your podcasts")
         added = podcasts.refresh(ctx.engine, lang)["added"]
+        added += _new_shows(ctx, lang)
         with ctx.engine.connect() as conn:
             size = settings_store.get(conn, whisper.SETTING) or ""
             limit = int(settings_store.get(conn, "podcasts.auto_transcribe", 2) or 0)
@@ -52,6 +57,27 @@ def _podcasts(ctx: JobContext) -> dict[str, Any]:
                 enqueue(conn, "transcribe", {"item_id": item_id}, lane="gpu", dedupe=False)
                 out["transcribing"] += 1
     return out
+
+
+def _new_shows(ctx: JobContext, lang: str) -> int:
+    """Recent episodes of shows you don't follow, once a day. Not reaching a directory never fails the rest."""
+    from app.services import podcast_finder, taste
+    from app.services.discover import load_sources
+
+    spec = load_sources(ctx.cfg)["languages"].get(lang) or {}
+    topics = spec.get("native_topics") or []
+    try:
+        with ctx.engine.connect() as conn:
+            if not podcast_finder.due(conn, lang):
+                return 0
+            formats = taste.profile(conn, lang).formats
+        day = utc_now().toordinal()
+        picks = [topics[(day * 3 + n * 5) % len(topics)] for n in range(min(3, len(topics)))]
+        ctx.progress(0.97, "looking for new podcasts")
+        return podcast_finder.explore(ctx.engine, lang, picks, formats=formats)["added"]
+    except Exception:  # noqa: BLE001 - an extra: your own shows were checked already
+        log.warning("looking for new podcasts didn't work", exc_info=True)
+        return 0
 
 
 @register("verify_candidates")

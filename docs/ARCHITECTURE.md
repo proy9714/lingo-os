@@ -421,10 +421,10 @@ Hours alone are a weak signal. The first estimate is built in three layers, and 
 2. **Content evidence from the videos you actually watched.** Subtitles are fetched for every logged `video_id` (yt-dlp, or Whisper on the GPU when none exist) and lemmatised. This produces three things:
    - An **exposure map**: how often you have heard each word in tracked time. Words met 10 or more times in understandable context are probably acquired. Words met 3–9 times are partially acquired.
    - **How hard the content you keep watching is**: coverage, speech rate and word-frequency profile per video and per month, plus the hardest content you finish repeatedly.
-   - A **reverse estimate**: the vocabulary size whose N most frequent words cover about 85–90% of the tokens in your usual content.
+   - A **reverse estimate**: the vocabulary size whose N most frequent words cover 85% of the tokens in your usual content (`evidence.COVERAGE_TARGET`; at 90% a video labelled A2 asked for 5,000 words, which made beginners look like B2).
 
    Learner channels often show on-screen subtitles and translations, so this layer is treated as an upper bound.
-3. **Bayesian combination.** The hours prior and the content evidence are combined into `(r50, k)` with a confidence value, weighted by how much evidence each language has. German has about 160 tracked videos, Spanish 13, and Japanese none, so Japanese relies on hours only.
+3. **Bayesian combination.** The hours prior and the content evidence are combined into `(r50, k)` with a confidence value, weighted by how much evidence each language has. Watching you didn't rate counts for little in total (`UNRATED_MAX`), and results of the old vocabulary test don't count. `lingo level why --lang de` lists what an estimate rests on. German has about 160 tracked videos, Spanish 13, and Japanese none, so Japanese relies on hours only.
 Together they give a starting range. After that, how you use the app keeps the estimate current: lookups, finished and abandoned items, tutor turns, and the weekly `evolve` recalibration. Every estimate is shown as a range with a confidence value.
 
 ### 6.13 Laptop + Android phone, with sync
@@ -528,7 +528,9 @@ Open Gemini CLI, Claude Code or Codex in the project folder and type:
 3. **Fetch candidates:**
    - YouTube via yt-dlp search plus recent uploads from subscribed channels. No API key is needed. Filters: has subtitles in the target language (manual preferred), duration range, embeddable.
    - Podcasts via the iTunes Search API → RSS feeds. Episodes are preferred when they carry a transcript; otherwise a Whisper job is queued when the episode is opened.
-   - Articles via curated RSS feeds per language (`config/sources.yaml`) and trafilatura.
+   - YouTube's uploads of the last week on two topics (`_recent_uploads`), from any channel; a channel that fits becomes a source.
+   - Articles via RSS feeds and trafilatura. `config/sources.yaml` is only the starting list: `services/web_sources.py` adds the news about your topics and the day's trends from any site, Wikipedia's most-read pages, and **new sites**. A site that comes up, or is linked from an article that suited you, is put on trial if it has a living feed in the language, or, without a feed, a front page that links to at least 8 articles in it (`content_sources`, kind `rss`, origin `discovered`), judged by how often its articles land at your level, and retired or tried again by itself. It's also dropped once you've put away or disliked 3 of its articles and opened none. Sites come from searches for your topics, not from the day's trends, and never from the tabloids in `defaults.avoid_sites`. Below B2, up to half of a run's articles come from the sites made for learners, such as the short stories of Storybooks Canada (`documents.py` `story_page` keeps only the language you learn). Also below B2, one of the two searches among the week's YouTube uploads is for learner videos, and uploads whose title is clearly in another language are left out. robots.txt is respected and only public addresses are asked for.
+   - Podcast episodes of the last weeks from shows you don't follow, once a day (`services/podcast_finder.py`).
    - Public-domain books from Project Gutenberg (de/es) and Aozora Bunko (ja).
    - **Comprehensible Input Wiki** (`comprehensibleinputwiki.org`; its content is CC0):
      - `lingo sources sync-wiki` reads only the public `/wiki/German`, `/wiki/Spanish` and `/wiki/Japanese` pages, at most once a week, with caching. It follows robots.txt, which disallows the wiki's API, so the API is not used.

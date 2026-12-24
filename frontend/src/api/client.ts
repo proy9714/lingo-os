@@ -13,6 +13,7 @@ import type {
   CatalogLanguage,
   StartingPoint,
   WordMove,
+  SearchKind,
   SearchState,
   PlaylistListName,
   PlaylistPage,
@@ -382,9 +383,9 @@ export const api = {
   addLanguage: (code: string, variant?: string) =>
     request<{ code: string; added: boolean; installing: boolean }>("/api/languages", { method: "POST", body: json({ code, variant }) }),
   removeLanguage: (code: string) => request<{ removed: boolean }>(`/api/languages/${encodeURIComponent(code)}`, { method: "DELETE" }),
-  search: (lang: string, kind: "video" | "article", q: string) =>
+  search: (lang: string, kind: SearchKind, q: string) =>
     request<SearchState>("/api/search", { method: "POST", body: json({ lang, kind, q }) }),
-  searchSuggest: (lang: string, kind: "video" | "article", q: string) =>
+  searchSuggest: (lang: string, kind: SearchKind, q: string) =>
     request<{ q: string; suggestions: string[] }>(`/api/search/suggest?${new URLSearchParams({ lang, kind, q })}`),
   searchResults: (id: string) => request<SearchState>(`/api/search/${encodeURIComponent(id)}`),
   /** The next page from every provider that has more (one request per provider and page, however often it's asked). */
@@ -427,6 +428,9 @@ export const api = {
     request<ShowsToTryState>("/api/podcasts/suggestions", { method: "POST", body: json({ lang, force }) }),
   podcastDismiss: (lang: string, feedUrl: string, dismissed = true) =>
     request<ShowsToTryState>("/api/podcasts/dismiss", { method: "POST", body: json({ lang, feed_url: feedUrl, dismissed }) }),
+  /** An episode found by searching, as an item to play. */
+  podcastEpisode: (lang: string, feedUrl: string, guid: string) =>
+    request<ContentItem>("/api/podcasts/episode", { method: "POST", body: json({ lang, feed_url: feedUrl, guid }) }),
   podcastTry: (lang: string, feedUrl: string, guid: string) =>
     request<ContentItem>("/api/podcasts/try", { method: "POST", body: json({ lang, feed_url: feedUrl, guid }) }),
   /** What the phone needs to keep an episode offline; answered by the phone itself (local/podcast-extras.ts). */

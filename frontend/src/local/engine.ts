@@ -260,44 +260,29 @@ export function examResult(db: LocalDb, lang: string): Record<string, string> | 
     : null;
 }
 
-/** The vocabulary a finished test of an older version found, with its date. */
-function pastTest(db: LocalDb, lang: string): { words: number; at: string } | null {
-  const row = db.rows(
-    "SELECT CAST(json_extract(result_json, '$.vocabulary') AS REAL), finished_at FROM assessments WHERE language_code = ? AND skill = 'vocabulary' " +
-      "AND status = 'done' AND finished_at IS NOT NULL AND json_extract(result_json, '$.vocabulary') > 0 ORDER BY finished_at DESC, id DESC LIMIT 1",
-    [lang],
-  )[0];
-  return row ? { words: Number(row[0]), at: String(row[1]) } : null;
-}
-
 const savedAt = (db: LocalDb, key: string) => {
   const at = db.value("SELECT updated_at FROM app_settings WHERE key = ?", [key]);
   return at === null || at === undefined ? null : String(at);
 };
 
 export interface Start {
-  kind: "exam" | "test" | "level";
+  kind: "exam" | "level";
   words: number;
   label: string;
   since: string | null;
   weight: number;
 }
 
-/** What your estimate starts from (engine/profile.py chosen_start): an exam or older test, else the level you chose. */
+/** What your estimate starts from (engine/profile.py chosen_start): a passed exam, else the level you chose. */
 export function chosenStart(db: LocalDb, lang: string, today: string): Start | null {
-  const dated: Start[] = [];
   const exam = examResult(db, lang);
   const weight = exam ? examWeight(exam.passed_on, today) : 0;
   if (exam && weight > 0) {
-    dated.push({
+    return {
       kind: "exam", words: SELF_LEVEL_WORDS[exam.level], label: `${exam.name || "exam"} ${exam.label || exam.level}`,
       since: exam.passed_on || savedAt(db, `exam.${lang}`), weight,
-    });
+    };
   }
-  const test = pastTest(db, lang);
-  const testWeight = test ? examWeight(test.at, today) : 0;
-  if (test && testWeight > 0) dated.push({ kind: "test", words: test.words, label: "an earlier vocabulary test", since: test.at, weight: testWeight });
-  if (dated.length) return dated.reduce((best, d) => ((d.since ?? "") > (best.since ?? "") ? d : best));
   const chosen = selfLevel(db, lang);
   if (!chosen) return null;
   return { kind: "level", words: SELF_LEVEL_WORDS[chosen], label: chosen, since: savedAt(db, `self_level.${lang}`), weight: 0 };
@@ -336,8 +321,7 @@ export function syncLanguage(db: LocalDb, lang: string, today: string, now: Date
   const counts = { items_used: Number(evidence.items_used), items_rated: Number(evidence.items_rated) };
   let [words, confidence] = blendWithStart(prior, evidence);
   if (start && start.weight > 0) {
-    const firm = start.kind === "exam" ? ENGINE.exam_confidence : ENGINE.past_test_confidence;
-    confidence = pyRound(Math.max(confidence, confidence + (firm - confidence) * start.weight), 3);
+    confidence = pyRound(Math.max(confidence, confidence + (ENGINE.exam_confidence - confidence) * start.weight), 3);
   }
   words = pyRound(words);
   const r50 = solveR50(words, DEFAULT_K);
@@ -430,7 +414,7 @@ export const WATCHES =
   "SELECT s.content_item_id, SUM(MIN(1.0, s.active_seconds * 1.0 / COALESCE(NULLIF(ci.duration_sec, 0), " +
   "NULLIF(ci.word_count, 0) * 0.4, 600))) AS watches, SUM(s.active_seconds) AS seconds FROM activity_sessions s " +
   "JOIN content_items ci ON ci.id = s.content_item_id WHERE s.is_baseline = 0 GROUP BY s.content_item_id";
-const COVERAGE_TARGET = 0.9;
+const COVERAGE_TARGET = EVIDENCE.coverage_target;
 
 /** `rows`: (rank, count) of an item's words, most frequent word first. */
 function needed(rows: [number, number][], running: number, target = COVERAGE_TARGET): number | null {
@@ -483,7 +467,7 @@ export function contentEvidence(db: LocalDb, lang: string): Record<string, unkno
     lemmas_heard: heard.length,
     lemmas_heard_10_plus: heard.filter((h) => h >= 10).length,
     lemmas_heard_3_to_9: heard.filter((h) => h >= 3 && h < 10).length,
-    vocabulary_for_90_percent: comfortableVocabulary(comfort),
+    vocabulary_needed: comfortableVocabulary(comfort),
     items_used: comfort.length,
     items_rated: comfort.filter((c) => c.rating).length,
     coverage_target: COVERAGE_TARGET,
@@ -535,9 +519,9 @@ export function comfortableVocabulary(items: ComfortItem[]): number | null {
 
 /** Where you started, moved toward the vocabulary your content points to. Returns [words, confidence]. */
 export function blendWithStart(startWords: number, evidence: Record<string, unknown>): [number, number] {
-  const need = Number(evidence.vocabulary_for_90_percent) || 0;
+  const need = Number(evidence.vocabulary_needed) || 0;
   const rated = Number(evidence.items_rated) || 0;
-  const amount = rated + EVIDENCE.unrated_share * ((Number(evidence.items_used) || 0) - rated);
+  const amount = rated + Math.min(EVIDENCE.unrated_max, EVIDENCE.unrated_share * ((Number(evidence.items_used) || 0) - rated));
   if (!need || amount < EVIDENCE.min_items) return [startWords, 0.2];
   const weight = Math.min(EVIDENCE.max_blend, amount / (amount + EVIDENCE.blend_half));
   return [Math.exp((1 - weight) * Math.log(startWords) + weight * Math.log(need)), pyRound(0.2 + (0.25 * weight) / EVIDENCE.max_blend, 3)];
@@ -612,6 +596,48 @@ export function calibrationSummary(db: LocalDb, lang: string, modality: "listeni
   return { ideal: idealOf(db, lang, modality), default: CAL.default_ideal[modality], ratings: estimateIdeal(db, lang, modality, now).ratings, counts: Object.fromEntries(counts) };
 }
 
+/** What's "just right" for you, from every rating, and each item's band in it (services/calibration.py recalibrate, reband). */
+function recalibrate(db: LocalDb, lang: string, now: Date): void {
+  for (const m of ["listening", "reading"] as const) {
+    putSetting(db, `calibration.${lang}.${m}`, estimateIdeal(db, lang, m, now).ideal);
+    const [lo, hi] = difficultyWindow(db, lang, m === "listening" ? "youtube" : "text");
+    for (const [itemId, type, coverage] of db.rows(
+      "SELECT cs.content_item_id, ci.type, cs.coverage FROM content_scores cs JOIN content_items ci ON ci.id = cs.content_item_id " +
+        "WHERE ci.language_code = ? AND cs.estimated = 0 AND cs.coverage IS NOT NULL",
+      [lang],
+    )) {
+      if (modalityOf(String(type)) !== m) continue;
+      const [band, fit] = bandAndFit(Number(coverage), lo, hi);
+      db.run("UPDATE content_scores SET band = ?, i1_score = ? WHERE content_item_id = ? AND (band IS NOT ? OR i1_score IS NOT ?)", [band, fit, itemId, band, fit]);
+    }
+  }
+}
+
+/** Score these items again on the words you're now thought to know. Your ratings keep their meaning: what's just right
+ * is worked out afresh from what the rated items cover now (services/content.py rescore_language). */
+export function rescore(db: LocalDb, lang: string, itemIds: number[], now: Date): void {
+  const rated = () => new Map(db.rows(
+    "SELECT ci.id, cs.coverage, json_extract(ci.metadata_json, '$.rated_against') FROM content_items ci JOIN content_scores cs ON cs.content_item_id = ci.id " +
+      "WHERE ci.language_code = ? AND ci.perceived_difficulty IS NOT NULL AND cs.estimated = 0 AND cs.coverage IS NOT NULL", [lang],
+  ).map(([id, coverage, against]) => [Number(id), { coverage: Number(coverage), against }]));
+  const before = rated();
+  scoreItems(db, lang, itemIds);
+  const after = rated();
+  const own = new Set(itemIds);
+  const moved = [...after].filter(([id]) => own.has(id) && before.has(id));
+  if (!moved.length) return;
+  const shift = moved.reduce((sum, [id, r]) => sum + r.coverage - before.get(id)!.coverage, 0) / moved.length;
+  if (Math.abs(shift) >= 0.005) {
+    for (const [id, r] of moved) {
+      if (r.against === null) continue;
+      db.run("UPDATE content_items SET metadata_json = json_set(metadata_json, '$.rated_against', ?) WHERE id = ?", [
+        pyRound(Math.min(1, Math.max(0, Number(r.against) + shift)), 4), id,
+      ]);
+    }
+  }
+  recalibrate(db, lang, now);
+}
+
 /** Your difficulty rating for an item (services/calibration.py rate): what's "just right" for you moves with it. */
 export function rateDifficulty(db: LocalDb, id: number, value: number | null, now: Date): Record<string, unknown> & { language: string } {
   const item = db.get<{ language_code: string; type: string; coverage: number | null }>(
@@ -624,22 +650,8 @@ export function rateDifficulty(db: LocalDb, id: number, value: number | null, no
   db.run("UPDATE content_items SET perceived_difficulty = ?, metadata_json = json_set(metadata_json, '$.rated_at', ?, '$.rated_against', ?) WHERE id = ?", [
     value, now.toISOString(), value ? pyRound(before, 4) : null, id,
   ]);
-  let after = { ideal: before, ratings: 0 };
-  for (const m of ["listening", "reading"] as const) {
-    const found = estimateIdeal(db, lang, m, now);
-    putSetting(db, `calibration.${lang}.${m}`, found.ideal);
-    if (m === modality) after = found;
-    const [lo, hi] = difficultyWindow(db, lang, m === "listening" ? "youtube" : "text");
-    for (const [itemId, type, coverage] of db.rows(
-      "SELECT cs.content_item_id, ci.type, cs.coverage FROM content_scores cs JOIN content_items ci ON ci.id = cs.content_item_id " +
-        "WHERE ci.language_code = ? AND cs.estimated = 0 AND cs.coverage IS NOT NULL",
-      [lang],
-    )) {
-      if (modalityOf(String(type)) !== m) continue;
-      const [band, fit] = bandAndFit(Number(coverage), lo, hi);
-      db.run("UPDATE content_scores SET band = ?, i1_score = ? WHERE content_item_id = ? AND (band IS NOT ? OR i1_score IS NOT ?)", [band, fit, itemId, band, fit]);
-    }
-  }
+  recalibrate(db, lang, now);
+  const after = estimateIdeal(db, lang, modality, now);
   return {
     id, language: lang, value, label: value ? DIFFICULTY[value] : null, modality,
     ideal_before: pyRound(before, 4), ideal_after: after.ideal, ratings: after.ratings,

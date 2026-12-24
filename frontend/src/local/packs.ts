@@ -1,6 +1,7 @@
 // Packs from the computer for the phone's light engine (docs/SYNC.md, phase 4; backend/app/sync/phone_packs.py):
 // the frequency list and the computer's latest suggestions. They're kept in the phone's
 // database in a table of their own (phone_packs), which isn't synced: each device has its own.
+import { ARABIC_MARKS, GUESSES } from "../generated/frequency.ts";
 import type { LocalDb } from "./db.ts";
 
 export const PACK_NAMES = ["ranks", "suggestions"] as const;
@@ -121,9 +122,28 @@ export function rankOf(db: LocalDb, lang: string, ...forms: string[]): number | 
   if (!words) return null;
   const ranks = rankMap(words.words);
   const found = forms.filter(Boolean).map((f) => {
-    const key = f.toLowerCase().replaceAll("ß", "ss");
+    const key = keyOf(f);
     return ranks.get(key) ?? (lang === "ko" && key.length > 1 && key.endsWith("다") ? ranks.get(key.slice(0, -1)) : undefined);
   }).filter((r): r is number => r !== undefined);
+  return found.length ? Math.min(...found) : null;
+}
+
+const MARKS = new RegExp(ARABIC_MARKS, "g");
+/** A word as the lists write it (frequency.py key). */
+const keyOf = (word: string) => word.toLowerCase().replaceAll("ß", "ss").normalize("NFC").replace(MARKS, "");
+
+/** How common a word is that isn't in the list itself, from the word it's most likely a form of (frequency.py). */
+export function guessedRank(db: LocalDb, lang: string, lemma: string): number | null {
+  const words = pack<{ words: string[] }>(db, "ranks", lang);
+  if (!words || !GUESSES[lang]) return null;
+  const ranks = rankMap(words.words);
+  const word = keyOf(lemma);
+  const least = lang === "ko" ? 1 : lang === "ar" ? 2 : 3;
+  const found = GUESSES[lang].flatMap(([start, end, swaps]) => {
+    const stem = word.slice(start.length, word.length - end.length);
+    if (!word.startsWith(start) || !word.endsWith(end) || stem.length < (start ? 3 : least)) return [];
+    return swaps.flatMap((swap) => ranks.get(stem + swap) ?? []);
+  });
   return found.length ? Math.min(...found) : null;
 }
 
@@ -139,4 +159,5 @@ function rankMap(words: string[]): Map<string, number> {
 }
 
 /** Rank of the lemma itself; other forms only when the lemma is not in the frequency list (services/annotate.py). */
-export const bestRank = (db: LocalDb, lang: string, lemma: string, forms: string[]) => rankOf(db, lang, lemma) ?? rankOf(db, lang, ...forms);
+export const bestRank = (db: LocalDb, lang: string, lemma: string, forms: string[]) =>
+  rankOf(db, lang, lemma) ?? rankOf(db, lang, ...forms) ?? guessedRank(db, lang, lemma);

@@ -125,7 +125,8 @@ def test_news_takes_at_most_a_third_of_the_read_feed_while_other_reading_waits(c
     items = client.get("/api/feed", params={"lang": "de", "shelf": "read", "limit": 36}).json()["items"]
     news = [i["format"] == "news" for i in items]
     assert len(items) == 36 and sum(news) == 24  # nothing is dropped
-    last_other = max(n for n, is_news in enumerate(news) if not is_news)
+    # (what's far above your level has places of its own and never stands in for something to read)
+    last_other = max(n for n, i in enumerate(items) if i["format"] != "news" and not i["reach"])
     assert all(sum(news[start : start + variety.NEWS_WINDOW]) <= variety.NEWS_CAP for start in range(last_other - variety.NEWS_WINDOW + 2))
     assert variety.space_news([{"id": 1, "type": "article", "format": "news"}] * 20) == [{"id": 1, "type": "article", "format": "news"}] * 20
 
@@ -179,3 +180,20 @@ def test_a_varied_list_has_every_item_exactly_once() -> None:
         items.sort(key=lambda i: -i["score"])
         placed = ranker.diversify(items, lambda i: i["score"], {}, None, explore=False, balance=True, whole=True)
         assert sorted(i["id"] for i in placed) == list(range(len(items))), seed
+
+
+def test_new_things_come_regularly_but_only_when_they_are_worth_it() -> None:
+    old = [{"id": n, "type": "youtube", "creator": f"K{n}", "score": 2.0 - n / 100} for n in range(20)]
+    new = [{"id": 100 + n, "type": "youtube", "creator": f"N{n}", "score": 1.0, "_new": True} for n in range(2)]
+    poor = {"id": 200, "type": "youtube", "creator": "P", "score": 0.1, "_new": True}
+    out = [i["id"] for i in variety.keep_fresh([*old, *new, poor], lambda i: i["score"])]
+    assert (out.index(100), out.index(101)) == (2, 8) and out[-1] == 200
+    assert sorted(out) == sorted(i["id"] for i in (*old, *new, poor))
+
+
+def test_news_at_your_level_does_not_give_way_to_something_far_above_it() -> None:
+    news = [{"id": n, "type": "article", "format": "news", "site": f"Z{n}", "score": 1.0} for n in range(8)]
+    poem = {"id": 50, "type": "article", "format": "story", "site": "P", "score": 0.1}
+    good = {"id": 51, "type": "article", "format": "story", "site": "G", "score": 0.6}
+    out = [i["id"] for i in variety.space_news([*news, poem, good], lambda i: i["score"])]
+    assert out.index(51) == variety.NEWS_CAP and out.index(50) >= 9

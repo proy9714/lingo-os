@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/search", tags=["search"])
 
 class SearchRequest(BaseModel):
     lang: str = Field(min_length=2, max_length=8)
-    kind: str = Field(pattern="^(video|article)$")
+    kind: str = Field(pattern="^(video|article|podcast)$")
     q: str = Field(min_length=1, max_length=200)
 
 
@@ -35,7 +35,7 @@ def start(body: SearchRequest, request: Request, conn: Connection = Depends(get_
 def suggest(
     request: Request,
     lang: str = Query(min_length=2, max_length=8),
-    kind: str = Query(pattern="^(video|article)$"),
+    kind: str = Query(pattern="^(video|article|podcast)$"),
     q: str = Query(min_length=1, max_length=100),
     conn: Connection = Depends(get_conn),
 ) -> dict[str, Any]:

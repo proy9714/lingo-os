@@ -38,6 +38,7 @@ class Captions:
     track_lang: str
     fmt: str
     cues: list[Cue]
+    published: str | None = None  # the day the video came out, as YYYY-MM-DD
 
 
 def parse_video_id(value: str) -> str | None:
@@ -148,6 +149,17 @@ def search(query: str, limit: int = 10, lang: str | None = None, start: int = 1)
     start … start + limit - 1. YouTube hands out results a page (about 20) at a time, each page asked for after the
     one before it, so a later page costs the requests for the ones before it too."""
     return _flat(f"ytsearch{start + limit - 1}:{query}", limit, start, lang=lang)
+
+
+# YouTube's own "Upload date" and "Type: Video" search filters (the `sp` parameter of its results page)
+RECENT_FILTERS = {"week": "EgQIAxAB", "month": "EgQIBBAB", "year": "EgQIBRAB"}
+
+
+def search_recent(query: str, limit: int = 10, lang: str | None = None, within: str = "week") -> list[Listing]:
+    """Videos about `query` that came out within the last week, month or year."""
+    from urllib.parse import quote_plus
+
+    return _flat(f"https://www.youtube.com/results?search_query={quote_plus(query)}&sp={quote_plus(RECENT_FILTERS[within])}", limit, lang=lang)
 
 
 def channel_uploads(channel_url: str, limit: int = 10, start: int = 1, lang: str | None = None) -> list[Listing]:
@@ -346,7 +358,9 @@ def fetch_captions(video_id: str, lang: str, info: VideoInfo | None = None, stri
     except Exception as exc:
         raise YouTubeError(short_error(exc)) from exc
     cues = parse_json3(raw) if fmt["ext"] == "json3" else parse_vtt(raw)
-    return Captions(kind=kind, track_lang=track_lang, fmt=fmt["ext"], cues=cues) if cues else None
+    day = str(info.raw.get("upload_date") or "")
+    published = f"{day[:4]}-{day[4:6]}-{day[6:]}" if len(day) == 8 and day.isdigit() else None
+    return Captions(kind=kind, track_lang=track_lang, fmt=fmt["ext"], cues=cues, published=published) if cues else None
 
 
 def fetch_translation(video_id: str, to: str = "en") -> list[Cue]:

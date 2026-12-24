@@ -8,10 +8,11 @@
 import { DISCOVERY, type FeedSource } from "../generated/discovery.ts";
 import { analyseItem, importDocument, storeFoundVideo } from "./content-routes.ts";
 import type { LocalDb } from "./db.ts";
-import { looksLike, otherLanguageTitle, titleKey } from "./detect.ts";
-import { DocumentError, extractArticle, fetchText, parseFeed, type FeedEntry } from "./documents.ts";
+import { looksLike, otherLanguageTitle, titleInAnother, titleKey } from "./detect.ts";
+import { DocumentError, extractArticle, fetchText, readSource, type FeedEntry } from "./documents.ts";
 import { refresh } from "./engine-routes.ts";
 import { getProfile } from "./engine.ts";
+import { exploreShows } from "./podcast-extras.ts";
 import { prune as pruneSuggestionLog } from "./history.ts";
 import { formatIn, nameKey, subjectIn } from "./labels.ts";
 import { crowding, currentTaste, poolSize } from "./ranking.ts";
@@ -19,6 +20,7 @@ import {
   catalog, localDay, LocalApiError, nowOf, putSetting, pyJson, requireLanguage, route, setting, toIso, type Context,
 } from "./router.ts";
 import { leanings } from "./taste.ts";
+import { answered, avoided, followable, followed, hostOf, hunt, isoDate, mostRead, newsAbout, resting, tend, TRIAL_SHARE, trends, type Tally } from "./web-sources.ts";
 import {
   channelPlaylist, chooseTrack, fetchCues, fetchVideo, isChannelList, morePlaylist, openPlaylist, resolveChannel, searchVideos, YouTubeError, type Listing,
 } from "./youtube.ts";
@@ -101,6 +103,9 @@ function leaningQueries(lang: string, level: string, run: number, leaning: Map<s
   return [...new Set([...lessons, ...yours, ...native])].slice(0, plain.length);
 }
 
+/** Below B2 most of what's made for native speakers is too hard. */
+const isEarly = (level: string) => /^(A|B1|N[345])/.test(level);
+
 /** This run's searches: a part made for learners, most for native speakers, other topics each run (discover.py _queries). */
 export function queriesFor(lang: string, level: string, run: number, count = 3): string[] {
   const spec = DISCOVERY.languages[lang];
@@ -175,7 +180,7 @@ export async function measureVideo(db: LocalDb, lang: string, listing: Listing, 
 
 /** Read an article, work out its level, and keep it as a candidate. Null: it's in another language. Throws DocumentError. */
 export async function measureArticle(
-  db: LocalDb, lang: string, url: string, via: string, site: string | null, more: { learner?: boolean; image?: string | null } = {},
+  db: LocalDb, lang: string, url: string, via: string, site: string | null, more: { learner?: boolean; image?: string | null; published?: string | null } = {},
 ): Promise<{ id: number; band: string | null } | null> {
   const doc = extractArticle(await fetchText(url), url);
   if (!looksLike(lang, doc.paragraphs.join(" "))) return null;
@@ -186,6 +191,7 @@ export async function measureArticle(
       ...(more.learner ? { audience: "learner" } : {}),
     },
   });
+  if (more.published) db.run("UPDATE content_items SET published_at = ? WHERE id = ? AND published_at IS NULL", [more.published, id]);
   // one your computer found (its text stays there) is measured from the text read here
   if (bandOf(db, id) === null) analyseItem(db, id, doc.paragraphs);
   const band = bandOf(db, id);
@@ -345,7 +351,7 @@ interface Run {
   lang: string;
   ctx: Context;
   number: number;
-  stats: { listed: number; checked: number; added: number; off_level: number; errors: string[]; added_titles: string[]; stopped_early: boolean };
+  stats: { listed: number; checked: number; added: number; off_level: number; errors: string[]; added_titles: string[]; stopped_early: boolean; sites_added?: string[] };
   /** places asked, and those that couldn't be reached: all of them means there's no connection */
   asked: number;
   unreachable: number;
@@ -412,6 +418,32 @@ async function findVideos(run: Run, from: number, to: number): Promise<void> {
     }
     await wait(pace.ms);
   }
+  // what came out in the last days, from any channel: a new one is found by its first videos (discover.py _recent_uploads)
+  const topics = DISCOVERY.languages[lang]?.native_topics ?? [];
+  const recent = new Set<string>();
+  if (topics.length && !gone(run)) {
+    const level = levelOf(db, lang);
+    const leaning = leanings(currentTaste(db, lang, ctx));
+    const early = isEarly(level) && (leaning.get("lesson") ?? 0) > -0.3; // below B2 most new native uploads are too hard: this week's for learners by turns
+    const lesson = early ? templated(DISCOVERY.languages[lang]?.searches ?? [], DISCOVERY.languages[lang]?.topics ?? [""], level, run.number + 1, 1)[0] : undefined;
+    const topic = run.number % 2 ? (lesson ?? topics[(run.number * 7 + 3) % topics.length]) : preferred(topics, leaning)[0];
+    run.say(from + (to - from) * 0.2, "looking for videos from the last days");
+    try {
+      const { videos } = await searchVideos(topic, localeOf(db, lang), null, true);
+      const fresh = videos.filter((v) => !titleInAnother(lang, v.title) && suits(v)); // YouTube mixes in what it likes
+      stats.listed += videos.length;
+      fresh.forEach((v) => recent.add(v.id));
+      lists.unshift([`new this week: ${topic}`, fresh]);
+    } catch (error) {
+      failed(run, "new videos", error);
+      if (error instanceof YouTubeError && error.problem === "refused") {
+        markRefused(db, ctx);
+        stats.stopped_early = true;
+        return;
+      }
+    }
+    await wait(pace.ms);
+  }
   // a video from each channel and search in turn, not all from one channel
   const plan: [string, Listing][] = [];
   const channels = new Map<string, number>();
@@ -435,6 +467,8 @@ async function findVideos(run: Run, from: number, to: number): Promise<void> {
       stats.checked += 1;
       failures = 0;
       markAnswered(db);
+      if (measured.state === "ready" && recent.has(video.id)) // about when: the search says "this week"
+        db.run("UPDATE content_items SET published_at = ? WHERE id = ? AND published_at IS NULL", [toIso(new Date(nowOf(ctx).getTime() - 3 * 86_400_000)), measured.id]);
       if (measured.state !== "ready") skipped.add(video.id);
       else if (fits(measured.band)) {
         stats.added += 1;
@@ -455,7 +489,47 @@ async function findVideos(run: Run, from: number, to: number): Promise<void> {
   }
 }
 
-type Tally = { tried: number; kept: number };
+/** A feed of the app's own list, one found by itself, or what a search of the open web gave (`entries`). */
+type Source = FeedSource & { found?: boolean; entries?: FeedEntry[] };
+const FEEDS_PER_RUN = 14;
+const OPEN_PER_RUN = 3; // articles of a run from each open search
+
+/** What the open web has today, shaped like feeds: articles about your topics and today's from any site, and
+ * Wikipedia's most-read pages; and a page of every site that came up (discover.py _open_web). */
+async function openWeb(run: Run, leaning: Map<string, number>): Promise<{ sources: Source[]; pages: string[] }> {
+  const { db, lang } = run;
+  const locale = localeOf(db, lang);
+  const spec = DISCOVERY.languages[lang];
+  const topics = spec?.native_topics.length ? spec.native_topics : (spec?.topics ?? []);
+  const today = await trends(locale).catch(() => ({ terms: [] as string[], pages: [] as string[] }));
+  const searches = topics.length ? [preferred(topics, leaning)[0], topics[(run.number * 5 + 2) % topics.length]] : [];
+  if (today.terms.length) searches.push(today.terms[run.number % today.terms.length]);
+  const [read, ...news] = await Promise.all([
+    mostRead(lang, nowOf(run.ctx)).catch(() => []),
+    ...[...new Set(searches)].map((q) => newsAbout(locale, q).then((found) => found.filter((f) => !avoided(f.url)).map((f) => ({ ...f, published: f.published ?? undefined, via: `search: ${q}` })), () => [])),
+  ]);
+  const hits: FeedEntry[] = [];
+  for (let n = 0; n < Math.max(0, ...news.map((list) => list.length)); n++) for (const list of news) if (list[n]) hits.push(list[n]);
+  const source = (name: string, url: string, entries: FeedEntry[]): Source => ({ name, url, learner: false, about: "", found: true, entries });
+  const sources = [
+    ...(hits.length ? [source("News search", `search:news:${lang}`, hits)] : []),
+    ...(read.length ? [source("Wikipedia", `search:wikipedia:${lang}`, read.map((r) => ({ title: r.title, url: r.url, site: r.site, via: "Wikipedia: most read today" })))] : []),
+  ];
+  const sites = new Map<string, string>();
+  // sites to follow come from the topics only: what's trending is mostly celebrities and football, and so are its sites
+  const trending = new Set(today.terms.map((t) => `search: ${t}`));
+  for (const { url, via } of hits) if (!trending.has(via ?? "") && followable(url) && !avoided(url) && !sites.has(hostOf(url))) sites.set(hostOf(url), url);
+  return { sources, pages: [...sites.values()] };
+}
+
+/** What a feed, or the page of a site without one, has now; an encyclopaedia's page leads to others through any of its links. */
+async function readFeed(feed: Source): Promise<FeedEntry[]> {
+  const read = async (url: string) => readSource(await fetchText(url), url, feed.links);
+  const found = await read(feed.url);
+  if (!feed.links || !found.length) return found;
+  return [...found, ...(await read(found[Math.floor(Math.random() * found.length)].url).catch(() => []))];
+}
+
 const keepRate = (t: Tally | undefined) => ((t?.kept ?? 0) + 1) / ((t?.tried ?? 0) + 2);
 const feedsOff = (db: LocalDb, lang: string) => new Set(setting<string[]>(db, `discover.feeds_off.${lang}`, []));
 
@@ -474,37 +548,63 @@ async function findArticles(run: Run, from: number, to: number): Promise<void> {
   const worth = (f: FeedSource) =>
     keepRate(tallies[f.url]) * Math.exp(0.7 * ((taste.channels.get(nameKey(f.name)) ?? 0) + (leaning.get(f.about) ?? 0) + (full.get(f.about) ?? 0)));
   // a site whose articles keep landing off your level is read less often (your level moves, so not never)
-  const feeds = (DISCOVERY.languages[lang]?.feeds ?? [])
-    .filter((f) => !off.has(f.url) && !never(f))
+  const now = nowOf(run.ctx);
+  const listed = DISCOVERY.languages[lang]?.feeds ?? [];
+  const own: Source[] = [...listed, ...followed(db, lang).filter((f) => !listed.some((l) => l.url === f.url))];
+  let feeds: Source[] = own
+    .filter((f) => !off.has(f.url) && !never(f) && !resting(tallies[f.url], now))
     .filter((f) => (tallies[f.url]?.tried ?? 0) < rule.tries || keepRate(tallies[f.url]) >= rule.min_rate || run.number % rule.retry_every === 0)
     .sort((a, b) => worth(b) - worth(a));
-  if (!feeds.length) return;
+  if (feeds.length > FEEDS_PER_RUN) { // the best ones every time, the others by turns
+    const half = FEEDS_PER_RUN / 2;
+    const read = (f: Source) => tallies[f.url]?.read_at ?? "";
+    feeds = [...feeds.slice(0, half), ...feeds.slice(half).sort((a, b) => (read(a) < read(b) ? -1 : read(a) > read(b) ? 1 : 0)).slice(0, FEEDS_PER_RUN - half)];
+  }
+  run.say(from, "looking at what's new on the web");
+  const open = await openWeb(run, widened(leaning, full));
+  feeds.push(...open.sources);
+  if (!feeds.length || gone(run)) return;
   run.say(from, `reading ${feeds.length} sites`);
-  const queues: [FeedSource, FeedEntry[]][] = [];
+  const queues: [Source, FeedEntry[]][] = [];
   const answers = await Promise.all(
-    feeds.map((feed) => fetchText(feed.url).then((xml) => parseFeed(xml), (error: unknown) => error as Error).catch((error: unknown) => error as Error)),
+    feeds.map(async (feed) => feed.entries ?? readFeed(feed).catch((error: unknown) => error as Error).catch((error: unknown) => error as Error)),
   );
   // the run's articles are shared out among the sites that answered
   const total = feeds.reduce((sum, f, i) => sum + (answers[i] instanceof Error ? 0 : worth(f)), 0);
   const taken = new Set<string>();
+  const early = isEarly(levelOf(db, lang));
   answers.forEach((entries, i) => {
     const feed = feeds[i];
-    run.asked += 1;
+    const tally = (tallies[feed.url] ??= { tried: 0, kept: 0 });
+    tally.read_at = toIso(now);
+    if (!feed.entries) run.asked += 1;
+    // a phone without a connection says nothing about the site
+    if (!(entries instanceof DocumentError && entries.unreachable)) answered(tally, !(entries instanceof Error), now);
     if (entries instanceof Error) {
       if (entries instanceof DocumentError && entries.unreachable) run.unreachable += 1;
       failed(run, feed.name, entries);
       return;
     }
     stats.listed += entries.length;
-    const quota = Math.min(per_feed, Math.max(2, Math.round((articles_per_run * worth(feed)) / total)));
+    const quota = feed.entries ? OPEN_PER_RUN : Math.min(per_feed, Math.max(early && feed.learner ? per_feed : 2, Math.round((articles_per_run * worth(feed)) / total)));
     const fresh = entries.filter((e) => !taken.has(e.url) && !skipped.has(e.url) && !known(db, "web", e.url)).slice(0, quota);
     fresh.forEach((e) => taken.add(e.url));
     if (fresh.length) queues.push([feed, fresh]);
   });
-  const plan: [FeedSource, FeedEntry][] = [];
+  putSetting(db, `feed_stats.${lang}`, tallies);
+  const plan: [Source, FeedEntry][] = [];
+  let trials = Math.max(1, Math.round(articles_per_run * TRIAL_SHARE)); // sites on trial get their share of a run, not more
+  const forLearners = early ? queues.filter(([feed]) => feed.learner) : [];
+  const half = Math.floor(articles_per_run / 2);
+  while (plan.length < half && forLearners.some(([, list]) => list.length)) { // half of an early learner's articles are easy ones
+    for (const [feed, list] of forLearners) if (list.length && plan.length < half) plan.push([feed, list.shift()!]);
+  }
   while (plan.length < articles_per_run && queues.some(([, list]) => list.length)) {
     for (const [feed, list] of queues) {
+      const trial = feed.found && !feed.entries && (tallies[feed.url]?.tried ?? 0) < rule.tries;
+      if (trial && trials <= 0) list.length = 0;
       const entry = list.shift();
+      if (entry && trial) trials -= 1;
       if (entry && plan.length < articles_per_run) plan.push([feed, entry]);
     }
   }
@@ -513,11 +613,11 @@ async function findArticles(run: Run, from: number, to: number): Promise<void> {
     if (gone(run)) return;
     run.say(start + (to - start) * (n / plan.length), `reading article ${n + 1} of ${plan.length}: ${entry.title.slice(0, 60)}`);
     try {
-      const found = await measureArticle(db, lang, entry.url, `feed: ${feed.name}`, feed.name, { learner: feed.learner });
+      const found = await measureArticle(db, lang, entry.url, entry.via ?? `feed: ${feed.name}`, entry.site ?? feed.name, { learner: feed.learner, published: isoDate(entry.published, now) });
       stats.checked += 1;
       if (!found) skipped.add(entry.url);
       const kept = found !== null && fits(found.band);
-      const tally = (tallies[feed.url] ??= { tried: 0, kept: 0 });
+      const tally = tallies[feed.url];
       tally.tried += 1;
       tally.kept += Number(kept);
       putSetting(db, `feed_stats.${lang}`, tallies);
@@ -530,6 +630,11 @@ async function findArticles(run: Run, from: number, to: number): Promise<void> {
       if (!(error instanceof DocumentError && error.unreachable)) skipped.add(entry.url);
     }
   }
+  if (gone(run)) return;
+  stats.sites_added = await hunt(db, lang, listed.map((f) => f.url), open.pages, now, () => !gone(run));
+  if (gone(run)) return;
+  tend(db, lang, tallies, now);
+  putSetting(db, `feed_stats.${lang}`, tallies);
 }
 
 /** Forget finds nobody opened: after 30 days, four times as long when they fit your level (discover.py prune). Only
@@ -589,6 +694,7 @@ function startSearch(db: LocalDb, lang: string, ctx: Context, shelves: Shelf[]):
       if (gone(run)) return finish("failed", null);
       if (run.asked > 0 && run.unreachable === run.asked) return finish("failed", NO_INTERNET);
       prune(db, lang, nowOf(ctx));
+      await exploreShows(db, lang, ctx).catch(() => 0); // new podcasts, once a day
       finish(run.stats.errors.length ? "partial" : "done", null);
     } catch (error) {
       finish("failed", `The search stopped: ${(error as Error).message}`.slice(0, 200));
@@ -706,7 +812,12 @@ route("GET", /^\/api\/sources$/, (db, _m, q) => {
     id: c.id, kind: "youtube_channel", name: c.name, target: c.target, origin: "discovered", level_label: c.label, enabled: c.enabled,
     last_fetched_at: c.at || null, last_status: null, config: {},
   }));
-  return [...feeds, ...channels];
+  const found = db.rows("SELECT id, name, target, enabled, config_json FROM content_sources WHERE language_code = ? AND kind = 'rss' ORDER BY id DESC", [lang])
+    .map(([id, name, target, enabled, config]) => ({
+      id: Number(id), kind: "rss", name: String(name), target: String(target), origin: "discovered", level_label: null, enabled: Boolean(enabled),
+      last_fetched_at: null as string | null, last_status: null, config: JSON.parse(String(config || "{}")) as object,
+    }));
+  return [...feeds, ...found, ...channels];
 }, "offline");
 
 /** A channel switched off here is off on your other devices as well. */

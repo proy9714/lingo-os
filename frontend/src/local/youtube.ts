@@ -111,6 +111,7 @@ const API = "https://www.youtube.com/youtubei/v1/";
 // one's pages hold 100, so a long playlist is a few requests instead of dozens.
 const MOBILE = { clientName: "MWEB", clientVersion: "2.20251201.01.00" };
 const DESKTOP = { clientName: "WEB", clientVersion: "2.20251201.01.00" };
+const VIDEOS_THIS_WEEK = "EgQIAxAB"; // its "Upload date: this week" filter
 const [VIDEOS_ONLY, CHANNELS_ONLY, PLAYLISTS_ONLY] = ["EgIQAQ==", "EgIQAg==", "EgIQAw=="];
 const CHANGED = "YouTube: its answer couldn't be read. It may have changed how it lists videos: an app update should fix that";
 
@@ -183,8 +184,8 @@ function seconds(value: string): number | null {
 
 /** A page of YouTube's own search, as its mobile site asks for it (no key), in the language's region; `next` asks for
  * the page after. Live streams are left out: they have no length and no finished subtitles. */
-export async function searchVideos(query: string, locale: string, next: string | null = null): Promise<{ videos: Listing[]; next: string | null }> {
-  const data = await askYouTube("search", locale, next ? { continuation: next } : { query, params: VIDEOS_ONLY });
+export async function searchVideos(query: string, locale: string, next: string | null = null, thisWeek = false): Promise<{ videos: Listing[]; next: string | null }> {
+  const data = await askYouTube("search", locale, next ? { continuation: next } : { query, params: thisWeek ? VIDEOS_THIS_WEEK : VIDEOS_ONLY });
   const found = new Map<string, Listing>();
   for (const v of [...collect(data, "videoWithContextRenderer"), ...collect(data, "videoRenderer")]) {
     const id = String(v.videoId ?? "");

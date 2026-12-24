@@ -33,7 +33,8 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
   }, [job?.status, job?.id, qc]);
   // out of its computer's reach a phone searches itself (local/discover.ts): its sources are the sites it reads
   const sites = sources.data?.filter((s) => s.kind === "rss") ?? [];
-  const byPhone = sites.length > 0;
+  const byPhone = sites.some((s) => s.origin === "app");
+  const found = sites.filter((s) => s.origin === "discovered" && s.enabled).length;
   const problem = toggle.error ?? run.error ?? auto.error ?? (job?.status === "failed" && job.error ? { message: job.error } : null);
   const youtube = sources.data?.filter((s) => s.kind === "youtube_channel") ?? [];
   const links = sources.data?.filter((s) => s.kind !== "youtube_channel" && s.kind !== "rss") ?? [];
@@ -46,14 +47,18 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
       </PanelTitle>
       <p className="text-sm leading-relaxed text-ink-2">
         {byPhone ? (
-          "This phone finds videos (the channels you watch and YouTube searches at your level) and articles (the sites below) by itself. Those near your level come first on Today, Watch and Read."
+          "This phone finds videos, articles and podcasts by itself: from the channels, sites and shows you like, and from searches of the web for what's new. Those near your level come first."
         ) : (
           <>
-            Finds videos (YouTube channels from the Comprehensible Input Wiki and searches at your level) and articles (RSS feeds
-            in <code>config/sources.yaml</code> on the computer). Only items near your level are kept; they show up on Today, Watch
-            and Read.
+            Finds videos (YouTube channels from the Comprehensible Input Wiki, searches at your level, uploads of the last days),
+            articles (news sites and blogs, the day's news about your topics, Wikipedia) and podcasts. Those near your level show up
+            on Today, Watch, Read and Podcasts.
           </>
         )}
+      </p>
+      <p className="mt-2 text-sm leading-relaxed text-ink-2">
+        New sites are found by themselves: one that comes up in a search, or that an article you liked links to, is tried out, kept
+        if its articles suit you and dropped if they don't. {found > 0 && `${found} found so far. `}The app doesn't need an update for it.
       </p>
       <label className="mt-3 flex items-start gap-2.5 text-sm">
         <input
@@ -108,7 +113,7 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
           )}
         </div>
       )}
-      {byPhone && (
+      {sites.length > 0 && (
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-semibold text-ink-2">
             Sites with articles ({sites.filter((s) => s.enabled).length} on)
@@ -125,7 +130,9 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
                     className="size-4 accent-[var(--accent)]"
                   />
                   <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                  {s.level_label && <span className="shrink-0 text-[11px] text-ink-3">{s.level_label}</span>}
+                  {(s.origin === "discovered" || s.level_label) && (
+                    <span className="shrink-0 text-[11px] text-ink-3">{s.origin === "discovered" ? "found by the app" : s.level_label}</span>
+                  )}
                 </label>
               </li>
             ))}

@@ -15,6 +15,7 @@ your AI provider writes its searches while the channels are being listed. What g
 from __future__ import annotations
 
 import json
+import random
 import threading
 import time
 from collections.abc import Callable
@@ -31,7 +32,8 @@ from app.config import AppConfig
 from app.db import settings_store
 from app.engine.profile import get_profile
 from app.ingest import ci_wiki, documents, feeds, youtube
-from app.services import catalog, content, reading
+from app.languages.detect import title_in_another
+from app.services import catalog, content, reading, web_sources
 from app.services.pacing import Pacer, Stopped, fan_out, writing
 from app.timeutil import from_iso, to_iso, utc_now
 
@@ -66,6 +68,8 @@ class Fetchers:
     article: Callable[[str], documents.Document] = documents.fetch_article
     wiki: Callable[[str], str] = ci_wiki.fetch_page
     pause: Callable[[float], None] = time.sleep
+    recent: Callable[[str, int], list[youtube.Listing]] | None = None  # YouTube's uploads of the last days
+    web: web_sources.Web | None = None  # the open web: news search, trends, finding new sites. None: only the feeds listed
     parallel: int = 3  # YouTube requests at once (sources.yaml defaults.youtube_parallel); 1 = one at a time
 
 
@@ -145,6 +149,11 @@ def set_source_enabled(conn: Connection, source_id: int, enabled: bool) -> None:
 
 
 # ------------------------------------------------------------------ discovery
+
+
+def _early(level: str) -> bool:
+    """Below B2 most of what's made for native speakers is too hard."""
+    return level[:1] == "A" or level[:2] in ("B1", "N5", "N4", "N3")
 
 
 def _level(conn: Connection, lang: str) -> str:
@@ -352,7 +361,7 @@ def discover_language(
     sources = load_sources(cfg)
     settings, spec = sources["defaults"], sources["languages"].get(lang, {})
     if fetchers is None:
-        fetchers = Fetchers(parallel=max(1, int(settings.get("youtube_parallel", 3) or 1)))
+        fetchers = Fetchers(parallel=max(1, int(settings.get("youtube_parallel", 3) or 1)), web=web_sources.Web(), recent=youtube.search_recent)
     limit = (per_run or int(settings["per_run"])) if videos else 0
     stats: dict[str, Any] = {"language": lang, "listed": 0, "checked": 0, "added": 0, "catalogued": 0, "off_level": 0,
                              "no_captions": 0, "articles_added": 0, "errors": [], "stopped_early": False, "added_titles": [],
@@ -403,6 +412,7 @@ def discover_language(
                 articles_done.result()  # waits for the articles half; its error, if any, surfaces here
     for key in ("articles_added", "off_level"):
         stats[key] += article_stats[key]
+    stats["sites_added"] = article_stats.get("sites_added", [])
     stats["errors"] += article_stats["errors"]
     stats["added_titles"] += article_stats["added_titles"]
     if "would_read" in article_stats:
@@ -511,6 +521,8 @@ def _discover_videos(
                 fetchers.pause(catalog.PAUSE)
         stats["seen"] += len(listings)
         stats["catalogued"] += catalog.add_listings(engine, lang, listings, settings)
+        if not refused and fetchers.recent is not None:
+            refused = _recent_uploads(engine, lang, spec, settings, stats, fetchers, leanings, run_number, say, level)
     # 3. Estimate every new video's level, then measure the most promising ones.
     with writing(engine) as conn:
         stats["estimated"] = catalog.estimate_scores(conn, lang)
@@ -527,6 +539,54 @@ def _discover_videos(
         refused = measured["refused"]
     stats["stopped_early"] = refused
     stats["listed"] = stats["catalogued"]  # new videos in the catalogue
+
+
+RECENT_SEARCHES = 2
+
+
+def _recent_uploads(
+    engine: Engine, lang: str, spec: dict[str, Any], settings: dict[str, Any], stats: dict[str, Any], fetchers: Fetchers,
+    leanings: dict[str, float], run_number: int, say: Progress, level: str = "B2",
+) -> bool:
+    """What came out on YouTube in the last days, from any channel: on a topic you like, and on another by turns.
+    A new channel is found by its first videos; one that fits becomes a source (catalog.promote_channels)."""
+    topics, templates = spec.get("native_topics") or [], [*(spec.get("native_searches") or []), "{topic}"]
+    if not topics:
+        return False
+    picks = [_preferred(topics, leanings, f"r{run_number}")[0], topics[(run_number * 7 + 3) % len(topics)]]
+    lessons = _templated(spec.get("searches") or [], spec.get("topics") or [""], level, run_number + 1, 1) if (
+        _early(level) and leanings.get("lesson", 0.0) > -0.3) else []
+    queries = [templates[(run_number + n) % len(templates)].format(topic=t, level="") for n, t in enumerate(dict.fromkeys(picks))]
+    queries[1:] = lessons or queries[1:]  # below B2 most new native uploads are too hard: this week's for learners too
+    say(0.4, "looking for videos from the last days")
+    found: list[tuple[youtube.Listing, str]] = []
+    refused = False
+    for query, videos, error in fan_out(queries[:RECENT_SEARCHES], lambda q: fetchers.recent(q, 20), workers=max(1, fetchers.parallel),
+                                        pacer=catalog.youtube_pacer(fetchers), name="yt-recent"):
+        if isinstance(error, Stopped):
+            continue
+        if isinstance(error, youtube.YouTubeError):
+            stats["errors"].append(f"new videos '{query}': {error}"[:200])
+            if catalog._is_refusal(error):
+                refused = True
+                break
+            continue
+        if error is not None:
+            raise error
+        found += [(v, f"new this week: {query}") for v in videos or []]
+    stats["seen"] += len(found)
+    found = [(v, via) for v, via in found if not title_in_another(lang, v.title)]  # YouTube mixes in what it likes
+    new = catalog.add_listings(engine, lang, found, settings)
+    stats["catalogued"] += new
+    stats["recent"] = new
+    with writing(engine) as conn:  # about when: the exact day comes with the captions
+        for video, _via in found:
+            conn.execute(
+                text("UPDATE content_items SET published_at = :p WHERE source = 'youtube' AND external_id = :v AND language_code = :l "
+                     "AND published_at IS NULL AND origin = 'scraper'"),
+                {"p": to_iso(utc_now() - timedelta(days=3)), "v": video.video_id, "l": lang},
+            )
+    return refused
 
 
 # ------------------------------------------------------------------ articles
@@ -561,20 +621,25 @@ def _discover_articles(
 ) -> None:
     from app.services import taste
 
-    configured = [f for f in spec.get("feeds") or [] if f.get("url")]
+    listed = [f for f in spec.get("feeds") or [] if f.get("url")]
     with engine.connect() as conn:
         history = feed_stats(conn, lang)
+        market = web_sources.market_of(conn, lang)
+        configured = listed + [f for f in web_sources.followed(conn, lang) if f["url"] not in {c["url"] for c in listed}]
+        early = _early(_level(conn, lang))
         profile = taste.profile(conn, lang)
         leanings = profile.leanings()
         shares, owners = crowding(conn, lang, "read")
         full = widened({}, shares)
 
     def kind_of_feed(feed: dict[str, Any]) -> list[str]:
-        """What a feed carries: its subject (`about` in sources.yaml), or news."""
-        return [feed.get("about") or "news"]
+        """What a feed carries: its subject (`about` in sources.yaml), or news; not known yet for a site found by itself."""
+        return [feed["about"]] if feed.get("about") else [] if feed.get("found") else ["news"]
 
     def worth_reading(feed: dict[str, Any]) -> bool:
         entry = history.get(feed["url"], {})
+        if web_sources.resting(entry):
+            return False  # it hasn't been answering
         if profile.wish("channel", feed.get("name")) == -1.0 or any(leanings.get(name, 0.0) <= -1.0 for name in kind_of_feed(feed)):
             return False
         return entry.get("tried", 0) < FEED_TRIES or _keep_rate(entry) >= FEED_MIN_RATE or run_number % FEED_RETRY_EVERY == 0
@@ -591,6 +656,15 @@ def _discover_articles(
         return _keep_rate(history.get(feed["url"], {})) * math.exp(SITE_TASTE * pull - 3 * crowd)
 
     ordered = sorted((f for f in configured if worth_reading(f)), key=lambda f: -weight(f))
+    if len(ordered) > FEEDS_PER_RUN:  # the best ones every time, the others by turns
+        half = FEEDS_PER_RUN // 2
+        ordered = ordered[:half] + sorted(ordered[half:], key=lambda f: history.get(f["url"], {}).get("read_at", ""))[: FEEDS_PER_RUN - half]
+    terms: list[str] = []
+    seen_pages: list[str] = []  # pages of sites that came up, to see whether they can be followed
+    if fetchers.web is not None:
+        avoid = [str(s) for s in settings.get("avoid_sites") or []]
+        found, terms, seen_pages = _open_web(lang, market, spec, fetchers.web, widened(leanings, full), run_number, stats, avoid)
+        ordered += [f for f in found if worth_reading(f)]
     weights = {f["url"]: weight(f) for f in ordered}
     total_weight = sum(weights.values()) or 1.0
     budget = int(settings["articles_per_run"])
@@ -602,18 +676,24 @@ def _discover_articles(
     def read_feed(feed: dict[str, Any]) -> list[feeds.FeedEntry]:
         """A feed's new entries, with older pages of it when it suits you and has run dry."""
         url = feed["url"]
-        quota = min(per_feed, max(2, round(budget * weights[url] / total_weight)))
-        entries = fetchers.feed(url)
+        quota = min(per_feed, max(per_feed if early and feed.get("learner") else 2, round(budget * weights[url] / total_weight)))
+        entries = (feed["entries"] if "entries" in feed else fetchers.feed(url, links=feed["links"]) if feed.get("links")
+                   else fetchers.feed(url))
         with engine.connect() as conn:
             known = _known_ids(conn, "web", [e.url for e in entries])
         fresh = [e for e in entries if e.url not in known]
         # A feed that suits you and has run dry gets its archive read, a page further back each run.
         tally = history[url]
+        tally["read_at"] = to_iso(utc_now())
         pages = 0
+        if "entries" in feed:
+            return fresh[: max(quota, OPEN_PER_RUN)]
         while len(fresh) < quota and tally.get("archive", True) and _keep_rate(tally) >= ARCHIVE_MIN_RATE and pages < 2 and not dry_run:
             page = int(tally.get("page", 2))
             try:
-                older = fetchers.feed(_paged(url, page))
+                # an encyclopaedia has no older pages: any of its pages leads to others
+                older = (fetchers.feed(random.choice(entries).url, links=feed["links"]) if feed.get("links") and entries
+                         else fetchers.feed(_paged(url, page)))
             except feeds.FeedError:
                 older = []
             with engine.connect() as conn:
@@ -629,6 +709,7 @@ def _discover_articles(
 
     say(start, f"reading {len(ordered)} feeds")
     for feed, fresh, error in fan_out(ordered, read_feed, workers=FEED_WORKERS, name="feeds"):
+        web_sources.answered(history[feed["url"]], error is None)
         if isinstance(error, feeds.FeedError):
             stats["errors"].append(f"{feed.get('name', feed['url'])}: {error}"[:200])
             continue
@@ -639,8 +720,21 @@ def _discover_articles(
     with writing(engine) as conn:
         settings_store.put(conn, f"feed_stats.{lang}", history)
     plan: list[tuple[dict[str, Any], feeds.FeedEntry]] = []
+    trials = max(1, round(budget * web_sources.TRIAL_SHARE))
+    for_learners = [q for q in queues if q[0].get("learner")] if early else []
+    half = budget - budget // 2
+    while budget > half and any(entries for _, entries in for_learners):  # half of an early learner's articles are easy ones
+        for feed, entries in for_learners:
+            if entries and budget > half:
+                plan.append((feed, entries.pop(0)))
+                budget -= 1
     while budget > 0 and any(entries for _, entries in queues):
         for feed, entries in queues:
+            if entries and feed.get("found") and history[feed["url"]].get("tried", 0) < FEED_TRIES:
+                if trials <= 0:  # sites on trial get their share of a run, not more
+                    entries.clear()
+                    continue
+                trials -= 1
             if entries and budget > 0:
                 plan.append((feed, entries.pop(0)))
                 budget -= 1
@@ -667,10 +761,12 @@ def _discover_articles(
             keep = _band(conn, item_id) in settings["keep_bands"]
             conn.execute(
                 text("UPDATE content_items SET origin = 'scraper', status = :s, creator = COALESCE(creator, :c) WHERE id = :i"),
-                {"s": "candidate", "c": name, "i": item_id},  # off-level too: it fills the list while little fits
+                {"s": "candidate", "c": entry.site or name, "i": item_id},  # off-level too: it fills the list while little fits
             )
+            if published := web_sources.iso_date(entry.published):
+                conn.execute(text("UPDATE content_items SET published_at = :p WHERE id = :i AND published_at IS NULL"), {"p": published, "i": item_id})
             content.set_metadata(
-                conn, item_id, discovered_via=f"feed: {name}", discovery="ok" if keep else "off_level", site=name,
+                conn, item_id, discovered_via=entry.via or f"feed: {name}", discovery="ok" if keep else "off_level", site=entry.site or name,
                 **({"audience": "learner"} if feed.get("learner") else {}),
             )
             tally = history.setdefault(feed["url"], {"tried": 0, "kept": 0})
@@ -682,6 +778,99 @@ def _discover_articles(
             stats["added_titles"].append(doc.title)
         else:
             stats["off_level"] += 1
+    if fetchers.web is not None:
+        stats["sites_added"] = hunt(engine, lang, listed, fetchers.web, seen_pages, history, avoid)
+
+
+OPEN_PER_RUN = 3  # articles of a run from each open search (news on a topic, Wikipedia's most read)
+NEWS_SEARCHES = 3
+FEEDS_PER_RUN = 18
+
+
+def _open_web(
+    lang: str, market: str, spec: dict[str, Any], web: web_sources.Web, leanings: dict[str, float], run_number: int, stats: dict[str, Any],
+    avoid: list[str],
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """What the open web has today, shaped like feeds: articles about your topics and today's from any site, and
+    Wikipedia's most-read pages. Also today's search terms, and a page of every site that came up."""
+    terms: list[str] = []
+    try:
+        terms, _ = web.trends(market)
+    except feeds.FeedError as exc:
+        stats["errors"].append(f"trends: {exc}"[:200])
+    topics = spec.get("native_topics") or spec.get("topics") or []
+    searches: list[str] = []
+    if topics:
+        searches = [_preferred(topics, leanings, f"n{run_number}")[0], topics[(run_number * 5 + 2) % len(topics)]]
+    if terms:
+        searches.append(terms[run_number % len(terms)])
+    hits: list[feeds.FeedEntry] = []
+    lists: list[list[feeds.FeedEntry]] = []
+    for query, found, error in fan_out(list(dict.fromkeys(searches))[:NEWS_SEARCHES], lambda q: web.news(market, q), workers=2, name="news"):
+        if isinstance(error, feeds.FeedError):
+            stats["errors"].append(f"news '{query}': {error}"[:200])
+            continue
+        if error is not None:
+            raise error
+        lists.append([feeds.FeedEntry(f.title, f.url, f.published, f.site, f"search: {query}") for f in found or [] if not web_sources.avoided(f.url, avoid)])
+    for position in range(max((len(x) for x in lists), default=0)):  # the searches take turns
+        hits += [x[position] for x in lists if position < len(x)]
+    out = [{"name": "News search", "url": f"search:news:{lang}", "found": True, "entries": hits}] if hits else []
+    try:
+        read = web.most_read(lang)
+        out.append({"name": "Wikipedia", "url": f"search:wikipedia:{lang}", "found": True,
+                    "entries": [feeds.FeedEntry(f.title, f.url, None, f.site, "Wikipedia: most read today") for f in read]})
+    except feeds.FeedError as exc:
+        stats["errors"].append(str(exc)[:200])
+    # Sites to look at come from the topics only: what's trending is mostly celebrities and football, and so are its sites
+    trending = {f"search: {t}" for t in terms}
+    sites: dict[str, str] = {}
+    for url in (h.url for h in hits if h.via not in trending):
+        if web_sources.followable(url) and not web_sources.avoided(url, avoid):
+            sites.setdefault(web_sources.host_of(url), url)
+    return out, terms, list(sites.values())
+
+
+def hunt(
+    engine: Engine, lang: str, listed: list[dict[str, Any]], web: web_sources.Web, seen_pages: list[str], history: dict[str, Any],
+    avoid: list[str] | None = None,
+) -> list[str]:
+    """Look at a few sites not followed yet (yours first, then ones linked from articles that suited you, then ones the
+    searches brought up) and put those with a living feed in the language on trial. Returns their names."""
+    key = f"daily.sites_looked.{lang}"  # this device's own
+    with engine.connect() as conn:
+        yours = web_sources.read_sites(conn, lang)
+        fitting = web_sources.fitting_pages(conn, lang)
+        known = web_sources.known_hosts(conn, lang, listed)
+        looked = {h: at for h, at in (settings_store.get(conn, key, {}) or {}).items()
+                  if utc_now() - from_iso(at) < timedelta(days=web_sources.LOOK_AGAIN_DAYS)}
+    linked: list[str] = []
+    for _page, got, error in fan_out(fitting, web.page, workers=3, name="links"):
+        if error is None and got:
+            linked += [u for u in web_sources.outbound(got[1], got[0]) if not web_sources.avoided(u, avoid or [])][:8]
+        elif error is not None and not isinstance(error, feeds.FeedError):
+            raise error
+    # by turns, so none of the three ways starves the others
+    queues, plan, hosts = [yours, linked, seen_pages], [], set()
+    for position in range(max(map(len, queues), default=0)):
+        for queue, via in zip(queues, ("a site you read", "linked from an article at your level", "came up in a search")):
+            if position < len(queue) and (host := web_sources.host_of(queue[position])) not in known | set(looked) | hosts:
+                hosts.add(host)
+                plan.append((queue[position], via))
+    added = []
+    results = list(fan_out(plan[: web_sources.HUNT_PER_RUN], lambda p: web_sources.inspect(lang, p[0], web), workers=4, name="sites"))
+    with writing(engine) as conn:
+        for (url, via), site, error in results:
+            if error is not None and not isinstance(error, feeds.FeedError):
+                raise error
+            if site and web_sources.follow(conn, lang, site, via):
+                added.append(site["name"])
+            else:
+                looked[web_sources.host_of(url)] = to_iso(utc_now())
+        settings_store.put(conn, key, dict(sorted(looked.items(), key=lambda x: x[1])[-web_sources.LOOKED_KEPT:]))
+        web_sources.tend(conn, lang, history)
+        settings_store.put(conn, f"feed_stats.{lang}", history)
+    return added
 
 
 def prune(conn: Connection, days: int, lang: str | None = None) -> int:

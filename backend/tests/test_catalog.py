@@ -65,7 +65,7 @@ def test_channels_you_watch_are_listed_estimated_and_measured(client, cfg) -> No
         channel_uploads=lambda url, limit, start: listed.append((url, limit, start)) or [_listing(n) for n in range(40)],
         search=lambda q, n: [],
         captions=lambda vid, lang: None if vid == "cat00000001" else youtube.Captions("manual", "de", "vtt", CUES),
-        feed=lambda url: [],
+        feed=lambda url, **_kw: [],
         pause=lambda s: None,
     )
     stats = discover.discover_language(engine, cfg, "de", fetchers=fetchers, per_run=3, articles=False)
@@ -93,7 +93,7 @@ def test_unknown_channels_are_measured_before_they_are_suggested(client, cfg) ->
     engine = client.app.state.engine
     fetchers = discover.Fetchers(
         search=lambda q, n: [youtube.Listing("unknown0001", "Etwas Neues", "Fremder Kanal", 600, "https://www.youtube.com/@Fremd")],
-        channel_uploads=lambda url, limit, start: [], info=lambda v: None, feed=lambda url: [],
+        channel_uploads=lambda url, limit, start: [], info=lambda v: None, feed=lambda url, **_kw: [],
         captions=lambda vid, lang: youtube.Captions("manual", "de", "vtt", CUES), pause=lambda s: None,
     )
     catalog.add_listings(engine, "de", [(v, "search: x") for v in fetchers.search("x", 1)], discover.DEFAULTS)
@@ -111,6 +111,29 @@ def test_unknown_channels_are_measured_before_they_are_suggested(client, cfg) ->
     assert sources == [("Fremder Kanal", "discovered")]
 
 
+def test_captions_without_words_dont_stop_the_measuring(client) -> None:
+    engine = client.app.state.engine
+    with engine.begin() as conn:
+        wordless = _video(conn, "Nur Musik", "Kanal Eins", status="candidate", vid="music000001")
+        spoken = _video(conn, "Im Park", "Kanal Eins", status="candidate", vid="spoken00001")
+        conn.execute(  # suggested on an estimate so far
+            text("INSERT INTO content_scores (content_item_id, profile_version, coverage, expected_unknown, i1_score, band, estimated) "
+                 "VALUES (:i, 0, 0.95, 5, 1, 'i_plus_1', 1)"),
+            {"i": wordless},
+        )
+    captions = {"music000001": [Cue(0, 2000, "123"), Cue(2000, 4000, "♪ ♪")], "spoken00001": CUES}
+    fetchers = discover.Fetchers(
+        search=lambda q, n: [], channel_uploads=lambda url, limit, start: [], info=lambda v: None, feed=lambda url, **_kw: [],
+        captions=lambda vid, lang: youtube.Captions("manual", "de", "vtt", captions[vid]), pause=lambda s: None,
+    )
+    result = catalog.verify(engine, "de", fetchers, ["too_easy", "comfortable", "i_plus_1", "stretch", "too_hard"], limit=5)
+    assert (result["checked"], result["kept"], result["no_captions"]) == (2, 1, 1)
+    with engine.connect() as conn:
+        status = dict(conn.execute(text("SELECT id, status FROM content_items")).all())
+        scored = conn.execute(text("SELECT content_item_id FROM content_scores")).scalars().all()
+    assert status[wordless] == "dismissed" and scored == [spoken]
+
+
 def test_refusal_pauses_youtube_but_not_articles(client, cfg) -> None:
     engine = client.app.state.engine
 
@@ -119,7 +142,7 @@ def test_refusal_pauses_youtube_but_not_articles(client, cfg) -> None:
 
     fetchers = discover.Fetchers(
         search=refuse, channel_uploads=refuse, info=refuse, captions=refuse, pause=lambda s: None,
-        feed=lambda url: [FeedEntry("Kinder", "https://kinder.example/1", None)],
+        feed=lambda url, **_kw: [FeedEntry("Kinder", "https://kinder.example/1", None)],
         article=lambda url: Document("Kinder", None, "de", [Section(None, ["Die Kinder spielen im Park."])]),
     )
     with engine.begin() as conn:

@@ -187,7 +187,7 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
         atEnd={atEnd && items.length > 0 && (shelf === "listen" || Boolean(level))}
         end={
           shelf === "listen"
-            ? `That's every episode from the shows you follow (${items.length}). Follow more shows to hear more.`
+            ? `That's every episode for now (${items.length}). Follow more shows to hear more.`
             : `That's all ${items.length} ${LEVELS.find((l) => l.id === level)?.label.toLowerCase()} ${NOUN[shelf]} for now.`
         }
       />
@@ -241,7 +241,7 @@ function FeedEnd({
       <p className={cx("mt-1.5 max-w-2xl text-sm text-ink-2", count === 0 && "mx-auto")}>
         {shelf === "watch"
           ? "Suggestions never include videos you've watched (here or in your Immersion Tracker history). "
-          : "Articles come from the news and learner sites under Settings → New content; those near your level come first. "}
+          : "Articles come from the web: the sites under Settings → New content, the day's news and Wikipedia. Those near your level come first. "}
         New ones are looked for automatically in the background when this list runs low
         {pool?.waiting_for_wifi ? ", on Wi-Fi (on mobile data only when you ask)" : ""}
         {pool?.last_search_at ? ` (last search ${relativeTime(pool.last_search_at)})` : ""}.

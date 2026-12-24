@@ -8,6 +8,14 @@ A search asks its providers side by side (none waits for another):
   article  library    what's already in the app
            news       Bing News' RSS search in your language and region (no key); its links point at the articles
            wikipedia  Wikipedia's search in your language (no key)
+           texts      inside the texts on your shelves (services/text_search.py)
+           sites      the sites the app follows, the ones it found itself too: a blog's own search, else its newest
+           wikis      Wikisource (stories, older texts) and Wikivoyage (travel)
+  podcast  library    episodes in the app
+           episodes   single episodes, by what they're about (Apple's directory, no key)
+           shows      whole shows
+What you type can hold "an exact phrase", -words to leave out and site:example.org. English words are looked up in
+Wikipedia, and what they're called in your language is searched instead (nothing for a word that exists in it).
 Starting a search returns at once with its id and whatever is already known; the page polls it. Each provider's results
 are added the moment it answers, in its own order, and the same video or address from two providers is shown once. A
 provider that fails or is slow holds up nothing: its error is reported for it alone, and the others' results stay.
@@ -36,8 +44,9 @@ import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 from typing import Any
-from urllib.parse import parse_qs, quote_plus, urlparse, urlunparse
+from urllib.parse import parse_qs, quote, quote_plus, urlparse, urlunparse
 
 import httpx
 from sqlalchemy import Engine, text
@@ -48,7 +57,7 @@ from app.ingest import documents, youtube
 from app.ingest.feeds import USER_AGENT
 from app.languages import registry
 from app.languages.detect import looks_like
-from app.services import catalog, content, reading
+from app.services import catalog, content, reading, web_sources
 
 ALL_BANDS = ["too_easy", "comfortable", "i_plus_1", "stretch", "too_hard"]
 VIDEO_RESULTS = 18
@@ -59,9 +68,13 @@ KEEP_SECONDS = 30 * 60
 SEARCH_CACHE_SECONDS = 10 * 60  # the same words searched again within this time get the same results back
 SLOW_SECONDS = 12.0  # a provider that hasn't answered by then is shown as slow (its results still come when it does)
 MEASURERS = 4
-PROVIDERS = {"video": ("library", "youtube", "playlists"), "article": ("library", "news", "wikipedia")}
+PROVIDERS = {
+    "video": ("library", "youtube", "playlists"), "article": ("library", "texts", "news", "sites", "wikipedia", "wikis"),
+    "podcast": ("library", "episodes", "shows"),
+}
 PROVIDER_NAMES = {
     "library": "Your library", "youtube": "YouTube", "playlists": "YouTube playlists", "news": "News", "wikipedia": "Wikipedia",
+    "texts": "Inside your texts", "sites": "Sites you follow", "wikis": "Wikisource and Wikivoyage", "episodes": "Episodes", "shows": "Shows",
 }
 # Wikimedia asks automated clients to name themselves; this names the kind of client, nothing about the person
 WIKI_AGENT = "LingoOS/0.8 (personal language-learning app; +https://www.mediawiki.org/wiki/API:Etiquette)"
@@ -87,7 +100,7 @@ def start(engine: Engine, cfg: AppConfig, lang: str, kind: str, query: str) -> d
     if not query:
         raise SearchError("Type something to search for.")
     if kind not in PROVIDERS:
-        raise SearchError("Search for videos or articles.")
+        raise SearchError("Search for videos, podcasts or articles.")
     _forget_old()
     key = (lang, kind, query.casefold())
     with _LOCK:
@@ -110,8 +123,11 @@ def start(engine: Engine, cfg: AppConfig, lang: str, kind: str, query: str) -> d
                 "id": search_id, "language": lang, "kind": kind, "query": query, "at": time.time(),
                 "started": time.monotonic(), "generation": _GENERATION[0], "results": [], "keys": {},
                 "providers": {name: _provider_state() for name in PROVIDERS[kind]},
-                "first_result_ms": None, "taste": None, "reused": False,
+                "first_result_ms": None, "taste": None, "reused": False, "ask": parse_query(query), "also": None,
+                "also_known": threading.Event(),
             }
+            if kind != "video":
+                threading.Thread(target=_other_words, args=(state,), name="search-words", daemon=True).start()
             _SEARCHES[search_id] = state
             _RECENT[key] = search_id
             _supersede(state)
@@ -163,14 +179,23 @@ def _run_provider(engine: Engine, cfg: AppConfig, state: dict[str, Any], name: s
 
     def work() -> None:
         began = time.monotonic()
+        ask = state["ask"]
         try:
-            found = FETCH[name](engine, state["language"], state["query"], page, state["kind"])
+            if state["kind"] == "video":
+                asked = state["query"]
+            else:
+                state["also_known"].wait(4)
+                # an English word: what it's called in your language finds things in it, the word itself English ones
+                asked = state["also"] if state["also"] and name != "library" else ask["full"] if name in KNOWS_OPERATORS else ask["words"]
+                if state["also"]:
+                    ask = {**ask, "exact": []}
+            found = FETCH[name](engine, state["language"], asked, page, state["kind"]) if _asks(name, ask) else []
         except Exception as exc:  # noqa: BLE001 - one provider failing never breaks the others
             with _LOCK:
                 provider.update(state="failed", error=_short(exc), ms=round((time.monotonic() - began) * 1000))
                 provider["page"] = page - 1  # scrolling on asks for the same page again
             return
-        added = _add_results(engine, cfg, state, name, found, page)
+        added = _add_results(engine, cfg, state, name, [r for r in found if _wanted(r, ask, name)], page)
         with _LOCK:
             provider.update(state="done", ms=round((time.monotonic() - began) * 1000))
             provider["count"] += added
@@ -199,6 +224,8 @@ def result_key(result: dict[str, Any]) -> str:
     """What makes two results the same: the video or playlist, else the article's address, else the item."""
     if result.get("playlist_id"):
         return f"pl:{result['playlist_id']}"
+    if result.get("feed_url"):
+        return f"ep:{result['feed_url']}#{result['guid']}" if result.get("guid") else f"show:{result['feed_url']}"
     if result.get("video_id"):
         return f"yt:{result['video_id']}"
     if result.get("url"):
@@ -220,6 +247,8 @@ def normalize_url(url: str) -> str:
 def _measurable(result: dict[str, Any], kind: str) -> bool:
     if result.get("playlist_id"):
         return False  # a playlist's level is that of its videos: checked once you save it
+    if kind == "podcast":
+        return bool(result.get("guid"))
     return bool(result.get("video_id")) if kind == "video" else bool(result.get("url"))
 
 
@@ -232,7 +261,8 @@ def _add_results(engine: Engine, cfg: AppConfig, state: dict[str, Any], provider
             result = {
                 "item_id": None, "video_id": None, "url": None, "title": "", "site": None, "image": None, "channel": None,
                 "duration_sec": None, "word_count": None, "snippet": None, "state": "measuring", "error": None,
-                "playlist_id": None, "video_count": None, "thumbnail_video": None, **raw,
+                "playlist_id": None, "video_count": None, "thumbnail_video": None, "published": None, "feed_url": None, "guid": None,
+                "level": None, **raw,
                 "provider": provider, "position": page * PAGE_SIZE.get(provider, len(found)) + position,
             }
             key = result_key(result)
@@ -288,7 +318,7 @@ def _store_videos(engine: Engine, state: dict[str, Any], results: list[dict[str,
 
 def _library(engine: Engine, lang: str, query: str, page: int, kind: str) -> list[dict[str, Any]]:
     """What's already in the app for this language whose title, channel or site has every word you typed."""
-    types = content.VIDEO_TYPES if kind == "video" else content.READ_TYPES
+    types = {"video": content.VIDEO_TYPES, "podcast": ("podcast_episode",)}.get(kind, content.READ_TYPES)
     words = [w for w in query.split() if len(w) >= 2][:6] or [query]
     where = " AND ".join(
         f"(ci.title LIKE :w{n} OR ci.creator LIKE :w{n} OR json_extract(ci.metadata_json, '$.site') LIKE :w{n})" for n in range(len(words))
@@ -300,7 +330,7 @@ def _library(engine: Engine, lang: str, query: str, page: int, kind: str) -> lis
                 "SELECT ci.id, ci.type, ci.title, ci.creator, ci.external_id, ci.source_url, ci.duration_sec, ci.word_count, "
                 "ci.analysis_status, json_extract(ci.metadata_json, '$.image'), json_extract(ci.metadata_json, '$.site'), "
                 "json_extract(ci.metadata_json, '$.captions'), json_extract(ci.metadata_json, '$.other_language'), "
-                "COALESCE(cs.estimated, 1) FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id "
+                "COALESCE(cs.estimated, 1), ci.published_at FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id "
                 f"WHERE ci.language_code = :l AND ci.type IN ({type_list}) AND ci.status NOT IN ('dismissed', 'archived') "
                 f"AND {where} ORDER BY (ci.analysis_status = 'done') DESC, ci.last_opened_at DESC, ci.id DESC "
                 "LIMIT :n OFFSET :o"
@@ -309,7 +339,7 @@ def _library(engine: Engine, lang: str, query: str, page: int, kind: str) -> lis
         ).all()
     out = []
     for (item_id, item_type, title, creator, external_id, url, duration, words_, status, image, site, captions, other,
-         estimated) in rows:
+         estimated, published) in rows:
         if other:
             state = "other_language"
         elif status == "done" and not estimated:
@@ -323,7 +353,7 @@ def _library(engine: Engine, lang: str, query: str, page: int, kind: str) -> lis
         out.append({
             "item_id": item_id, "video_id": external_id if item_type == "youtube" else None, "url": url if item_type != "youtube" else None,
             "title": title, "channel": creator, "site": site, "image": image, "duration_sec": duration, "word_count": words_,
-            "state": state,
+            "state": state, "published": published,
         })
     return out
 
@@ -427,6 +457,7 @@ def _news(engine: Engine, lang: str, query: str, page: int, kind: str = "article
         out.append({
             "url": link, "title": title or link, "site": html.unescape(source.group(1)).strip() if source else urlparse(link).netloc,
             "image": html.unescape(image.group(1)).strip() if image else None,
+            "published": web_sources.iso_date(web_sources._tag(item, "pubDate")),
             "snippet": html.unescape(re.sub(r"<[^>]+>", "", snippet.group(1))).strip()[:240] if snippet else None,
         })
     return _with_known_articles(engine, lang, out[:ARTICLE_RESULTS])
@@ -449,10 +480,24 @@ def _wiki_host(lang: str, locale: str) -> tuple[str, dict[str, str]]:
 
 
 def _wikipedia(engine: Engine, lang: str, query: str, page: int, kind: str = "article") -> list[dict[str, Any]]:  # noqa: ARG001
+    return _wiki(engine, lang, query, page, "wikipedia", "Wikipedia")
+
+
+ENTRY = re.compile(r"^[A-ZÄÖÜ]{2,6}\d*:")  # Wikisource's old encyclopaedias, by abbreviation ("RE:Mulciber"): nothing to read for pleasure
+WIKIVOYAGE = ("de", "es", "fr", "it", "ja", "pt", "ro", "ru", "zh", "hi", "bn")
+
+
+def _wikis(engine: Engine, lang: str, query: str, page: int, kind: str = "article") -> list[dict[str, Any]]:  # noqa: ARG001
+    texts = [r for r in _wiki(engine, lang, query, page, "wikisource", "Wikisource") if not ENTRY.match(r["title"])]
+    travel = _wiki(engine, lang, query, page, "wikivoyage", "Wikivoyage") if lang in WIKIVOYAGE else []
+    return [r for pair in zip_longest(texts, travel) for r in pair if r]
+
+
+def _wiki(engine: Engine, lang: str, query: str, page: int, project: str, name: str) -> list[dict[str, Any]]:
     _setlang, locale = _market(engine, lang)
     host, extra = _wiki_host(lang, locale)
     response = httpx.get(
-        f"https://{host}.wikipedia.org/w/api.php",
+        f"https://{host}.{project}.org/w/api.php",
         params={
             "action": "query", "generator": "search", "gsrsearch": query, "gsrlimit": ARTICLE_RESULTS,
             "gsroffset": page * ARTICLE_RESULTS, "gsrnamespace": 0, "prop": "pageimages|info|extracts", "piprop": "thumbnail",
@@ -466,14 +511,237 @@ def _wikipedia(engine: Engine, lang: str, query: str, page: int, kind: str = "ar
     pages = sorted((response.json().get("query") or {}).get("pages") or [], key=lambda p: p.get("index", 0))
     out = [
         {
-            "url": p.get("fullurl") or f"https://{host}.wikipedia.org/wiki/{quote_plus(p['title'].replace(' ', '_'))}",
-            "title": p.get("title") or "", "site": "Wikipedia", "image": (p.get("thumbnail") or {}).get("source"),
+            "url": p.get("fullurl") or f"https://{host}.{project}.org/wiki/{quote_plus(p['title'].replace(' ', '_'))}",
+            "title": p.get("title") or "", "site": name, "image": (p.get("thumbnail") or {}).get("source"),
             "snippet": (p.get("extract") or "").strip()[:240] or None,
         }
         for p in pages
         if p.get("title")
     ]
     return _with_known_articles(engine, lang, out)
+
+
+# ------------------------------------------------------------------ what you typed
+
+KNOWS_OPERATORS = ("wikipedia", "wikis")  # they understand "a phrase" and -word themselves
+ONLY_SITE = ("library", "news", "sites")  # places where asking for one site makes sense
+
+
+def parse_query(query: str) -> dict[str, Any]:
+    """"an exact phrase", -word (or -"a phrase") to leave out, and site:example.org, apart from the words."""
+    exact, without, site = [], [], None
+    rest = []
+    for minus, phrase, word in re.findall(r'(?:(?<=\s)|^)(-?)(?:"([^"]+)"|(\S+))', query):
+        value = phrase or word
+        if minus:
+            without.append(value.casefold())
+        elif not phrase and value.lower().startswith("site:") and len(value) > 5:
+            site = re.sub(r"^https?://", "", value[5:].lower()).removeprefix("www.").strip("/")
+        elif phrase:
+            exact.append(phrase.casefold())
+            rest.append(phrase)
+        else:
+            rest.append(word)
+    words = " ".join(rest).strip() or (site or "").split(".")[0] or query
+    full = " ".join([*(f'"{e}"' for e in exact), *(r for r in rest if r.casefold() not in exact), *(f"-{w}" if " " not in w else f'-"{w}"' for w in without)])
+    return {"words": words, "full": full or words, "exact": exact, "without": without, "site": site}
+
+
+def _asks(name: str, ask: dict[str, Any]) -> bool:
+    return not ask["site"] or name in ONLY_SITE
+
+
+def _wanted(result: dict[str, Any], ask: dict[str, Any], provider: str) -> bool:
+    said = " ".join(str(result.get(k) or "") for k in ("title", "snippet", "site", "channel")).casefold()
+    if any(w in said for w in ask["without"]):
+        return False
+    if provider not in (*KNOWS_OPERATORS, "texts") and any(e not in said for e in ask["exact"]):
+        return False
+    host = web_sources.host_of(result.get("url") or "")
+    return not ask["site"] or host == ask["site"] or host.endswith("." + ask["site"])
+
+
+_WORDS: dict[tuple[str, str], str | None] = {}
+COMMON_WORD = 15_000  # a word this common in your language is taken as that language's
+
+
+def in_your_language(lang: str, words: str) -> str | None:
+    """What an English word is called in your language: the title of the same Wikipedia page there. None when the words
+    are your language's already, or there's no such page."""
+    from app.languages.frequency import rank_of
+
+    if not re.fullmatch(r"[A-Za-z][A-Za-z' -]{1,60}", words) or len(words.split()) > 4:
+        return None
+    if any((rank_of(lang, w) or COMMON_WORD + 1) <= COMMON_WORD for w in words.split()):
+        return None
+    key = (lang, words.casefold())
+    if key not in _WORDS:
+        response = httpx.get(
+            "https://en.wikipedia.org/w/api.php",
+            params={"action": "query", "titles": words[0].upper() + words[1:], "redirects": 1, "prop": "langlinks", "lllang": lang, "format": "json",
+                    "formatversion": 2},
+            headers={"User-Agent": WIKI_AGENT}, timeout=4,
+        )
+        pages = (response.json().get("query") or {}).get("pages") or [{}]
+        links = pages[0].get("langlinks") or [{}]
+        title = re.sub(r"\s*[(（].*$", "", links[0].get("title") or "").strip()
+        _WORDS[key] = title if title and title.casefold() != words.casefold() else None
+    return _WORDS[key]
+
+
+def _other_words(state: dict[str, Any]) -> None:
+    try:
+        if not state["ask"]["site"]:
+            state["also"] = in_your_language(state["language"], state["ask"]["words"])
+    except Exception:  # noqa: BLE001 - an extra: what you typed is searched anyway
+        pass
+    finally:
+        state["also_known"].set()
+
+
+# ------------------------------------------------------------------ more places
+
+
+def _texts(engine: Engine, lang: str, query: str, page: int, kind: str = "article") -> list[dict[str, Any]]:  # noqa: ARG001
+    """Inside the texts on your shelves: where each says it."""
+    from app.services import text_search
+
+    if page:
+        return []
+    with engine.connect() as conn:
+        found = text_search.search(conn, query, lang=lang)["items"]
+    return [
+        {"item_id": f["item"]["id"], "title": f["item"]["title"], "channel": f["item"]["creator"], "state": "ready",
+         "snippet": "".join(f["hits"][0][k] for k in ("before", "match", "after")) if f["hits"] else None}
+        for f in found
+    ]
+
+
+SITES_ASKED = 16
+_SITE_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def _page(url: str, minutes: int = 30) -> str:
+    cached = _SITE_CACHE.get(url)
+    if cached and time.time() - cached[0] < minutes * 60:
+        return cached[1]
+    body = web_sources.get_page(url, timeout=6)[1]
+    if len(_SITE_CACHE) > 300:
+        _SITE_CACHE.clear()
+    _SITE_CACHE[url] = (time.time(), body)
+    return body
+
+
+def _on_site(feed: dict[str, Any], query: str) -> list[dict[str, Any]]:
+    """A WordPress blog (its feed ends in /feed) answers searches as a feed; of any other site, its newest articles."""
+    from app.ingest import feeds
+
+    entries, searched = [], False
+    if match := re.fullmatch(r"(https?://[^?]+?)/feed/?", feed["url"]):
+        address = f"{match[1]}/?s={quote_plus(query)}&feed=rss2"
+        root = "{0.scheme}://{0.netloc}".format(urlparse(address))
+        try:
+            if web_sources.allowed(_page(f"{root}/robots.txt", 24 * 60), address):
+                entries, searched = feeds.parse_feed(_page(address)), True
+        except feeds.FeedError:
+            pass
+    if feed.get("links") and "/wiki/" in feed["url"]:  # an encyclopaedia: the page of that name
+        name = query.strip()[:1].upper() + query.strip()[1:]
+        address = f"{feed['url'].rsplit('/', 1)[0]}/{quote(name.replace(' ', '_'))}"
+        try:
+            _page(address)
+            entries, searched = [feeds.FeedEntry(name, address, None)], True
+        except feeds.FeedError:
+            pass
+    if not searched:
+        entries = feeds.read_source(_page(feed["url"]), feed["url"], feed.get("links"))
+        words = [w.casefold() for w in query.split()]
+        entries = [e for e in entries if all(w in e.title.casefold() for w in words)]
+    return [
+        {"url": e.url, "title": e.title, "site": feed.get("name") or web_sources.host_of(e.url), "published": web_sources.iso_date(e.published)}
+        for e in entries[:6]
+    ]
+
+
+def _sites(engine: Engine, lang: str, query: str, page: int, kind: str = "article") -> list[dict[str, Any]]:  # noqa: ARG001
+    from app.config import load_config
+    from app.ingest.feeds import FeedError
+    from app.services.discover import load_sources
+    from app.services.pacing import fan_out
+
+    if page:
+        return []
+    with engine.connect() as conn:
+        found = web_sources.followed(conn, lang)
+    listed = [f for f in (load_sources(load_config())["languages"].get(lang) or {}).get("feeds") or [] if f.get("url")]
+    lists = []
+    for _feed, got, error in fan_out((listed + found[::-1])[:SITES_ASKED], lambda f: _on_site(f, query), workers=10, name="search-sites"):
+        if error is not None and not isinstance(error, FeedError):
+            raise error
+        lists.append(got or [])
+    return _with_known_articles(engine, lang, [r for row in zip_longest(*lists) for r in row if r][: PAGE_SIZE["sites"]])
+
+
+EPISODE_RESULTS = 15
+_EPISODES: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+
+
+def known_episode(feed_url: str, guid: str) -> dict[str, Any] | None:
+    return (_EPISODES.get((feed_url, guid)) or (0, None))[1]
+
+
+def _named(engine: Engine, lang: str, title: str, author: str | None, about: str | None, episode: str = "") -> dict[str, Any] | None:
+    """The level a show or episode names itself, as a band next to yours."""
+    from app.engine.profile import get_profile
+    from app.services import calibration, podcasts
+
+    named = podcasts.named_level(lang, title, author, about, episode)
+    if not named:
+        return None
+    with engine.connect() as conn:
+        offset = podcasts.level_offset(named, (get_profile(conn, lang) or {}).get("level"))
+        lo, hi = calibration.window(conn, lang, "podcast_episode")
+    band = calibration.band_and_fit(max(0.5, min(0.995, (lo + hi) / 2 + offset)), lo, hi)[0] if offset is not None else None
+    return {"coverage": None, "band": band, "basis": "label", "named": podcasts.level_label(named)}
+
+
+def _episodes(engine: Engine, lang: str, query: str, page: int, kind: str = "podcast") -> list[dict[str, Any]]:  # noqa: ARG001
+    from app.services import podcast_finder, podcasts
+
+    found = podcast_finder.episode_search(query, podcasts.COUNTRIES.get(lang, ("us",))[0], limit=min(200, (page + 1) * EPISODE_RESULTS + 1))
+    out = []
+    if len(_EPISODES) > 2000:
+        _EPISODES.clear()
+    for e in found[page * EPISODE_RESULTS : (page + 1) * EPISODE_RESULTS]:
+        _EPISODES[(e["feed_url"], e["guid"])] = (time.time(), e)
+        with engine.connect() as conn:
+            item = podcast_item(conn, e["feed_url"], e["guid"])
+        foreign = catalog.other_language_title(e["title"], lang) or (len(e["description"]) > 120 and not looks_like(lang, e["description"]))
+        level = _named(engine, lang, e["show"], e["author"], e["title"], e["title"])
+        out.append({
+            "item_id": item, "feed_url": e["feed_url"], "guid": e["guid"], "title": e["title"], "channel": e["show"], "image": e["image"],
+            "published": e["published"], "duration_sec": e["duration_sec"], "snippet": re.sub(r"<[^>]+>", " ", e["description"])[:240] or None,
+            "level": level, "state": "ready" if item else "other_language" if foreign and not level else "measuring",
+        })
+    return sorted(out, key=lambda r: r["state"] == "other_language")  # those in another language after the others
+
+
+def podcast_item(conn, feed_url: str, guid: str) -> int | None:  # noqa: ANN001
+    from app.services.podcast_suggestions import _item_of
+
+    return _item_of(conn, feed_url, guid)
+
+
+def _shows(engine: Engine, lang: str, query: str, page: int, kind: str = "podcast") -> list[dict[str, Any]]:  # noqa: ARG001
+    from app.services import podcasts
+
+    if page:
+        return []
+    return [
+        {"feed_url": s["feed_url"], "title": s["title"], "channel": s["author"], "image": s["image"], "site": s["genre"], "video_count": s["episodes"],
+         "level": _named(engine, lang, s["title"], s["author"], None), "state": "unchecked"}
+        for s in podcasts.search(lang, query)
+    ]
 
 
 def _with_known_articles(engine: Engine, lang: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -499,10 +767,11 @@ def _with_known_articles(engine: Engine, lang: str, results: list[dict[str, Any]
 # (engine, language, words, page from 0, kind) -> results in the provider's order; replaceable in tests
 FETCH: dict[str, Callable[[Engine, str, str, int, str], list[dict[str, Any]]]] = {
     "youtube": _youtube, "playlists": _playlists, "news": _news, "wikipedia": _wikipedia, "library": _library,
+    "texts": _texts, "sites": _sites, "wikis": _wikis, "episodes": _episodes, "shows": _shows,
 }
 PAGE_SIZE = {
     "youtube": VIDEO_RESULTS, "playlists": PLAYLIST_RESULTS, "news": ARTICLE_RESULTS, "wikipedia": ARTICLE_RESULTS,
-    "library": LIBRARY_RESULTS,
+    "library": LIBRARY_RESULTS, "texts": 40, "sites": 40, "wikis": ARTICLE_RESULTS, "episodes": EPISODE_RESULTS, "shows": 20,
 }
 
 
@@ -599,6 +868,22 @@ def _measure_loop() -> None:
         _measure(engine, cfg, state["language"], state["kind"], result)
 
 
+def _transcript_of(lang: str, feed_url: str, guid: str) -> list[str]:
+    """The publisher's own transcript of an episode, when its feed has one."""
+    from app.ingest import feeds
+    from app.services import podcasts
+
+    try:
+        episode = next((e for e in feeds.parse_podcast(_page(feed_url)).episodes if e.guid == guid), None)
+        for url, form in podcasts._subtitle_urls(episode) if episode else []:
+            cues = podcasts._cues(_page(url), url, form)
+            if len(cues) >= 5 and looks_like(lang, " ".join(c.text for c in cues[:200])):
+                return [c.text for c in cues]
+    except (feeds.FeedError, ValueError):
+        pass
+    return []
+
+
 def _measure(engine: Engine, cfg: AppConfig, lang: str, kind: str, result: dict[str, Any]) -> None:
     try:
         if kind == "video":
@@ -620,6 +905,14 @@ def _measure(engine: Engine, cfg: AppConfig, lang: str, kind: str, result: dict[
                 content.prepare_analysis(lang, [cue.text for cue in captions.cues])
             outcome = _write(engine, lambda conn: catalog.measure(conn, result["item_id"], lang, captions, ALL_BANDS))
             result["state"] = "no_captions" if outcome == "no_captions" else "ready"
+        elif kind == "podcast":
+            from app.services import podcast_suggestions
+
+            got = _transcript_of(lang, result["feed_url"], result["guid"])
+            if got:
+                with engine.connect() as conn:
+                    result["level"] = podcast_suggestions.text_level(conn, lang, got) or result["level"]
+            result["state"] = "ready" if result["level"] else "unchecked"
         else:
             try:
                 doc = documents.fetch_article(result["url"])
@@ -642,6 +935,8 @@ def _measure(engine: Engine, cfg: AppConfig, lang: str, kind: str, result: dict[
                 )
                 content.set_metadata(conn, item_id, discovered_via=f"search: {result['title'][:80]}", site=result.get("site"),
                                      **({"image": result["image"]} if result.get("image") else {}))
+                if result.get("published"):
+                    conn.execute(text("UPDATE content_items SET published_at = :p WHERE id = :i AND published_at IS NULL"), {"p": result["published"], "i": item_id})
                 return item_id
 
             result.update(item_id=_write(engine, save), state="ready")
@@ -663,13 +958,16 @@ def _load_taste(engine: Engine, state: dict[str, Any]) -> None:
         state["taste"] = False
 
 
+LEVEL_FIT = {"i_plus_1": 0.9, "comfortable": 0.7, "stretch": 0.6, "too_easy": 0.25, "too_hard": 0.1}
+
+
 def rank_of(result: dict[str, Any], item: dict[str, Any] | None, profile: Any) -> tuple[float | None, list[str]]:
     """How good a result is for you (None until anything is known about it): relevance × level × taste."""
     relevance = 1.0 / (1.0 + 0.06 * result["position"]) * (1.15 if result.get("also") else 1.0)
     if item is None or item.get("coverage") is None:
         if result["state"] == "measuring":
             return None, []
-        fit = 0.3  # level unknown (no captions, not readable here): neither pushed up nor hidden
+        fit = LEVEL_FIT.get((result.get("level") or {}).get("band"), 0.3)  # level unknown (no captions, not readable here): neither pushed up nor hidden
     else:
         fit = item.get("i1_score") or 0.0
     factor, reasons = 1.0, []
@@ -709,7 +1007,9 @@ def snapshot(engine: Engine, search_id: str) -> dict[str, Any]:
             "playlist_id": result.get("playlist_id"), "video_count": result.get("video_count"),
             "thumbnail_video": result.get("thumbnail_video"), "saved": result.get("playlist_id") in saved,
             "lists": saved.get(result.get("playlist_id") or "", []),
-            "item": None, "rank": rank, "pick": False, "reasons": reasons,
+            "published": result.get("published"), "feed_url": result.get("feed_url"), "guid": result.get("guid"), "level": result.get("level"),
+            "word_count": result.get("word_count"),
+            "item": None, "rank": rank, "pick": entry_state == "ready" and (result.get("level") or {}).get("band") in PICK_BANDS, "reasons": reasons,
         }
         if item is not None:
             meta = item["metadata"] or {}
@@ -730,7 +1030,7 @@ def snapshot(engine: Engine, search_id: str) -> dict[str, Any]:
     running = [name for name, p in providers.items() if p["state"] == "running"]
     now = time.monotonic()
     return {
-        "id": state["id"], "language": state["language"], "kind": state["kind"], "query": state["query"],
+        "id": state["id"], "language": state["language"], "kind": state["kind"], "query": state["query"], "also_searched": state["also"],
         "results": out, "pending": pending, "running": len(running),
         "providers": [
             {

@@ -158,3 +158,16 @@ def test_up_next_and_feed_explain_the_new_reasons(client) -> None:
     assert feed["items"][0]["id"] == item
     picks = client.get("/api/recommend", params={"lang": "de"}).json()["picks"]
     assert picks[0]["id"] == item
+
+
+def test_a_level_named_in_the_title_counts_for_or_against() -> None:
+    """Counting words put a politics interview before a video made for A2-B1: its title says what words can't."""
+    yours = ("A2", "B1")
+    assert ranker.named_fit("de", "Hörverstehen Deutsch A2-B1", None, yours) > 0
+    assert ranker.named_fit("de", "Deutsch lernen C1", None, yours) < ranker.named_fit("de", "Deutsch lernen B2", None, yours) < 0
+    assert ranker.named_fit("de", "Ein Tag in Berlin", None, yours) == 0
+    ctx = {"language": "de", "your_levels": yours, "ages": {1: 3.0, 2: 20.0}}
+    base = {"estimated": False, "status": "candidate", "type": "youtube", "level_basis": None, "creator": None}
+    new, old = ({**base, "id": n, "title": "Ein Tag"} for n in (1, 2))
+    assert ranker.parts(new, ctx)["recent"] > ranker.parts(old, ctx)["recent"] > 0  # videos too
+    assert new["_new"] and not old["_new"]

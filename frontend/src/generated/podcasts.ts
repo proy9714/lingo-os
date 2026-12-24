@@ -2,6 +2,10 @@
 export interface PodcastDirectory {
   countries: Record<string, string[]>;
   learner_queries: Record<string, string>;
+  learner_asks: Record<string, string[]>;
+  browse_limit: number;
+  stopped_days: number;
+  word_lists: string;
   native_queries: Record<string, string[]>;
   native_per_day: number;
   search_url: string;
@@ -83,6 +87,63 @@ export const PODCAST_DIRECTORY: PodcastDirectory = {
   "bn": "বাংলা শিখুন",
   "ar": "تعلم العربية"
  },
+ "learner_asks": {
+  "de": [
+   "learn german",
+   "slow german"
+  ],
+  "es": [
+   "learn spanish",
+   "slow spanish"
+  ],
+  "fr": [
+   "learn french",
+   "slow french"
+  ],
+  "it": [
+   "learn italian",
+   "slow italian"
+  ],
+  "ro": [
+   "learn romanian",
+   "slow romanian"
+  ],
+  "pt": [
+   "learn portuguese",
+   "slow portuguese"
+  ],
+  "ru": [
+   "learn russian",
+   "slow russian"
+  ],
+  "ja": [
+   "learn japanese",
+   "slow japanese"
+  ],
+  "ko": [
+   "learn korean",
+   "slow korean"
+  ],
+  "zh": [
+   "learn chinese",
+   "slow chinese"
+  ],
+  "hi": [
+   "learn hindi",
+   "slow hindi"
+  ],
+  "bn": [
+   "learn bengali",
+   "slow bengali"
+  ],
+  "ar": [
+   "learn arabic",
+   "slow arabic"
+  ]
+ },
+ "browse_limit": 60,
+ "stopped_days": 120,
+ "word_lists": "while you sleep|pendant ton sommeil|mientras duermes|im schlaf|자면서|\\b\\d{3,}\\+? (?:words|phrases|verbs)",
  "native_queries": {
   "de": [
    "Nachrichten",

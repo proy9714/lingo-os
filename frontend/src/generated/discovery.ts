@@ -4,6 +4,7 @@ export interface FeedSource {
   url: string;
   learner: boolean;
   about: string;
+  links?: string;
 }
 
 export interface LanguageSources {
@@ -16,7 +17,7 @@ export interface LanguageSources {
 }
 
 export interface Discovery {
-  defaults: { per_run: number; articles_per_run: number; per_feed: number; min_minutes: number; max_minutes: number; prune_days: number; keep_bands: string[] };
+  defaults: { per_run: number; articles_per_run: number; per_feed: number; min_minutes: number; max_minutes: number; prune_days: number; keep_bands: string[]; avoid_sites: string[] };
   feed_rule: { tries: number; min_rate: number; retry_every: number };
   cooldown_minutes: { watch: number; read: number; at_end: number };
   languages: Record<string, LanguageSources>;
@@ -30,7 +31,7 @@ export interface Discovery {
 export const DISCOVERY: Discovery = {
  "defaults": {
   "per_run": 10,
-  "articles_per_run": 8,
+  "articles_per_run": 12,
   "per_feed": 3,
   "min_minutes": 3,
   "max_minutes": 45,
@@ -39,6 +40,44 @@ export const DISCOVERY: Discovery = {
    "stretch",
    "i_plus_1",
    "comfortable"
+  ],
+  "avoid_sites": [
+   "bild.de",
+   "ok-magazin.de",
+   "bunte.de",
+   "gala.de",
+   "promiflash.de",
+   "intouch.wunderweib.de",
+   "express.de",
+   "tag24.de",
+   "news.de",
+   "closermag.fr",
+   "public.fr",
+   "voici.fr",
+   "gala.fr",
+   "purepeople.com",
+   "hola.com",
+   "semana.es",
+   "lecturas.com",
+   "20minutos.tv",
+   "chi-e.it",
+   "novella2000.it",
+   "dagospia.com",
+   "gossip.it",
+   "contigo.com.br",
+   "extra.globo.com",
+   "cancan.ro",
+   "click.ro",
+   "libertatea.ro",
+   "spynews.ro",
+   "kp.ru",
+   "life.ru",
+   "starhit.ru",
+   "dailymail.co.uk",
+   "thesun.co.uk",
+   "joseilbo.com",
+   "dispatch.co.kr",
+   "bollywoodlife.com"
   ]
  },
  "feed_rule": {
@@ -89,6 +128,13 @@ export const DISCOVERY: Discovery = {
     "经济"
    ],
    "feeds": [
+    {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/zh/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/zh/\\d{4}/"
+    },
     {
      "name": "BBC 中文 (简体)",
      "url": "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml",
@@ -182,6 +228,13 @@ export const DISCOVERY: Discovery = {
     "अर्थव्यवस्था"
    ],
    "feeds": [
+    {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/hi/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/hi/\\d{4}/"
+    },
     {
      "name": "BBC हिंदी",
      "url": "https://feeds.bbci.co.uk/hindi/rss.xml",
@@ -294,6 +347,19 @@ export const DISCOVERY: Discovery = {
    ],
    "feeds": [
     {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/es/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/es/\\d{4}/"
+    },
+    {
+     "name": "Planeta Fácil (lectura fácil)",
+     "url": "https://planetafacil.plenainclusion.org/",
+     "learner": true,
+     "about": "society"
+    },
+    {
      "name": "Muy Interesante",
      "url": "https://www.muyinteresante.com/feed",
      "learner": false,
@@ -404,6 +470,20 @@ export const DISCOVERY: Discovery = {
     "اقتصاد"
    ],
    "feeds": [
+    {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/ar/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/ar/\\d{4}/"
+    },
+    {
+     "name": "تعلم العربية (الجزيرة)",
+     "url": "https://learning.aljazeera.net/ar",
+     "learner": true,
+     "about": "culture",
+     "links": "/ar/articles/pages/\\d+"
+    },
     {
      "name": "BBC عربي",
      "url": "https://feeds.bbci.co.uk/arabic/rss.xml",
@@ -516,6 +596,13 @@ export const DISCOVERY: Discovery = {
    ],
    "feeds": [
     {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/fr/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/fr/\\d{4}/"
+    },
+    {
      "name": "20 Minutes",
      "url": "https://www.20minutes.fr/feeds/rss-une.xml",
      "learner": false,
@@ -614,6 +701,13 @@ export const DISCOVERY: Discovery = {
     "অর্থনীতি"
    ],
    "feeds": [
+    {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/bn/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/bn/\\d{4}/"
+    },
     {
      "name": "BBC বাংলা",
      "url": "https://feeds.bbci.co.uk/bengali/rss.xml",
@@ -714,6 +808,13 @@ export const DISCOVERY: Discovery = {
    ],
    "feeds": [
     {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/pt/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/pt/\\d{4}/"
+    },
+    {
      "name": "Ciência Hoje das Crianças",
      "url": "https://chc.org.br/feed/",
      "learner": false,
@@ -812,6 +913,19 @@ export const DISCOVERY: Discovery = {
     "экономика"
    ],
    "feeds": [
+    {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/ru/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/ru/\\d{4}/"
+    },
+    {
+     "name": "Russian Podcast",
+     "url": "https://russianpodcast.eu/feed",
+     "learner": true,
+     "about": "culture"
+    },
     {
      "name": "Би-би-си Русская служба",
      "url": "https://feeds.bbci.co.uk/russian/rss.xml",
@@ -912,10 +1026,30 @@ export const DISCOVERY: Discovery = {
    ],
    "feeds": [
     {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/de/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/de/\\d{4}/"
+    },
+    {
      "name": "DW Langsam gesprochene Nachrichten",
      "url": "https://rss.dw.com/xml/DKpodcast_lgn_de",
      "learner": true,
      "about": "news"
+    },
+    {
+     "name": "nachrichtenleicht (einfache Sprache)",
+     "url": "https://www.nachrichtenleicht.de/",
+     "learner": true,
+     "about": "news"
+    },
+    {
+     "name": "Klexikon",
+     "url": "https://klexikon.zum.de/wiki/Klexikon:Willkommen_im_Klexikon",
+     "learner": false,
+     "about": "science",
+     "links": "/wiki/(?!Hauptseite|Wikipedia$)[^:/]+"
     },
     {
      "name": "duda.news (Kindernachrichten)",
@@ -1011,8 +1145,28 @@ export const DISCOVERY: Discovery = {
    ],
    "feeds": [
     {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/ja/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/ja/\\d{4}/"
+    },
+    {
+     "name": "スローコミュニケーション (わかりやすいニュース)",
+     "url": "https://slow-communication.jp/news/",
+     "learner": true,
+     "about": "news",
+     "links": "/news/\\d+/?"
+    },
+    {
      "name": "和タのＣ (watanoc",
      "url": "https://watanoc.com/feed",
+     "learner": true,
+     "about": "news"
+    },
+    {
+     "name": "Todaii (やさしいニュース)",
+     "url": "https://japanese.todaiinews.com/en/feed.xml",
      "learner": true,
      "about": "news"
     },
@@ -1104,6 +1258,13 @@ export const DISCOVERY: Discovery = {
    ],
    "feeds": [
     {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/ko/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/ko/\\d{4}/"
+    },
+    {
      "name": "BBC 코리아",
      "url": "https://feeds.bbci.co.uk/korean/rss.xml",
      "learner": false,
@@ -1190,6 +1351,19 @@ export const DISCOVERY: Discovery = {
     "economia"
    ],
    "feeds": [
+    {
+     "name": "Storybooks Canada",
+     "url": "https://www.storybookscanada.ca/stories/it/",
+     "learner": true,
+     "about": "everyday",
+     "links": "/stories/it/\\d{4}/"
+    },
+    {
+     "name": "Adgblog (italiano per stranieri)",
+     "url": "https://www.adgblog.it/feed/",
+     "learner": true,
+     "about": "news"
+    },
     {
      "name": "Focus Junior",
      "url": "https://www.focusjunior.it/feed/",

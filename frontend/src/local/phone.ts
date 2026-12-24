@@ -30,6 +30,7 @@ import { hasInternet, onMobileData } from "../sync/network";
 import { listOwnFiles } from "./file-sync.ts";
 import { missingItems, toLocalIds } from "./item-ids.ts";
 import * as backups from "./backup.ts";
+import { refreshAfterUpdate } from "./engine-routes.ts";
 import { putSetting, setting } from "./router.ts";
 import { openFolder, type FolderFile } from "../sync/folder";
 import { recordings, secrets } from "../sync/secret";
@@ -150,6 +151,7 @@ function openCopy(): Promise<LocalDb> {
     migrate(db, MIGRATIONS);
     preparePacks(db);
     start(db, device(db) || newDevice());
+    if (standalone()) refreshAfterUpdate(db, {});
     await store(db.export());
     db.onWrite = () => scheduleSave(db); // changes reach the computer at the next sync (on connect, or Sync now)
     return db;

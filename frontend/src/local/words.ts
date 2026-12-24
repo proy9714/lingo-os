@@ -8,7 +8,7 @@ import { LANGUAGE_CATALOG } from "../generated/languages.ts";
 import type { LocalDb } from "./db.ts";
 import { DEFAULT_K, getProfile, knowledgeP, WATCHES } from "./engine.ts";
 import { formsOf, readForm, splitText, unjoined, withoutMarks, type Reading } from "./forms.ts";
-import { rankOf } from "./packs.ts";
+import { guessedRank, rankOf } from "./packs.ts";
 import { pyRound } from "./router.ts";
 
 export interface Token {
@@ -56,7 +56,8 @@ function joinParticles(tokens: Token[], text: string, forms: Map<string, Reading
 }
 
 /** What a word is, from the language's table of forms; without one (or for a word it lacks), as it's written. */
-function read(lang: string, surface: string, first: boolean, cased: boolean, forms: Map<string, Reading> | undefined): Reading {
+function read(lang: string, written: string, first: boolean, cased: boolean, forms: Map<string, Reading> | undefined): Reading {
+  const surface = written.normalize("NFC"); // Hindi ढ़ can be stored as one letter or two
   const lower = cased ? surface.toLowerCase() : surface;
   const capital = cased && surface[0] !== lower[0];
   if (!forms) {
@@ -176,7 +177,7 @@ export function annotate(db: LocalDb, lang: string, text: string) {
   const heard = heardFor(db, lang, words.map((t) => t.lemma));
   let learnable = 0;
   let pTotal = 0;
-  const ranks = tokens.map((token) => (token.is_word ? rankOf(db, lang, token.lemma, ...token.forms) : null));
+  const ranks = tokens.map((token) => (token.is_word ? rankOf(db, lang, token.lemma, ...token.forms) ?? guessedRank(db, lang, token.lemma) : null));
   // without a frequency list (a phone used alone) no word has a rank: what you likely know can't be told
   const ranked = ranks.some((rank) => rank !== null);
   const fresh = new Set<string>();

@@ -87,7 +87,8 @@ def text_level(conn: Connection, lang: str, lines: list[str]) -> dict[str, Any] 
     return {"coverage": round(coverage, 4), "band": band, "basis": "measured", "named": None}
 
 
-def _choose(found: list[dict[str, Any]], lang: str, skip: set[str], names: set[str], count: int = READ) -> list[dict[str, Any]]:
+def _choose(found: list[dict[str, Any]], lang: str, skip: set[str], names: set[str], count: int = READ,
+            beginner: bool = False) -> list[dict[str, Any]]:
     """The shows worth reading: in the order found (learners' and native ones take turns), one per author, no genre
     more than its share."""
     out: list[dict[str, Any]] = []
@@ -98,7 +99,7 @@ def _choose(found: list[dict[str, Any]], lang: str, skip: set[str], names: set[s
         genre = f"{show['audience']}:{show['genre'] or ''}"
         if show["feed_url"] in skip or name_key(show["title"]) in names or author in authors:
             continue
-        if other_language_title(show["title"], lang) or genres.get(genre, 0) >= (count // 2 if show["audience"] == "learner" else 2):
+        if other_language_title(show["title"], lang) or genres.get(genre, 0) >= ((count if beginner else count // 2) if show["audience"] == "learner" else 2):
             continue
         authors.add(author)
         genres[genre] = genres.get(genre, 0) + 1
@@ -199,7 +200,7 @@ def find(engine: Engine, lang: str, *, force: bool = False, fetch=feeds.fetch_te
     beginner = yours in ("A1", "A2")
     if beginner:
         found.sort(key=lambda s: s["audience"] != "learner")
-    chosen = _choose(found, lang, {u for u, _ in had} | dismissed | shown, {name_key(t) for _, t in had})
+    chosen = _choose(found, lang, {u for u, _ in had} | dismissed | shown, {name_key(t) for _, t in had}, beginner=beginner)
     with ThreadPoolExecutor(max_workers=4, thread_name_prefix="podcast-shows") as pool:
         read = [r for r in pool.map(lambda s: _read(lang, s, fetch), chosen) if r]
     shows = []

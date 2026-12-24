@@ -423,7 +423,8 @@
    "entries": [
     {
      "title": "Der Wald & das Meer",
-     "url": "https://a.example/1?x=1&y=2"
+     "url": "https://a.example/1?x=1&y=2",
+     "published": "Tue, 24 Nov 2026 06:00:00 +0000"
     },
     {
      "title": "JR渋谷駅",
@@ -436,7 +437,8 @@
    "entries": [
     {
      "title": "Neue & alte Technik",
-     "url": "https://b.example/a"
+     "url": "https://b.example/a",
+     "published": "2026-11-24T06:00:00Z"
     },
     {
      "title": "Zweiter",
@@ -449,7 +451,8 @@
    "entries": [
     {
      "title": "ニュース",
-     "url": "https://c.example/1"
+     "url": "https://c.example/1",
+     "published": "2026-11-24"
     }
    ]
   }
@@ -735,6 +738,429 @@
     "it",
     "ro"
    ]
+  }
+ ],
+ "another_language": [
+  {
+   "title": "Japanese Basic II",
+   "for": [
+    "zh",
+    "ar",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "Learn German with stories",
+   "for": [
+    "zh",
+    "ar",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "Ein Tag in Berlin",
+   "for": [
+    "zh",
+    "es",
+    "ar",
+    "fr",
+    "pt",
+    "ru",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Learn English fast",
+   "for": [
+    "zh",
+    "ar",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "Español para principiantes",
+   "for": [
+    "zh",
+    "ar",
+    "fr",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Aprender inglés",
+   "for": [
+    "zh",
+    "ar",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "Русский язык для начинающих",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "日本語の会話",
+   "for": []
+  },
+  {
+   "title": "Deutsch und Französisch im Vergleich",
+   "for": [
+    "zh",
+    "es",
+    "ar",
+    "fr",
+    "pt",
+    "ru",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Geschichte der Türkei",
+   "for": [
+    "zh",
+    "ar",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "한국어 회화",
+   "for": []
+  },
+  {
+   "title": "中文听力",
+   "for": []
+  },
+  {
+   "title": "Cómo hacer paella valenciana",
+   "for": [
+    "zh",
+    "ar",
+    "fr",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "The best street food in Mexico City",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "Viagem para o sertão: não perca",
+   "for": [
+    "zh",
+    "es",
+    "ar",
+    "fr",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Wie man einen Vulkan besteigt",
+   "for": [
+    "zh",
+    "es",
+    "ar",
+    "fr",
+    "pt",
+    "ru",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "I went to the Alps and it was amazing",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Tokyo Vlog",
+   "for": [
+    "zh",
+    "ar",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "東京旅行の思い出を話します",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "东京旅行最好吃的十家店",
+   "for": [
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "한국 여행 브이로그 서울 맛집",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Delhi se Manali tak ka safar",
+   "for": [
+    "zh",
+    "ar",
+    "ru",
+    "ja",
+    "ko"
+   ]
+  },
+  {
+   "title": "How to cook the best biryani for you",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Поездка на Байкал зимой",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "ar",
+    "fr",
+    "bn",
+    "pt",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Viaggio in Sicilia con la mia famiglia",
+   "for": [
+    "zh",
+    "ar",
+    "fr",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "ro"
+   ]
+  },
+  {
+   "title": "رحلة إلى القاهرة القديمة",
+   "for": [
+    "zh",
+    "hi",
+    "es",
+    "fr",
+    "bn",
+    "pt",
+    "ru",
+    "de",
+    "ja",
+    "ko",
+    "it",
+    "ro"
+   ]
+  },
+  {
+   "title": "Vlog 7",
+   "for": []
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.leicht.example/",
+   "html": "<html><body><a href=\"/\">Start</a><a href=\"/der-neue-park-100.html\" title=\"In der Stadt gibt es einen neuen Park\">\n        <img src=\"a.jpg\"></a><a href='https://leicht.example/wetter-am-wochen-ende-101.html#top'>Das Wetter wird am Wochen-Ende sehr gut</a>\n        <a href=\"/kontakt\">Kontakt zu uns und noch mehr davon</a><a href=\"https://other.example/ein-langer-artikel-hier\">Ein Artikel auf einer anderen Seite</a>\n        <a href=\"/tag/ein-langes-wort-hier/\">Alle Artikel zu einem langen Wort</a><a href=\"/news/1234567\">Kurz</a><a href=\"/news/7654321\">Ein &quot;Bericht&quot; <b>aus</b> dem S&uuml;den</a></body></html>",
+   "entries": [
+    {
+     "title": "In der Stadt gibt es einen neuen Park",
+     "url": "https://www.leicht.example/der-neue-park-100.html"
+    },
+    {
+     "title": "Das Wetter wird am Wochen-Ende sehr gut",
+     "url": "https://leicht.example/wetter-am-wochen-ende-101.html"
+    },
+    {
+     "title": "Ein \"Bericht\" aus dem Süden",
+     "url": "https://www.leicht.example/news/7654321"
+    }
+   ]
+  },
+  {
+   "url": "https://lexikon.example/wiki/Start",
+   "links": "/wiki/(?!Start$)[^:/]+",
+   "html": "<html><a href=\"/wiki/Start\">Start</a><a href=\"/wiki/R%C3%B6mische_G%C3%B6tter\"><img></a><a href=\"/wiki/Spezial:Neu\">Neu</a><a href=\"/wiki/Vulkan\" title=\"Vulkan\">Vulkane</a>\n        <a href=\"/wiki/Vulkan?action=edit\">Bearbeiten</a></html>",
+   "entries": [
+    {
+     "title": "Römische Götter",
+     "url": "https://lexikon.example/wiki/R%C3%B6mische_G%C3%B6tter"
+    },
+    {
+     "title": "Vulkan",
+     "url": "https://lexikon.example/wiki/Vulkan"
+    }
+   ]
+  },
+  {
+   "url": "https://news.example/",
+   "html": "<html><a href=\"/articles/1234567\">東京で新しい美術館が開きました</a><a href=\"/articles/1234568\">短い題</a></html>",
+   "entries": [
+    {
+     "title": "東京で新しい美術館が開きました",
+     "url": "https://news.example/articles/1234567"
+    }
+   ]
+  }
+ ],
+ "site_names": [
+  {
+   "title": "GEO - Aktuelle Artikel",
+   "name": "GEO"
+  },
+  {
+   "title": "BILD - Home",
+   "name": "BILD"
+  },
+  {
+   "title": "Muy Interesante",
+   "name": "Muy Interesante"
+  },
+  {
+   "title": "RSS de noticias de España",
+   "name": "site.example"
+  },
+  {
+   "title": "Portada",
+   "name": "site.example"
+  },
+  {
+   "title": "OK! Magazin hat exklusive Storys aus der Welt der Stars sowie die neuesten Trends",
+   "name": "site.example"
+  },
+  {
+   "title": "",
+   "name": "site.example"
+  },
+  {
+   "title": "DW.com | Nachrichten",
+   "name": "DW.com"
   }
  ],
  "title_keys": [

@@ -105,7 +105,19 @@ function meta(html: string, ...names: string[]): string | null {
 }
 
 /** The article in a web page: its paragraphs (from <article>, else <main>, else the page), title, picture, site. */
+const STORY_SITE = "storybookscanada.ca";
+
+/** A story of Storybooks Canada: each line stands there in three languages, its own marked `def` (documents.py story_page). */
+function storyPage(html: string): Doc {
+  const lines = [...html.matchAll(/<(span|div)\b[^>]*class="[^"]*\bdef\b[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)]
+    .map((m) => decodeEntities(m[2].replace(/<[^>]+>/g, " ")).split(/\s+/).filter(Boolean).join(" ")).filter(Boolean);
+  if (lines.length < 4) throw new DocumentError("no article text found on that page");
+  const picture = /src="(\/images\/[^"]+)"/.exec(html)?.[1];
+  return { title: lines[0], author: null, paragraphs: lines.slice(1), image: picture ? `https://www.${STORY_SITE}${picture}` : null, site: "Storybooks Canada" };
+}
+
 export function extractArticle(html: string, url: string): Doc {
+  if (url.includes(`${STORY_SITE}/stories/`)) return storyPage(html);
   const page = html.replace(/<!--[\s\S]*?-->/g, "").replace(RUBY_READINGS, "");
   const title = meta(page, "og:title", "twitter:title") ?? cleanTitle(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page)?.[1] ?? "") ?? url;
   if (BLOCKED_TITLES.some((b) => title.toLowerCase().includes(b))) throw new DocumentError("the site showed a bot check instead of the article");
@@ -319,6 +331,9 @@ export function parsePodcast(xml: string): Podcast {
 export interface FeedEntry {
   title: string;
   url: string;
+  published?: string;
+  site?: string | null; // when a search found it: the site it's on, and which search
+  via?: string;
 }
 
 /** The articles of an RSS or Atom feed (ingest/feeds.py parse_feed). */
@@ -335,9 +350,60 @@ export function parseFeed(xml: string): FeedEntry[] {
       else if (inner) url = (/^<!\[CDATA\[/.test(inner) ? cdata(inner) : decodeEntities(inner)).trim();
     }
     const title = cleanTitle(plain(block, "title"));
-    if (title && url.startsWith("http")) out.push({ title, url });
+    const published = plain(block, "pubDate") || plain(block, "published") || plain(block, "updated") || plain(block, "dc:date");
+    if (title && url.startsWith("http")) out.push({ title, url, ...(published ? { published } : {}) });
   }
   return out;
+}
+
+const ARTICLE = /\/[^/]*(?:[^/-]+-){2,}[^/]+\/?$|\d{5,}/; // an article's address: several-words-with-hyphens, or a number
+const NOT_ARTICLE = /\.(?:jpe?g|png|gif|svg|webp|pdf|mp3|mp4|xml|rss|zip|css|js)$|\/(?:tag|tags|author|autor|category|kategorie|login|search)\//i;
+const WIDE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/; // scripts that say more with fewer characters
+export const isPage = (body: string) => /<html\b|<!doctype html/i.test(body.slice(0, 3000));
+
+const lastOf = (path: string) => path.replace(/\/+$/, "").split("/").pop()!.replaceAll("_", " ");
+
+/** The articles a site's page links to, for the many sites without a feed (ingest/feeds.py page_entries). */
+export function pageEntries(page: string, base: string, links?: string): FeedEntry[] {
+  const hostOf = (url: URL) => url.hostname.toLowerCase().replace(/^www\./, "");
+  const from = new URL(base);
+  const out = new Map<string, FeedEntry>();
+  for (const [, attributes, inside] of page.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const href = /(?:^|\s)href\s*=\s*["']([^"'#]+)/i.exec(attributes)?.[1].trim();
+    let url: URL;
+    try {
+      url = new URL(decodeEntities(href ?? ""), from);
+    } catch {
+      continue;
+    }
+    if (!href || !/^https?:$/.test(url.protocol) || hostOf(url) !== hostOf(from) || url.href.replace(/\/+$/, "") === from.href.replace(/\/+$/, "")) continue;
+    let path = url.pathname;
+    try {
+      path = decodeURIComponent(path);
+    } catch { /* as it is */ }
+    const named = /(?:^|\s)title\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes);
+    let title = cleanTitle(decodeEntities(named?.[1] ?? named?.[2] ?? "")) || cleanTitle(decodeEntities(inside));
+    if (links) {
+      if (!new RegExp(`^(?:${links})$`).test(path) || url.search) continue;
+      title ||= lastOf(path);
+    } else if (!ARTICLE.test(path) || NOT_ARTICLE.test(path) || title.length < (WIDE.test(title) ? 8 : 20)) continue;
+    let shown = url.href;
+    try {
+      shown = decodeURIComponent(shown);
+    } catch { /* as it is */ }
+    const before = out.get(url.href)?.title;
+    // (a picture often links first, without a title)
+    if (before === undefined || (title && (before === "" || before === lastOf(shown)))) out.set(url.href, { title: title.slice(0, 300), url: url.href });
+  }
+  return [...out.values()];
+}
+
+/** What a source has: a feed's entries, or the articles a page links to. */
+export function readSource(body: string, url: string, links?: string): FeedEntry[] {
+  if (!links && !isPage(body)) return parseFeed(body);
+  const found = pageEntries(body, url, links);
+  if (!found.length) throw new DocumentError("no articles found on the page");
+  return found;
 }
 
 /** A web page or feed, fetched by the app (natively in the Android app, so any site can be read). */

@@ -172,8 +172,14 @@ def _warm_up(engine: Engine, cfg: AppConfig) -> None:
                 recommend.ranked(conn, lang, shelf)
 
     def profiles() -> None:
+        from app.jobs.runner import enqueue
+        from app.services.content import scores_are_old
+
         with engine.begin() as conn:
             sync_baselines(conn, cfg)
+            for code in cfg.language_codes:  # a better way to guess came with an update, say
+                if scores_are_old(conn, code):
+                    enqueue(conn, "rescore", {"lang": code})
 
     def word_ranks() -> None:
         from app.services.content import fill_ranks

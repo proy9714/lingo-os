@@ -335,7 +335,7 @@ function HistoryCard({ lang }: { lang: string }) {
               <div className="well col-span-2 rounded-xl p-3">
                 <dt className="text-xs text-ink-3">Your usual videos need about</dt>
                 <dd className="mt-1 font-semibold">
-                  {data.vocabulary_for_90_percent ? `${data.vocabulary_for_90_percent.toLocaleString("en")} words` : "–"} for 90% of their words
+                  {data.vocabulary_needed ? `${data.vocabulary_needed.toLocaleString("en")} words` : "–"} to follow most of what's said
                 </dd>
               </div>
             </dl>

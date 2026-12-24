@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import Connection, bindparam, text
 
+from app.db import settings_store
 from app.config import AppConfig
 from app.services import calibration
 from app.engine.evidence import WATCHES
@@ -499,10 +500,13 @@ def analyze_item(conn: Connection, item_id: int) -> dict[str, Any] | None:
 
     ids = _ensure_lexemes(conn, lang, [(k[0], k[1], pos[k], ranks[k]) for k in counts])
     conn.execute(text("DELETE FROM content_lemmas WHERE content_item_id = :id"), {"id": item_id})
-    conn.execute(
-        text("INSERT INTO content_lemmas (content_item_id, lexeme_id, count, first_locator) VALUES (:i, :l, :c, :loc)"),
-        [{"i": item_id, "l": ids[k], "c": n, "loc": None} for k, n in counts.items()],
-    )
+    if counts:
+        conn.execute(
+            text("INSERT INTO content_lemmas (content_item_id, lexeme_id, count, first_locator) VALUES (:i, :l, :c, :loc)"),
+            [{"i": item_id, "l": ids[k], "c": n, "loc": None} for k, n in counts.items()],
+        )
+    else:  # only names, numbers or "[Music]": nothing to score, and an earlier score or estimate no longer holds
+        conn.execute(text("DELETE FROM content_scores WHERE content_item_id = :id"), {"id": item_id})
     token_ranks = sorted((ranks[k] or 100_000) for k, n in counts.items() for _ in range(n))
 
     def pct(q: float) -> int | None:
@@ -552,6 +556,8 @@ def analyze_item(conn: Connection, item_id: int) -> dict[str, Any] | None:
 
 
 def _ensure_lexemes(conn: Connection, lang: str, rows: list[tuple[str, str, str, int | None]]) -> dict[tuple[str, str], int]:
+    if not rows:  # SQLAlchemy runs an empty list as one statement without values, which fails
+        return {}
     conn.execute(
         text(
             "INSERT OR IGNORE INTO lexemes (language_code, lemma, reading, pos, freq_rank) VALUES (:l, :lemma, :r, :pos, :rank)"
@@ -687,6 +693,12 @@ def _save_scores(conn: Connection, scores: dict[int, dict[str, Any]], version: i
 
 
 def rescore_language(conn: Connection, lang: str) -> int:
+    """Score everything measured in a language again, on the words you're now thought to know. Your difficulty ratings
+    keep their meaning: they were given to items, not to numbers, so what's just right for you is worked out afresh
+    from what those items cover now."""
+    from app.services import calibration, catalog
+
+    before = {r["id"]: r["coverage"] for r in calibration.ratings(conn, lang)}
     ids = [
         r[0]
         for r in conn.execute(
@@ -694,21 +706,42 @@ def rescore_language(conn: Connection, lang: str) -> int:
         ).all()
     ]
     score_items(conn, lang, ids)
+    after = calibration.ratings(conn, lang)
+    if moved := [r["coverage"] - before[r["id"]] for r in after if r["id"] in before]:
+        shift = sum(moved) / len(moved)
+        if abs(shift) >= 0.005:
+            for r in after:  # the level it was compared with moves along
+                if r["rated_against"] is not None:
+                    set_metadata(conn, r["id"], rated_against=round(min(1.0, max(0.0, r["rated_against"] + shift)), 4))
+        calibration.recalibrate(conn, lang)
+        calibration.reband(conn, lang)
+        catalog.estimate_scores(conn, lang)
+    settings_store.put(conn, f"daily.scored_words.{lang}", _words_known(conn, lang))
     return len(ids)
+
+
+def _words_known(conn: Connection, lang: str) -> int:
+    return int(conn.execute(text("SELECT est_vocab_size FROM proficiency_profiles WHERE language_code = :l"), {"l": lang}).scalar() or 0)
+
+
+def scores_are_old(conn: Connection, lang: str) -> bool:
+    """Whether what's measured was scored on a clearly different guess of the words you know (more than 3% off)."""
+    known, scored = _words_known(conn, lang), settings_store.get(conn, f"daily.scored_words.{lang}")
+    return scored is None or abs(known - scored) > 0.03 * max(known, 1)
 
 
 def fill_ranks(conn: Connection, lang: str) -> int:
     """Words stored without a frequency rank that have one after all (German ß was once looked up as written, Korean
     verbs with their ending): they get it, and the language's items are scored again. Returns how many."""
-    from app.languages.frequency import rank_of
+    from app.languages.frequency import guessed_rank, rank_of
 
-    like = {"de": "%ß%", "ko": "%다"}.get(lang)
+    like = {"de": "%ß%", "ko": "%다", "hi": "%", "ar": "%"}.get(lang)
     if like is None:
         return 0
     rows = conn.execute(
         text("SELECT id, lemma FROM lexemes WHERE language_code = :l AND freq_rank IS NULL AND lemma LIKE :like"), {"l": lang, "like": like}
     ).all()
-    found = [{"id": i, "rank": rank} for i, lemma in rows if (rank := rank_of(lang, lemma))]
+    found = [{"id": i, "rank": rank} for i, lemma in rows if (rank := rank_of(lang, lemma) or guessed_rank(lang, lemma))]
     if found:
         conn.execute(text("UPDATE lexemes SET freq_rank = :rank WHERE id = :id"), found)
         rescore_language(conn, lang)

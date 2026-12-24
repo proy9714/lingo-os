@@ -9,9 +9,10 @@ import { DISCOVERY } from "../src/generated/discovery.ts";
 import { answer } from "../src/local/api.ts";
 import { analyseItem, applyRanks } from "../src/local/content-routes.ts";
 import type { LocalDb } from "../src/local/db.ts";
-import { looksLike, otherLanguageTitle, titleKey } from "../src/local/detect.ts";
+import { looksLike, otherLanguageTitle, titleInAnother, titleKey } from "../src/local/detect.ts";
 import { pace, POOL_TARGET, prune, queriesFor, searchOver } from "../src/local/discover.ts";
-import { parseFeed } from "../src/local/documents.ts";
+import { pageEntries, parseFeed } from "../src/local/documents.ts";
+import { siteName } from "../src/local/web-sources.ts";
 import { storePack } from "../src/local/packs.ts";
 import { handles, putSetting, setting, type Context } from "../src/local/router.ts";
 import { normalizeUrl, parseNews } from "../src/local/web-search.ts";
@@ -32,6 +33,13 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
+
+test("titles in another language, the articles a page links to and site names come out as on the computer", () => {
+  for (const c of CASES.another_language) assert.deepEqual(Object.keys(DISCOVERY.languages).filter((l) => titleInAnother(l, c.title)).sort(), [...c.for].sort(), c.title);
+  for (const p of CASES.pages) assert.deepEqual(pageEntries(p.html, p.url, p.links), p.entries, p.url);
+  for (const s of CASES.site_names) assert.equal(siteName(s.title, "site.example"), s.name, s.title);
+});
+
 type Reply = string | { status: number } | null;
 /** The web as these tests see it (null: unreachable); returns what was asked for. */
 function web(reply: (url: string, body: string) => Reply): string[] {
@@ -90,7 +98,7 @@ test("searches, feeds, languages and titles come out as on the computer", () => 
 
 test("a search fills both lists: measured, in the language, once each, and not repeated", async () => {
   const db = german();
-  const feeds = DISCOVERY.languages.de.feeds;
+  const feeds = DISCOVERY.languages.de.feeds.filter((f) => !f.links); // feeds proper, not pages with a list of links
   const answers = (url: string, body: string): Reply => {
     if (url.includes("/search?")) return results(videoIds(12, body.includes("continuation") ? 12 : 0));
     if (url.includes("/player")) return player(body);
@@ -159,7 +167,7 @@ test("no internet, mobile data and the switch: what the phone does and says", as
 
 test("YouTube asking for a pause gets one, longer each time; articles carry on", async () => {
   const db = german();
-  const asked = web((url) => (url.includes("youtubei") ? { status: 429 } : url === DISCOVERY.languages.de.feeds[0].url ? feed("a.example", 3) : page("Im Wald")));
+  const asked = web((url) => (url.includes("youtubei") ? { status: 429 } : url === DISCOVERY.languages.de.feeds.find((f) => !f.links)?.url ? feed("a.example", 3) : page("Im Wald")));
   await call(db, "POST", "/api/discover/run", { lang: "de" });
   await searchOver(db);
   assert.equal(asked.filter((u) => u.includes("youtubei")).length, 1);
@@ -263,7 +271,7 @@ const NEWS = `<rss><channel><item><title>Wald &amp;amp; Wiese</title><link>http:
 
 test("searching for articles: one place failing leaves the others, the same address shows once", async () => {
   const db = german();
-  web((url) => (url.includes("bing.com") ? NEWS : url.includes("wikipedia.org") ? null : page("Wald")));
+  web((url) => (url.includes("bing.com") ? NEWS : url.includes("wikipedia.org") || url.includes("klexikon") ? null : page("Wald")));
   const { id } = await call(db, "POST", "/api/search", { lang: "de", kind: "article", q: "Wald" });
   const state = await settle(db, id);
   const by = Object.fromEntries(state.providers.map((p: { name: string }) => [p.name, p]));

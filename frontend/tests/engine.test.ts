@@ -10,7 +10,9 @@ import {
   bandAndFit, bandForSize, blendWithStart, comfortableVocabulary, examWeight, expectedVocabulary, hoursEstimate, knowledgeP, pKnown, roundWords,
   solveR50, wordsRange,
 } from "../src/local/engine.ts";
-import { storePack } from "../src/local/packs.ts";
+import { refreshAfterUpdate } from "../src/local/engine-routes.ts";
+import { putSetting } from "../src/local/router.ts";
+import { bestRank, storePack } from "../src/local/packs.ts";
 import type { LocalDb } from "../src/local/db.ts";
 import { addGerman, phone, ROOT } from "./helpers.ts";
 
@@ -21,6 +23,11 @@ const close = (actual: number, expected: number, tolerance = 1e-9, what = "") =>
   assert.ok(Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)), `${what}: ${actual} ≠ ${expected}`);
 
 test("the vocabulary model matches the computer's", () => {
+  const ranked = phone();
+  for (const lang of new Set(CASES.ranks.map(([l]) => l))) {
+    storePack(ranked, "ranks", lang, "app", { words: readFileSync(join(ROOT, "frontend", "public", "ranks", `${lang}.txt`), "utf-8").trim().split("\n") });
+  }
+  for (const [lang, word, rank] of CASES.ranks) assert.equal(bestRank(ranked, lang, word, []), rank, `${lang} ${word}`);
   for (const [rank, r50, k, p] of CASES.p_known) close(pKnown(rank, r50, k), p, 1e-12, `p_known ${rank}`);
   for (const [rank, status, pUser, heard, r50, k, p] of CASES.knowledge_p) close(knowledgeP(rank, status, pUser, heard, r50, k), p, 1e-12, "knowledge_p");
   for (const [r50, k, total] of CASES.expected_vocabulary) close(expectedVocabulary(r50, k), total, 1e-10, `expected ${r50}`);
@@ -44,11 +51,23 @@ const call = (db: LocalDb, method: string, path: string, body: Record<string, un
 test("what you watched and how it felt move the estimate as on the computer", () => {
   for (const [items, expected] of CASES.comfortable_vocabulary) assert.equal(comfortableVocabulary(items), expected);
   for (const [start, need, used, rated, [words, confidence]] of CASES.blend_with_start) {
-    const got = blendWithStart(start, { vocabulary_for_90_percent: need, items_used: used, items_rated: rated });
+    const got = blendWithStart(start, { vocabulary_needed: need, items_used: used, items_rated: rated });
     close(got[0], words, 1e-12, `blend ${need}`);
     assert.equal(got[1], confidence);
   }
   for (const [size, confidence, expected] of CASES.words_range) assert.deepEqual(wordsRange(size, confidence).map(roundWords), expected);
+});
+
+test("a vocabulary test of an older version doesn't count, and an update puts the level right", async () => {
+  const db = phone("PHONE");
+  addGerman(db);
+  putSetting(db, "self_level.de", "A2");
+  db.run("INSERT INTO assessments (language_code, skill, method, status, result_json, finished_at, client_uuid) VALUES " +
+    "('de', 'vocabulary', 'vocab_adaptive', 'done', '{\"vocabulary\": 29520}', '2026-12-02T23:01:39.218Z', 'old')");
+  db.run("INSERT INTO proficiency_profiles (language_code, version, vocab_r50, vocab_k, est_vocab_size, est_level, level_confidence, profile_json) " +
+    "VALUES ('de', 3, 7000, 2.5, 7000, 'C1', 0.45, '{}') ON CONFLICT(language_code) DO UPDATE SET est_vocab_size = 7000, est_level = 'C1'");
+  refreshAfterUpdate(db, {});
+  assert.deepEqual(db.rows("SELECT est_level, est_vocab_size FROM proficiency_profiles WHERE language_code = 'de'")[0], ["A2", 1500]);
 });
 
 test("a level is chosen once on the phone too", async () => {

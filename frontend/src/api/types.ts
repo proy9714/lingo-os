@@ -42,6 +42,13 @@ export interface SearchResult {
   duration_sec: number | null;
   /** set for a playlist result */
   playlist_id: string | null;
+  /** when it came out, if that's known */
+  published: string | null;
+  /** a podcast show, or with `guid` one of its episodes */
+  feed_url: string | null;
+  guid: string | null;
+  /** a podcast's level before it's in the app: measured from its transcript, or the one it names */
+  level: { coverage: number | null; band: string | null; basis: "measured" | "label"; named: string | null } | null;
   /** how many videos the playlist has, when YouTube says */
   video_count: number | null;
   /** a video whose picture stands for the playlist */
@@ -58,7 +65,7 @@ export interface SearchResult {
   item: {
     id: number;
     type: string;
-    kind: "video" | "reading";
+    kind: "video" | "reading" | "podcast";
     title: string;
     creator: string | null;
     source: string;
@@ -90,11 +97,15 @@ export interface SearchProvider {
   slow: boolean;
 }
 
+export type SearchKind = "video" | "article" | "podcast";
+
 export interface SearchState {
   id: string;
   language: string;
-  kind: "video" | "article";
+  kind: SearchKind;
   query: string;
+  /** what an English word is called in the language: searched in its place */
+  also_searched: string | null;
   results: SearchResult[];
   /** results whose language and level are still being checked */
   pending: number;
@@ -626,7 +637,7 @@ export interface Evidence {
   lemmas_heard: number;
   lemmas_heard_10_plus: number;
   lemmas_heard_3_to_9: number;
-  vocabulary_for_90_percent: number | null;
+  vocabulary_needed: number | null;
   coverage_target: number;
   job: Job | null;
 }

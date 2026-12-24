@@ -193,6 +193,11 @@ export const RANKING = {
   "reach_lookahead": 12,
   "news_window": 12,
   "news_cap": 4,
+  "news_gives_way": 0.4,
+  "fresh_first": 2,
+  "fresh_every": 6,
+  "fresh_worth": 0.35,
+  "reach_fit": 0.05,
   "news_sites": [
    "20minutes",
    "20minutos",
@@ -1091,8 +1096,9 @@ export const RANKING = {
    "reinforce": 0.5,
    "speed": 1.0,
    "series": 0.45,
-   "recent": 0.3,
-   "skipped": 1.0
+   "recent": 0.35,
+   "skipped": 1.0,
+   "named": 1.0
   },
   "learned": [
    "learn",
@@ -1111,7 +1117,17 @@ export const RANKING = {
   "skip_floor": -1.0,
   "skip_half_life_days": 21.0,
   "seen_every_hours": 6.0,
-  "recent_days": 21.0,
+  "recent_days": {
+   "article": 14.0,
+   "podcast_episode": 21.0,
+   "youtube": 30.0
+  },
+  "new_days": 7.0,
+  "named": [
+   0.25,
+   0.3,
+   2
+  ],
   "reading_wpm": 150.0,
   "variety": 0.7,
   "window": 5,
@@ -1132,6 +1148,7 @@ export const RANKING = {
   "explore_first": 2,
   "explore_every": 7,
   "explore_bonus": 0.8,
+  "explore_reach": 1.1,
   "fit_every_hours": 24.0,
   "min_impressions": 60,
   "min_opened": 8,

@@ -8,7 +8,7 @@ import zipfile
 from sqlalchemy import text
 
 from app.languages import word_forms
-from app.languages.frequency import rank_of
+from app.languages.frequency import guessed_rank, rank_of
 from app.main import bootstrap
 from app.services.content import fill_ranks
 
@@ -45,6 +45,25 @@ def test_a_table_says_which_word_each_form_is(tmp_path):
 def test_russian_stress_marks_are_left_out():
     assert word_forms._unstressed("Москва\u0301") == "Москва"
     assert word_forms._unstressed("e\u0301") == "e\u0301"
+
+
+def test_a_word_no_list_knows_is_as_common_as_what_its_most_likely_a_form_of():
+    assert rank_of("hi", "प\u095dना") == rank_of("hi", "पढ\u093cना") is not None  # one letter, stored in two ways
+    assert rank_of("ar", "أَب") == rank_of("ar", "أب") is not None  # with and without vowel marks
+    assert rank_of("de", "schäle") is None and guessed_rank("de", "schäle") == rank_of("de", "schälen")
+    assert guessed_rank("ko", "좋아하다") == rank_of("ko", "좋다") and guessed_rank("ko", "일하다") == rank_of("ko", "일")
+    assert guessed_rank("de", "xyzzyt") is None
+
+
+def test_arabic_with_vowel_marks_leaves_the_full_stop_and_reads_as_arabic():
+    from app.languages import detect
+    from app.languages.script_pack import ScriptPack
+
+    text = "أَنَا أُحِبُّ أَنْ أَقْرَأَ. أَبِي وَأُمِّي فِي البَيْتِ."
+    tokens, _ = ScriptPack("ar").analyze(text)
+    assert "".join(t.text for t in tokens) == text.replace(" ", "") and all(text[t.start:t.end] == t.text for t in tokens)
+    assert not [t.lemma for t in tokens if t.is_word and "." in t.lemma]
+    assert detect.looks_like("ar", text * 3)
 
 
 def test_words_the_frequency_list_writes_another_way_have_a_rank():

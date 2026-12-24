@@ -4,12 +4,12 @@
 import { newUlid } from "./api.ts";
 import type { LocalDb } from "./db.ts";
 import {
-  examCatalogue, examResult, getProfile, levelGuess, rateDifficulty, resolveExam, scoreItems, SELF_LEVEL_WORDS, selfLevel, startingEstimate, syncLanguage,
+  examCatalogue, examResult, getProfile, levelGuess, rateDifficulty, rescore, resolveExam, SELF_LEVEL_WORDS, selfLevel, startingEstimate, syncLanguage,
 } from "./engine.ts";
 import { overview, setSurprise, setWish } from "./preferences.ts";
 import { continuing, currentTaste, feed, recordSeen, related, upNext } from "./ranking.ts";
 import {
-  addedCodes, hours, int, localDay, LocalApiError, nowOf, putSetting, pyRound, requireLanguage, route, type Context,
+  addedCodes, hours, int, localDay, LocalApiError, nowOf, putSetting, pyRound, requireLanguage, route, setting, type Context,
 } from "./router.ts";
 import { tasteSummary } from "./taste.ts";
 
@@ -114,7 +114,18 @@ const LEVEL_IS_SET = "You choose a level once, when you start a language. Now th
 export function refresh(db: LocalDb, lang: string, ctx: Context) {
   syncLanguage(db, lang, today(ctx), nowOf(ctx));
   const own = db.rows("SELECT DISTINCT cl.content_item_id FROM content_lemmas cl JOIN content_items ci ON ci.id = cl.content_item_id WHERE ci.language_code = ?", [lang]);
-  scoreItems(db, lang, own.map((r) => Number(r[0])));
+  rescore(db, lang, own.map((r) => Number(r[0])), nowOf(ctx));
+}
+
+const LEVEL_RULE = 2; // raise it when the way the level is guessed changes: every phone used alone works it out afresh once
+
+/** A phone used alone, after an update that guesses levels better: work each language's out again (a computer does its own). */
+export function refreshAfterUpdate(db: LocalDb, ctx: Context): void {
+  if (Number(setting<unknown>(db, "daily.level_rule", 0)) >= LEVEL_RULE) return;
+  db.tx(() => {
+    for (const [lang] of db.rows("SELECT code FROM languages WHERE enabled = 1")) refresh(db, String(lang), ctx);
+    putSetting(db, "daily.level_rule", LEVEL_RULE);
+  });
 }
 
 route("GET", /^\/api\/languages\/([^/]+)\/start$/, (db, m, _q, _b, ctx) => startSummary(db, known(db, decodeURIComponent(m[1])), ctx));
