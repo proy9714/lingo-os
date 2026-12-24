@@ -31,6 +31,12 @@ CUSTOM = "custom"  # the provider set up in Settings: any OpenAI-compatible API,
 CUSTOM_KEY = "ai.custom"  # app_settings: {"base_url": ..., "model": ...}
 TIERS = ("fast", "smart")
 
+# A provider that has reached its limit isn't asked again by itself at every word you click: it rests, longer each time.
+# What you ask for with a button always goes through.
+AUTOMATIC = frozenset({"lookup.context_gloss"})
+REST_FIRST = 60.0  # seconds
+REST_MOST = 900.0
+
 PROMPTS = Path(__file__).parent / "prompts"
 T = TypeVar("T", bound=BaseModel)
 
@@ -41,6 +47,21 @@ class AIUnavailable(Exception):
 
 class AIFailed(AIUnavailable):
     """AI is set up, but no provider answered this time (busy, timed out, refused): asking again later may work."""
+
+    def __init__(self, message: str, *, limited: bool = False) -> None:
+        super().__init__(message)
+        self.when = "later" if limited else "in a moment"  # a limit takes longer to pass than a busy moment
+
+
+def plain_error(label: str, exc: ProviderError) -> str:
+    """What went wrong, for the learner: no codes, links or billing advice (the log keeps the provider's own words)."""
+    if exc.status == 429:
+        return f"{label} has reached its limit for now"
+    if exc.status in (500, 502, 503, 504, 529):
+        return f"{label} is busy right now"
+    said = " ".join(re.sub(r"https?://\S+", "", str(exc)).split())
+    said = re.split(r"(?<=[.!?])\s", said, maxsplit=1)[0].rstrip(".")
+    return said if len(said) <= 160 else said[:159].rstrip() + "…"
 
 
 @dataclass(frozen=True)
@@ -96,6 +117,7 @@ class Gateway:
         self.cfg = cfg
         self.engine = engine
         self._transport = transport
+        self._limits: dict[str, tuple[float, float]] = {}  # provider -> (rests until, for how long): since the app started
         self.providers = {name: make_provider(p, transport) for name, p in cfg.providers.items()}
         self._apply_custom(self.custom())
 
@@ -238,6 +260,7 @@ class Gateway:
         user = Template(prompt.user).substitute(variables)
         shape = json_schema(schema)
         errors: list[str] = []
+        limits = 0
         for name, route in self.route(task):
             provider_cfg = self.cfg.providers[name]
             model = route.model or provider_cfg.default_model or ""
@@ -249,22 +272,28 @@ class Gateway:
                     return schema.model_validate(hit), {"provider": name, "model": model, "cached": True}
                 except ValidationError:
                     pass  # schema changed since: ask again
+            if cache and task in AUTOMATIC and self._resting(name):
+                errors.append(plain_error(provider_cfg.label or name, ProviderError("", status=429)))
+                limits += 1
+                continue
             request = LLMRequest(system, user, model, route.temperature, shape, route.thinking, route.timeout)
             try:
                 result, used_model = self._ask(task, name, provider_cfg, request, schema)
             except ProviderError as exc:
-                errors.append(str(exc))
+                errors.append(plain_error(provider_cfg.label or name, exc))
+                limits += exc.status == 429
                 continue
             if cache:
                 self._cache_put(key, task, used_model, result.model_dump())
             return result, {"provider": name, "model": used_model, "cached": False}
-        raise AIFailed("; ".join(errors) or "no provider answered")
+        raise AIFailed("; ".join(errors) or "no provider answered", limited=0 < limits == len(errors))
 
     def chat(
         self, task: str, system: str, history: list[tuple[str, str]], message: str
     ) -> tuple[str, dict[str, Any]]:
         """Free-text, multi-turn reply (the tutor). Not cached: conversations don't repeat."""
         errors: list[str] = []
+        limits = 0
         for name, route in self.route(task):
             provider_cfg = self.cfg.providers[name]
             request = LLMRequest(
@@ -283,19 +312,21 @@ class Gateway:
                     else:
                         raise
             except ProviderError as exc:
-                errors.append(str(exc))
+                errors.append(plain_error(provider_cfg.label or name, exc))
+                limits += exc.status == 429
                 continue
             meta = {
                 "provider": name, "model": request.model, "tokens_in": response.tokens_in, "tokens_out": response.tokens_out,
                 "latency_ms": int((time.perf_counter() - started) * 1000),
             }
             return response.text.strip(), meta
-        raise AIFailed("; ".join(errors) or "no provider answered")
+        raise AIFailed("; ".join(errors) or "no provider answered", limited=0 < limits == len(errors))
 
     def chat_stream(self, task: str, system: str, history: list[tuple[str, str]], message: str):  # noqa: ANN201
         """Like `chat`, in pieces as they're written: yields text, then a final dict with the call's details.
         A provider that fails before its first piece hands over to the next one; one that fails later raises."""
         errors: list[str] = []
+        limits = 0
         for name, route in self.route(task):
             provider_cfg = self.cfg.providers[name]
             provider = self.providers[name]
@@ -313,17 +344,20 @@ class Gateway:
                     pieces.append(piece)
                     yield piece
             except ProviderError as exc:
+                self._note_limit(name, exc)
                 if pieces:
                     self._log(task, provider_cfg, request.model, ok=False, started=started, error=str(exc))
-                    raise
-                errors.append(str(exc))
+                    raise ProviderError(plain_error(provider_cfg.label or name, exc), status=exc.status) from exc
+                errors.append(plain_error(provider_cfg.label or name, exc))
+                limits += exc.status == 429
                 continue
             reply = "".join(pieces)
+            self._note_limit(name, None)
             self._log(task, provider_cfg, request.model, ok=True, started=started,
                       response=LLMResponse(reply, None, None))
             yield {"provider": name, "model": request.model, "latency_ms": int((time.perf_counter() - started) * 1000)}
             return
-        raise AIFailed("; ".join(errors) or "no provider answered")
+        raise AIFailed("; ".join(errors) or "no provider answered", limited=0 < limits == len(errors))
 
     def _ask(
         self, task: str, name: str, provider_cfg: ProviderConfig, request: LLMRequest, schema: type[T]
@@ -356,13 +390,26 @@ class Gateway:
             except (ValueError, ValidationError) as again:
                 raise ProviderError(f"{name} gave an unusable answer twice: {str(again)[:200]}") from again
 
+    def _resting(self, name: str) -> bool:
+        return time.monotonic() < self._limits.get(name, (0.0, 0.0))[0]
+
+    def _note_limit(self, name: str, exc: ProviderError | None) -> None:
+        """After every call: a limit makes the provider rest, an answer ends it."""
+        if exc is None:
+            self._limits.pop(name, None)
+        elif exc.status == 429:
+            rest = min(REST_MOST, self._limits.get(name, (0.0, REST_FIRST / 2))[1] * 2)
+            self._limits[name] = (time.monotonic() + rest, rest)
+
     def _call(self, task: str, name: str, cfg: ProviderConfig, provider: Any, request: LLMRequest) -> LLMResponse:
         started = time.perf_counter()
         try:
             response = provider.complete(request)
         except ProviderError as exc:
             self._log(task, cfg, request.model, ok=False, started=started, error=str(exc))
+            self._note_limit(name, exc)
             raise
+        self._note_limit(name, None)
         self._log(task, cfg, request.model, ok=True, started=started, response=response)
         return response
 

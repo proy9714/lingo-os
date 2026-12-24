@@ -17,6 +17,7 @@ export function BottomSheet({
   modal = true,
   children,
   sheetRef,
+  peek,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,28 +26,31 @@ export function BottomSheet({
   modal?: boolean;
   children: ReactNode;
   sheetRef?: Ref<HTMLElement>;
+  /** Opens low, over less than half the screen; dragged up (or its handle tapped) it takes most of it. A new value lowers it again. */
+  peek?: number;
 }) {
   useBackHandler(open, onClose);
   const [drag, setDrag] = useState(0);
   const from = useRef<number | null>(null);
+  const moved = useRef(0);
+  const onHandle = useRef(false);
+  const [tall, setTall] = useState(false);
+  useEffect(() => setTall(false), [peek, open]);
   const returnFocus = useRef<Element | null>(null);
   // closed: it slides away with what it last showed, then goes
   const [leaving, setLeaving] = useState(false);
-  const wasOpen = useRef(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open); // (while drawing, not after: it was gone for a moment before it slid away)
+    setLeaving(!open);
+  }
   const last = useRef({ title, children });
   if (open) last.current = { title, children };
   useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      setLeaving(false);
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    setLeaving(true);
+    if (!leaving) return;
     const timer = window.setTimeout(() => setLeaving(false), 200);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [leaving]);
 
   useEffect(() => {
     if (!open) return;
@@ -66,18 +70,25 @@ export function BottomSheet({
   if (!open && !leaving) return null;
   const shown = open ? { title, children } : last.current;
   const start = (event: PointerEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest("button, a, input, select")) return;
+    const target = event.target as HTMLElement;
+    onHandle.current = Boolean(target.closest("[data-handle]"));
+    if (!onHandle.current && target.closest("button, a, input, select")) return;
     from.current = event.clientY;
+    moved.current = 0;
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const move = (event: PointerEvent<HTMLElement>) => {
-    if (from.current !== null) setDrag(Math.max(0, event.clientY - from.current));
+    if (from.current === null) return;
+    moved.current = event.clientY - from.current;
+    setDrag(Math.max(0, moved.current));
   };
   const end = () => {
     if (from.current === null) return;
     from.current = null;
-    if (drag > 90) onClose();
-    else setDrag(0);
+    const by = moved.current;
+    if (peek !== undefined && ((onHandle.current && Math.abs(by) < 6) || (tall ? by > 60 : by < -30))) setTall(!tall);
+    else if (by > 90) return onClose();
+    setDrag(0);
   };
   return createPortal(
     <>
@@ -88,11 +99,26 @@ export function BottomSheet({
         aria-modal={modal || undefined}
         aria-label={label}
         inert={!open}
-        className={cx("sheet fixed inset-x-0 bottom-0 mx-auto flex max-w-xl flex-col rounded-t-[28px]", open ? "anim-sheet" : "sheet-out", modal ? "z-50 max-h-[88dvh]" : "z-40 max-h-[62dvh]")}
-        style={open && drag ? { transform: `translateY(${drag}px)`, transition: "none" } : { transition: "transform 0.2s var(--ease-out)" }}
+        data-tall={tall || undefined}
+        className={cx("sheet fixed inset-x-0 bottom-0 mx-auto flex max-w-xl flex-col rounded-t-[28px]", open ? "anim-sheet" : "sheet-out", modal ? "z-50" : "z-40", modal || tall ? "max-h-[88dvh]" : peek !== undefined ? "max-h-[48dvh]" : "max-h-[62dvh]")}
+        style={open && drag ? { transform: `translateY(${drag}px)`, transition: "none" } : { transition: "transform 0.2s var(--ease-out), max-height 0.25s var(--ease-out)" }}
       >
         <div className="shrink-0 cursor-grab touch-none pt-3" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-          <span aria-hidden="true" className="mx-auto block h-1 w-9 rounded-full bg-white/35" />
+          {peek === undefined ? (
+            <span aria-hidden="true" className="mx-auto block h-1 w-9 rounded-full bg-white/35" />
+          ) : (
+            <button
+              type="button"
+              data-handle
+              aria-expanded={tall}
+              aria-label={tall ? "Show less" : "Show more"}
+              // a finger's tap is told apart from a drag above; this is for the keyboard and screen readers
+              onClick={(event) => event.detail === 0 && setTall(!tall)}
+              className="mx-auto -mt-3 -mb-2 grid h-7 w-24 touch-none place-items-center"
+            >
+              <span aria-hidden="true" className="block h-1 w-9 rounded-full bg-white/35" />
+            </button>
+          )}
           {shown.title ? <div className="px-5 pt-4 pb-3 text-xl font-semibold">{shown.title}</div> : <div className="h-3" />}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--inset-bottom)+1rem)]">{shown.children}</div>

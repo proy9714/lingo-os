@@ -155,7 +155,7 @@ function useActivityMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) 
 // ---------------------------------------------------------------- Phase 1
 
 /** Everything that shows word statuses. */
-const WORD_KEYS = [["annotate"], ["words"], ["word"], ["vocab-summary"], ["level"], ["reader"], ["transcript"], ["manga-page"], ["manga-vocab"]];
+const WORD_KEYS = [["annotate"], ["words"], ["word"], ["vocab-summary"], ["level"], ["reader"], ["transcript"], ["manga-page"], ["manga-facing"], ["manga-vocab"]];
 
 export const useAnnotation = (lang: string, text: string) =>
   useQuery({
@@ -459,8 +459,9 @@ const leftToSuggest = (data: UpNext): UpNext => ({ ...data, picks: withoutGone(d
 export const useRecommend = (lang: string) =>
   useQuery({ queryKey: ["recommend", lang], queryFn: () => api.recommend(lang, 12), staleTime: 60_000, select: leftToSuggest });
 
-export const useReaderPage = (id: number, page: number) =>
-  useQuery({ queryKey: ["reader", id, page], queryFn: () => api.readerPage(id, page), placeholderData: (previous) => previous });
+// (asked for again each time it's turned to, even just after: that's how your place is kept)
+export const useReaderPage = (id: number, page: number, enabled = true) =>
+  useQuery({ queryKey: ["reader", id, page], queryFn: () => api.readerPage(id, page), placeholderData: (previous) => previous, staleTime: 0, enabled });
 
 export const usePageList = (id: number) => useQuery({ queryKey: ["pages", id], queryFn: () => api.pageList(id), staleTime: Infinity });
 
@@ -476,8 +477,12 @@ export const useAiModels = (provider: string, enabled: boolean) =>
 
 export const useMangaInbox = () => useQuery({ queryKey: ["manga-inbox"], queryFn: api.mangaInbox, staleTime: Infinity });
 
-export const useMangaPage = (id: number, page: number) =>
-  useQuery({ queryKey: ["manga-page", id, page], queryFn: () => api.mangaPage(id, page), placeholderData: (previous) => previous });
+export const useMangaPage = (id: number, page: number, enabled = true) =>
+  useQuery({ queryKey: ["manga-page", id, page], queryFn: () => api.mangaPage(id, page), placeholderData: (previous) => previous, staleTime: 0, enabled });
+
+/** The other page of a spread: shown beside the one you're on, which is the one that's kept as your place. */
+export const useFacingPage = (id: number, page: number, enabled: boolean) =>
+  useQuery({ queryKey: ["manga-facing", id, page], queryFn: () => api.mangaPage(id, page, true), placeholderData: (previous) => previous, enabled });
 
 export const useMangaVocab = (id: number, enabled: boolean) =>
   useQuery({ queryKey: ["manga-vocab", id], queryFn: () => api.mangaVocab(id), enabled, staleTime: 60_000 });

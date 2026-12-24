@@ -24,6 +24,8 @@ if (isNativeApp()) {
     back: () => router.history.back(),
     replace: (path) => void router.navigate({ to: path as "/", search: {}, replace: true }),
   }).catch(() => undefined);
+  void import("./sync/share-in").then((m) => m.watchShares()).catch(() => undefined);
+  void import("./sync/playback").then((m) => m.startPlayback()).catch(() => undefined);
   void import("@capacitor/core").then(({ SystemBars, SystemBarsStyle }) => SystemBars.setStyle({ style: SystemBarsStyle.Dark })).catch(() => undefined);
 }
 
@@ -81,7 +83,7 @@ if (native) {
 // screens; each is refreshed in the background as it shows (when it's older than its staleTime). A new version of the
 // app starts afresh. Settings and languages are saved too, so the app can open before the computer answers;
 // they are always asked again right after opening, and pairing with another laptop clears everything saved.
-const NOT_SAVED = new Set(["grammar-static", "language-catalog", "search", "search-suggest", "ai-models", "annotate", "transcript", "manga-page", "shadow-clip"]);
+const NOT_SAVED = new Set(["grammar-static", "language-catalog", "search", "search-suggest", "ai-models", "annotate", "transcript", "manga-page", "manga-facing", "shadow-clip"]);
 const ASK_AGAIN = new Set(["settings", "languages"]);
 const persister = createSyncStoragePersister({
   storage: typeof window === "undefined" ? undefined : window.localStorage,

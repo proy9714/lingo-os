@@ -66,6 +66,18 @@ switching to the release APK (and the other way round).
   logs work; changes wait in an outbox and sync automatically when the computer is back in reach (or press
   **Sync now**). Each change is applied exactly once; if a word was changed on both devices, the later change wins.
 
+### In your hand
+
+- **Reading**: swipe a page sideways to turn it. Aa has the page colour (cream, grey or black), kept on this device.
+- **Phrases**: hold a word and drag over the ones beside it, or add words with the + buttons in the lookup. A phrase
+  is looked up as a whole, with its words' own meanings under it; saving it keeps it with its sentence. Lookups of
+  phrases aren't counted.
+- **Sharing in**: Lingo OS is in Android's share menu for links and texts (`ShareInPlugin.java`, `src/sync/share-in.ts`).
+  It asks for the language before it adds anything.
+- **Screen off**: podcasts keep playing (`PlaybackService.java`, a media-playback foreground service that ends ten minutes
+  after you pause), with the lock screen's buttons, and the time counts. YouTube videos don't play in the background.
+- **Where you were in a text**: the page syncs; the paragraph is remembered on each device only.
+
 ### Its own copy
 
 The app keeps its own copy of your data on the phone ([SYNC.md](SYNC.md), "The phone's own copy"). After the first

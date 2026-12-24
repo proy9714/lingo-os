@@ -147,3 +147,24 @@ test("around the key: no cloud backup, no log, never on its way to the computer"
   const guard = client.indexOf('if (url.pathname === "/api/ai/keys") throw');
   assert.ok(guard > 0 && guard < client.indexOf("await rpc(method, url.pathname"));
 });
+
+test("a provider at its limit is said plainly and rests; a button still asks it", async () => {
+  const db = german();
+  let limited = true;
+  const { secrets, asked } = fakeSecrets(() => (limited ? { status: 429, body: { error: { message: "You exceeded your quota, see https://ai.google.dev" } } } : gemini(GLOSS)));
+  const ctx = { alone: true, secrets };
+  await call(db, "PUT", "/api/ai/keys", { provider: "gemini", key: KEY }, ctx);
+  await call(db, "PUT", "/api/ai/choice", { provider: "gemini" }, ctx);
+  const first = await call(db, "POST", "/api/ai/gloss", ASK, ctx).catch((e: Error) => e);
+  assert.match(first.message, /has reached its limit for now\)\. Try again later\.$/);
+  assert.ok(!first.message.includes("http"));
+  const before = asked.length;
+  const next = await call(db, "POST", "/api/ai/gloss", { ...ASK, surface: "dich", lemma: "du" }, ctx).catch((e: Error) => e);
+  assert.equal(next.message, first.message);
+  assert.equal(asked.length, before, "the next word doesn't ask it again");
+  await call(db, "POST", "/api/ai/grammar", { lang: "de", sentence: ASK.sentence }, ctx).catch(() => null);
+  assert.ok(asked.length > before, "a button does");
+  limited = false;
+  await call(db, "POST", "/api/ai/test", null, ctx).catch(() => null);
+  assert.equal((await call(db, "POST", "/api/ai/gloss", ASK, ctx)).meaning, GLOSS.meaning);
+});

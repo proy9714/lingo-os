@@ -49,19 +49,35 @@ export function PhoneShell({ children, notice }: { children: ReactNode; notice?:
 }
 
 function PhoneBar({ main }: { main: boolean }) {
-  const { title, lang, action } = usePageBar();
+  const { title, lang, action, hides } = usePageBar();
   const { code } = useActiveLanguage();
   const pool = useSearchWatcher(code).data;
   const syncing = useSyncProgress((s) => s.state !== "idle");
   const [raised, setRaised] = useState(false);
+  const [away, setAway] = useState(false);
   useEffect(() => {
-    const onScroll = () => setRaised(window.scrollY > (main ? 12 : 4));
+    let from = window.scrollY; // where the finger last turned round
+    let down = false;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setRaised(y > (main ? 12 : 4));
+      if (!hides || y < 80) {
+        setAway(false);
+        from = y;
+        return;
+      }
+      if (down ? y > from : y < from) from = y; // still going the same way
+      if (Math.abs(y - from) < 24) return;
+      down = y > from;
+      from = y;
+      setAway(down);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [main]);
+  }, [main, hides]);
   return (
-    <header className={cx("phone-bar sticky top-0 z-30 transition-colors duration-200", raised && "raised")}>
+    <header className={cx("phone-bar sticky top-0 z-30 transition-colors duration-200", raised && "raised", away && "away")}>
       <div className={cx("flex items-center gap-1", (!main || raised) && "h-16", "transition-[height] duration-200", main ? "pr-2 pl-4" : "px-1", main && !raised && "h-[76px]")}>
         {!main && <BackButton />}
         <p aria-hidden="true" lang={lang} className={cx("min-w-0 flex-1 truncate", main ? cx("bar-title text-[30px] font-semibold tracking-tight", raised && "small") : "text-xl font-medium")}>

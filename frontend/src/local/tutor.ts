@@ -23,7 +23,7 @@ const no = (message: string, status = 422) => new LocalApiError(status, message)
 
 /** What the learner reads when the AI didn't answer: a hiccup isn't the same as not being set up. */
 function said(error: unknown): never {
-  if (error instanceof AiFailed) throw no(`The tutor didn't answer this time (${error.message}). Try again in a moment.`, 503);
+  if (error instanceof AiFailed) throw no(`The tutor didn't answer this time (${error.message}). Try again ${error.when}.`, 503);
   if (error instanceof AiOff) throw no(`The tutor needs an AI provider: ${error.message}`, 503);
   throw error;
 }

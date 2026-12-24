@@ -464,7 +464,21 @@ h3[lang="ar"] {
   .phone-bar.raised {
     background: var(--color-surface);
   }
+  /* while you read on: out of the way, all but the strip behind the status bar's icons */
+  .phone-bar {
+    transition: transform 0.22s var(--ease-out), background-color 0.2s;
+  }
+  .phone-bar.away:not(:focus-within) {
+    transform: translateY(calc(var(--inset-top) - 100%));
+  }
+  /* nothing smaller than this on a phone, whatever size it has on a computer */
+  .text-\[9px\],
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 12px;
+  }
   .phone-page {
+    overflow-x: clip; /* a screen sliding in never makes the page wider */
     max-width: 44rem;
     margin-inline: auto;
     padding: 0.5rem calc(var(--inset-right) + 1rem) calc(var(--inset-bottom) + 1.5rem) calc(var(--inset-left) + 1rem);

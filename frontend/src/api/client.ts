@@ -595,7 +595,8 @@ export const api = {
     for (const path of mediaCache.keys()) if (path.startsWith(`/api/manga/${id}/`) || path.startsWith(`/api/content/${id}/`)) mediaCache.delete(path);
     return result;
   },
-  readerPage: (id: number, page: number) => request<ReaderPage>(`/api/content/${id}/page/${page}`),
+  /** `peek`: fetched ahead, it doesn't become the page you're on */
+  readerPage: (id: number, page: number, peek = false) => request<ReaderPage>(`/api/content/${id}/page/${page}${peek ? "?peek=true" : ""}`),
   readProgress: (id: number, page: number, total: number) =>
     request<{ ok: boolean }>(`/api/content/${id}/read-progress`, { method: "POST", body: json({ page, total }) }),
   dismiss: (id: number, dismissed = true, reason?: DismissReason) =>
@@ -637,7 +638,7 @@ export const api = {
     for (const file of files) form.append("file", file);
     return upload<MangaScanResult>("/api/manga/upload", form, { sync: true });
   },
-  mangaPage: (id: number, page: number) => request<MangaPageData>(`/api/manga/${id}/page/${page}`),
+  mangaPage: (id: number, page: number, peek = false) => request<MangaPageData>(`/api/manga/${id}/page/${page}${peek ? "?peek=true" : ""}`),
   mangaVocab: (id: number) =>
     request<{ item_id: number; total_unknown: number; words: MangaVocabWord[] }>(`/api/manga/${id}/vocab?limit=120`),
   fixBlock: (blockId: number, lines: string[]) =>

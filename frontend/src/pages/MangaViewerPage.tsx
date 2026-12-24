@@ -6,8 +6,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { BackLink } from "../lib/nav";
 import { api, mangaImage, mediaUrl } from "../api/client";
-import { useContentItem, useContentMutation, useMangaPage, useMangaVocab } from "../api/hooks";
-import type { AnnotatedToken, MangaBlock, MangaPageData, MangaVocabWord } from "../api/types";
+import { keyIsTaken } from "../lib/keys";
+import { useContentItem, useContentMutation, useFacingPage, useMangaPage, useMangaVocab } from "../api/hooks";
+import type { AnnotatedToken, ContentItem, MangaBlock, MangaPageData, MangaVocabWord } from "../api/types";
 import { saveProgress } from "../lib/readProgress";
 import { TokenLine } from "../components/TokenLine";
 import { Button, Chip, Panel, cx, tapOrClick } from "../components/ui";
@@ -74,10 +75,15 @@ export function MangaViewerPage() {
   }, [item.data, page, asked.page]);
 
   const current = page ?? 1;
-  const first = useMangaPage(id, current);
+  const first = useMangaPage(id, current, page !== null); // (opening a page keeps it as your place: never page 1 on the way to another)
   const total = first.data?.pages ?? item.data?.page_count ?? 1;
   const showSecond = spread && current + 1 <= total;
-  const second = useMangaPage(id, showSecond ? current + 1 : current);
+  const second = useFacingPage(id, current + 1, showSecond);
+  const qc = useQueryClient();
+  useEffect(() => {
+    // opened again soon, it opens here
+    if (page !== null) qc.setQueryData<ContentItem>(["content-item", id], (kept) => kept && { ...kept, position_ref: `page:${page}` });
+  }, [qc, id, page]);
   const step = spread ? 2 : 1;
   const lang = item.data?.language ?? "ja";
   const rtl = lang === "ja";
@@ -95,8 +101,7 @@ export function MangaViewerPage() {
   // Arrow keys follow the reading direction: in Japanese manga, left is forward.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (keyIsTaken(event)) return;
       if (event.key === "ArrowLeft") go(rtl ? current + step : current - step);
       if (event.key === "ArrowRight") go(rtl ? current - step : current + step);
     };
@@ -603,6 +608,7 @@ function BlockEditor({ block, onClose }: { block: MangaBlock; onClose: () => voi
               save.mutate(value.split("\n"), {
                 onSuccess: () => {
                   void qc.invalidateQueries({ queryKey: ["manga-page"] });
+                  void qc.invalidateQueries({ queryKey: ["manga-facing"] });
                   void qc.invalidateQueries({ queryKey: ["manga-vocab"] });
                   onClose();
                 },

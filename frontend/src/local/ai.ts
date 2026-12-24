@@ -25,7 +25,29 @@ interface Task { tier: string; temperature: number | null; thinking: string | nu
 /** No provider can serve this right now: the message says why. */
 export class AiOff extends Error {}
 /** AI is set up, but no provider answered this time. */
-export class AiFailed extends AiOff {}
+export class AiFailed extends AiOff {
+  /** a limit takes longer to pass than a busy moment */
+  readonly when: string;
+  constructor(message: string, limited = false) {
+    super(message);
+    this.when = limited ? "later" : "in a moment";
+  }
+}
+
+/** What went wrong, for the learner: no codes, links or billing advice (the log keeps the provider's own words). */
+export function plainError(label: string, error: ProviderError): string {
+  if (error.status === 429) return `${label} has reached its limit for now`;
+  if (error.status !== null && [500, 502, 503, 504, 529].includes(error.status)) return `${label} is busy right now`;
+  const said = error.message.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s/)[0].replace(/\.+$/, "");
+  return said.length <= 160 ? said : `${said.slice(0, 159).trimEnd()}…`;
+}
+
+// A provider that has reached its limit isn't asked again by itself at every word you tap: it rests, longer each time.
+// What you ask for with a button always goes through. (As in backend/app/ai/gateway.py.)
+const AUTOMATIC: readonly string[] = ["lookup.context_gloss"];
+const REST_FIRST = 60_000;
+const REST_MOST = 900_000;
+const limits = new WeakMap<object, Map<string, { until: number; rest: number }>>();
 
 interface Choice { provider: string; models: Record<string, Partial<Record<Tier, string>>> }
 export interface CallMeta { provider: string; model: string; tokensIn: number | null; tokensOut: number | null; latencyMs: number }
@@ -197,6 +219,13 @@ export class Gateway {
     return new Adapter(this.providers.get(id)!, this.secrets!, this.hint(id) !== null);
   }
 
+  /** Which providers are resting after reaching their limit (since the app started). */
+  private get limits() {
+    let mine = limits.get(this.db);
+    if (!mine) limits.set(this.db, (mine = new Map()));
+    return mine;
+  }
+
   private log(task: string, id: string, model: string, ms: number, answer: Answer | null, error: string | null): void {
     if (!this.live()) return;
     const price = this.providers.get(id)?.prices[model];
@@ -218,10 +247,15 @@ export class Gateway {
       try {
         const answer = await send(this.adapter(id), request);
         this.log(task, id, request.model, Date.now() - started, answer, null);
+        this.limits.delete(id);
         return { answer, latencyMs: Date.now() - started };
       } catch (error) {
         const said = error instanceof ProviderError ? error : new ProviderError("something went wrong on the phone");
         this.log(task, id, request.model, Date.now() - started, null, said.message);
+        if (said.status === 429) {
+          const rest = Math.min(REST_MOST, (this.limits.get(id)?.rest ?? REST_FIRST / 2) * 2);
+          this.limits.set(id, { until: Date.now() + rest, rest });
+        }
         if (!said.modelMissing || !usual || usual === request.model) throw said;
         request.model = usual;
       }
@@ -238,6 +272,7 @@ export class Gateway {
     const prompt = AI.prompts[promptName];
     const shape = AI.schemas[schemaName] as unknown as Schema;
     const errors: string[] = [];
+    const failed: ProviderError[] = [];
     for (const id of this.route()) {
       const request = this.request(task, id, fill(prompt.system, variables), fill(prompt.user, variables), shape, []);
       const key = await sha256(JSON.stringify([task, id, request.model, promptName, prompt.version, Object.entries(variables).sort()]));
@@ -250,6 +285,11 @@ export class Gateway {
         } catch {
           // the shape changed since: ask again
         }
+      }
+      if (cache && AUTOMATIC.includes(task) && Date.now() < (this.limits.get(id)?.until ?? 0)) {
+        failed.push(new ProviderError("", 429));
+        errors.push(plainError(this.providers.get(id)!.label, failed.at(-1)!));
+        continue;
       }
       try {
         const complete = (adapter: Adapter, r: AskRequest) => adapter.complete(r);
@@ -279,16 +319,18 @@ export class Gateway {
         return { result: result as T, meta: { provider: id, model: request.model, cached: false } };
       } catch (error) {
         if (!(error instanceof ProviderError)) throw error;
-        errors.push(error.message);
+        failed.push(error);
+        errors.push(plainError(this.providers.get(id)!.label, error));
       }
     }
-    throw new AiFailed(errors.join("; ") || "no provider answered");
+    throw new AiFailed(errors.join("; ") || "no provider answered", failed.length > 0 && failed.every((e) => e.status === 429));
   }
 
   /** A reply in a conversation, whole or (with `onPiece`) as it's written. Not kept: conversations don't repeat. A
    * provider that fails before its first piece hands over to the next one. */
   async chat(task: TaskName, system: string, history: Turn[], message: string, onPiece?: (piece: string) => void): Promise<{ text: string; meta: CallMeta }> {
     const errors: string[] = [];
+    const failed: ProviderError[] = [];
     for (const id of this.route()) {
       const request = this.request(task, id, system, message, null, history);
       let begun = false;
@@ -304,11 +346,12 @@ export class Gateway {
         return { text: answer.text.trim(), meta: { provider: id, model: request.model, tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, latencyMs } };
       } catch (error) {
         if (!(error instanceof ProviderError)) throw error;
-        errors.push(error.message);
+        failed.push(error);
+        errors.push(plainError(this.providers.get(id)!.label, error));
         if (begun) break;
       }
     }
-    throw new AiFailed(errors.join("; ") || "no provider answered");
+    throw new AiFailed(errors.join("; ") || "no provider answered", failed.length > 0 && failed.every((e) => e.status === 429));
   }
 }
 
@@ -323,7 +366,7 @@ export const languageName = (db: LocalDb, lang: string) =>
   db.value<string>("SELECT name FROM languages WHERE code = ?", [lang]) || catalog.get(lang)?.name || lang;
 
 function said(error: unknown): never {
-  if (error instanceof AiFailed) throw new LocalApiError(503, `The AI didn't answer this time (${error.message}). Try again in a moment.`);
+  if (error instanceof AiFailed) throw new LocalApiError(503, `The AI didn't answer this time (${error.message}). Try again ${error.when}.`);
   if (error instanceof AiOff) throw new LocalApiError(503, `AI explanations are off: ${error.message}`);
   throw error;
 }

@@ -1,5 +1,5 @@
-// Suggestions on a phone: a large picture, then the title and one line about it, with two buttons you can hit with a
-// thumb: × hides it at once (with Undo), ⋮ opens everything else you can do with it.
+// Suggestions on a phone: a large picture, then the title and one line about it, with one button you can hit with a
+// thumb: ⋮ opens everything you can do with it (save it, mark it done, not interested).
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
@@ -7,6 +7,7 @@ import { useLater, useMarkWatched } from "../api/hooks";
 import type { UpNextPick } from "../api/types";
 import { useHide } from "../lib/dismiss";
 import { displayTitle } from "../lib/nav";
+import { tick } from "../lib/haptic";
 import { useSeen } from "../lib/seen";
 import { useUi } from "../state/ui";
 import { BottomSheet, SheetAction } from "./BottomSheet";
@@ -82,7 +83,7 @@ function useActions(pick: UpNextPick) {
       later.mutate(
         { id: pick.id, later: !pick.later },
         {
-          onSuccess: () => showToast(pick.later ? `Removed from ${laterList(pick.kind)}.` : `Saved to ${laterList(pick.kind)}.`),
+          onSuccess: () => (tick(), showToast(pick.later ? `Removed from ${laterList(pick.kind)}.` : `Saved to ${laterList(pick.kind)}.`)),
           onError: (error) => showToast(`Couldn't save it: ${error.message}`),
         },
       ),
@@ -100,9 +101,6 @@ function CardButtons({ pick, row = false }: { pick: UpNextPick; row?: boolean })
   const icon = "press relative z-10 grid size-11 shrink-0 place-items-center rounded-full text-ink-3";
   return (
     <div className={cx("-mr-2 flex shrink-0", row ? "flex-col justify-center" : "-mt-1.5")}>
-      <button type="button" className={icon} aria-label={`Not interested in ${pick.title}`} onClick={act.hide}>
-        <Icon name="close" size={20} />
-      </button>
       <button type="button" className={icon} aria-label={`More for ${pick.title}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon name="dots" size={22} />
       </button>

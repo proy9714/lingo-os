@@ -42,6 +42,8 @@ export interface PlayableEpisode {
 let element: HTMLAudioElement | null = null;
 let playingSaved: { url: string; done: () => void } | null = null; // the copy saved on this device
 let loading = 0;
+let beginAt: number | null = null; // seconds: where it starts once its recording is there
+let speed = 1; // loading a recording puts the player back to 1
 
 function audio(): HTMLAudioElement {
   if (element) return element;
@@ -55,7 +57,13 @@ function audio(): HTMLAudioElement {
   el.addEventListener("seeked", () => set({ time: el.currentTime * 1000 }));
   el.addEventListener("durationchange", () => set({ duration: Number.isFinite(el.duration) ? el.duration * 1000 : 0 }));
   el.addEventListener("ratechange", () => set({ rate: el.playbackRate }));
+  el.addEventListener("loadedmetadata", () => {
+    if (beginAt) el.currentTime = beginAt;
+    beginAt = null;
+    el.playbackRate = speed;
+  });
   el.addEventListener("error", () => {
+    if (el.currentTime > 0) beginAt = el.currentTime; // the connection went: Play tries again from here
     if (el.getAttribute("src")) set({ playing: false, error: "This episode couldn't be played (its publisher didn't answer)." });
   });
   element = el;
@@ -68,7 +76,7 @@ function mediaSession(item: NowPlaying) {
   // the lock screen and notification shade show what's playing, with play/pause and ±15 s
   session.metadata = new MediaMetadata({ title: item.title, artist: item.show ?? "", artwork: item.image ? [{ src: item.image }] : [] });
   const el = audio();
-  session.setActionHandler("play", () => void el.play());
+  session.setActionHandler("play", play);
   session.setActionHandler("pause", () => el.pause());
   session.setActionHandler("seekbackward", () => skip(-15_000));
   session.setActionHandler("seekforward", () => skip(15_000));
@@ -82,7 +90,7 @@ export async function load(episode: PlayableEpisode, { autoplay = false, startMs
   const el = audio();
   const current = useAudio.getState().item;
   if (current?.id === episode.id) {
-    if (autoplay) void el.play().catch(() => undefined);
+    if (autoplay) play();
     return;
   }
   const token = ++loading;
@@ -96,20 +104,21 @@ export async function load(episode: PlayableEpisode, { autoplay = false, startMs
     lang: episode.language,
   };
   useAudio.setState({ item, playing: false, time: startMs ?? 0, duration: 0, error: null });
+  beginAt = startMs ? startMs / 1000 : null;
+  speed = 1;
   const saved = await savedRecording(episode.id).catch(() => null);
   if (token !== loading) return saved?.done(); // another episode was picked meanwhile
   playingSaved?.done();
   playingSaved = saved;
   el.src = saved?.url ?? meta.enclosure_url ?? `/api/content/${episode.id}/media`;
-  if (startMs) {
-    el.addEventListener("loadedmetadata", () => (el.currentTime = startMs / 1000), { once: true });
-  }
   mediaSession(item);
-  if (autoplay) void el.play().catch(() => undefined);
+  if (autoplay) play();
 }
 
 export function play() {
-  void audio().play().catch(() => undefined);
+  const el = audio();
+  if (el.error && el.getAttribute("src")) el.load(); // it had failed: asked for again
+  void el.play().catch(() => undefined);
 }
 
 export function pause() {
@@ -133,6 +142,7 @@ export function skip(deltaMs: number) {
 }
 
 export function setRate(rate: number) {
+  speed = rate;
   audio().playbackRate = rate;
 }
 
@@ -145,6 +155,7 @@ export function close() {
   playingSaved?.done();
   playingSaved = null;
   loading++;
+  beginAt = null;
   useAudio.setState({ item: null, playing: false, time: 0, duration: 0, error: null });
 }
 

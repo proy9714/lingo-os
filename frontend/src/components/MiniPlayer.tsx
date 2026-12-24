@@ -120,6 +120,7 @@ function ListeningTime({ id, lang, playing }: { id: number; lang: string; playin
     label: "Listening",
     contentItemId: id,
     active: playing,
+    background: true,
     position: () => audioPlayer.controls().time(),
     duration: () => audioPlayer.controls().duration(),
   });

@@ -13,6 +13,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FolderPlugin.class); // backups and folder sync in a folder outside the app (phases 6 and 7)
         registerPlugin(SecretPlugin.class); // your own AI keys and voice recordings, on this phone only
         registerPlugin(MediaFilePlugin.class); // podcast episodes downloaded to play with no connection
+        registerPlugin(ShareInPlugin.class); // links and texts other apps share with this one
+        registerPlugin(PlaybackPlugin.class); // episodes play on with the screen off
         super.onCreate(savedInstanceState);
         video = new FullscreenVideo(getBridge());
         getBridge().getWebView().setWebChromeClient(video);

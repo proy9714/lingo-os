@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, Engine
 
-from app.ai.gateway import AIUnavailable, Gateway
+from app.ai.gateway import AIFailed, AIUnavailable, Gateway
 from app.api.ai import get_ai
 from app.api.deps import get_conn, require_language
 from app.jobs import tutor_review  # noqa: F401 - registers the review job
@@ -35,6 +35,8 @@ class Say(BaseModel):
 
 
 def _fail(exc: Exception) -> HTTPException:
+    if isinstance(exc, AIFailed):  # set up, but busy or at its limit
+        return HTTPException(status_code=503, detail=f"The tutor didn't answer this time ({exc}). Try again {exc.when}.")
     if isinstance(exc, AIUnavailable):
         return HTTPException(status_code=503, detail=f"The tutor needs an AI provider: {exc}")
     return HTTPException(status_code=422, detail=str(exc))

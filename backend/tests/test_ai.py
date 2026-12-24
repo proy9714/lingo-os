@@ -164,3 +164,43 @@ def test_prompts_and_schema_helpers() -> None:
 
 def _vars() -> dict[str, str]:
     return {"language": "German", "sentence": "s", "surface": "w", "lemma": "w", "pos": "noun", "senses": "0: x"}
+
+
+def test_a_limit_is_said_plainly_and_lets_the_provider_rest(client) -> None:
+    from app.ai.providers import ProviderError
+
+    raw = "Gemini 429: You exceeded your current quota, please check your plan. For more: https://ai.google.dev/limits"
+    limited = {"now": True}
+
+    def script(req):  # noqa: ANN001, ARG001
+        if limited["now"]:
+            raise ProviderError(raw, status=429)
+        return json.dumps(GLOSS)
+
+    gateway, fake = fake_gateway(client, script)
+    body = {"lang": "de", "sentence": "Hallo Welt.", "surface": "Welt", "lemma": "Welt"}
+    detail = client.post("/api/ai/gloss", json=body).json()["detail"]
+    assert detail == "The AI didn't answer this time (cloud has reached its limit for now). Try again later."
+    asked = len(fake.requests)
+    again = client.post("/api/ai/gloss", json={**body, "surface": "Hallo", "lemma": "hallo"})
+    assert again.status_code == 503 and again.json()["detail"] == detail
+    assert len(fake.requests) == asked  # the next word you click doesn't ask it again
+    client.post("/api/ai/grammar", json={"lang": "de", "sentence": "Hallo Welt."})
+    assert len(fake.requests) > asked  # a button does, and it rests longer
+    assert gateway._limits["cloud"][1] == 120
+    limited["now"] = False
+    assert client.post("/api/ai/test").status_code in (200, 503)
+    assert "cloud" not in gateway._limits  # it answered: words are explained again
+    assert client.post("/api/ai/gloss", json=body).status_code == 200
+    with client.app.state.engine.connect() as conn:
+        from sqlalchemy import text
+
+        assert "exceeded your current quota" in conn.execute(text("SELECT error FROM ai_calls WHERE ok = 0 LIMIT 1")).scalar_one()
+
+
+def test_provider_errors_in_plain_words() -> None:
+    from app.ai.gateway import plain_error
+    from app.ai.providers import ProviderError
+
+    assert plain_error("Gemini", ProviderError("Gemini 503: high demand", status=503)) == "Gemini is busy right now"
+    assert plain_error("Gemini", ProviderError("Gemini 400: Bad schema. See https://x.dev/y for more.", status=400)) == "Gemini 400: Bad schema"

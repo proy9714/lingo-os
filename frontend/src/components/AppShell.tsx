@@ -25,6 +25,7 @@ import { navFor } from "./nav";
 import { QuickLogModal } from "./QuickLogModal";
 import { SearchPill } from "./Suggestions";
 import { DismissReasons } from "./DismissReasons";
+import { ShareSheet } from "./ShareSheet";
 import { Toast } from "./Toast";
 import { Button, cx } from "./ui";
 
@@ -250,6 +251,7 @@ function Shell() {
         <PhoneShell notice={<OfflineBar />}>
           <Outlet />
         </PhoneShell>
+        <ShareSheet />
         <MiniPlayer />
         <QuickLogModal />
         <LookupPanel />
@@ -279,6 +281,7 @@ function Shell() {
           </main>
         </div>
       </div>
+      <ShareSheet />
       <MiniPlayer />
       <QuickLogModal />
       <LookupPanel />

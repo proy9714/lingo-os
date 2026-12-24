@@ -43,7 +43,7 @@ class Ping(BaseModel):
 
 def _unavailable(exc: AIUnavailable) -> HTTPException:
     if isinstance(exc, AIFailed):  # set up, but busy or timed out: not "off"
-        return HTTPException(status_code=503, detail=f"The AI didn't answer this time ({exc}). Try again in a moment.")
+        return HTTPException(status_code=503, detail=f"The AI didn't answer this time ({exc}). Try again {exc.when}.")
     return HTTPException(status_code=503, detail=f"AI explanations are off: {exc}")
 
 

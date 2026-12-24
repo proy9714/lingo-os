@@ -507,7 +507,7 @@ const TOPICS: Topic[] = [
             "Anything you've watched, read or heard, even just a minute of it, in the app or in your Immersion Tracker history. Other copies of it are caught too, by title and by what is said in them.",
             "Anything you've marked as already watched, heard or read.",
             <>
-              Anything you gave a thumbs down, or marked <em>Not interested</em> (the × on a card).
+              Anything you gave a thumbs down, or marked <em>Not interested</em> (the × on a card; on a phone, under ⋮).
             </>,
             <>
               Channels, subjects and kinds of content you set to <strong>Never</strong> in <Go to="/settings">Settings</Go> → Your
@@ -624,7 +624,7 @@ const TOPICS: Topic[] = [
         <Bullets>
           {[
             <>
-              <strong className="text-ink">× Not interested</strong> (on a card, before you open it): hides it for good. Press{" "}
+              <strong className="text-ink">× Not interested</strong> (on a card, before you open it; on a phone, under ⋮): hides it for good. Press{" "}
               <strong className="text-ink">Why?</strong> in the message that follows to stop the whole channel, see less of its subject
               or kind, or say it looked too hard or too easy.
             </>,
@@ -1134,6 +1134,18 @@ const TOPICS: Topic[] = [
           ]}
         </Bullets>
 
+        <H3>In your hand</H3>
+        <Bullets>
+          {[
+            "Tap a word for its meaning. Pull the sheet up for the rest: the sentence, its grammar and the other entries.",
+            "Look up a phrase: hold a word, then drag over the ones beside it. Or tap a word and add the next one with the + buttons.",
+            "In a video or episode the transcript follows the speaker. Scroll it yourself and it waits; Back to the current line picks it up again. Tap a line's time, or the empty part beside its words, to play it. Details has the thumbs, Watch later and shadowing.",
+            "While you read, the top bar leaves as you scroll down and comes back as you scroll up. Its Aa button has the text size, the page colour (cream, grey or black, for the evening), search and the rest. Swipe sideways to turn the page. A text opens at the paragraph where you stopped on this phone.",
+            "Share a YouTube link, a web page or a text from any app and choose Lingo OS: it asks for the language, then adds and opens it.",
+            "Podcasts play on with the screen off, with play, pause and 15 seconds back or ahead on the lock screen. That time counts as listening. YouTube videos stop when you leave the app.",
+          ]}
+        </Bullets>
+
         <H3>Optional · Share your study with a computer</H3>
         <Steps>
           {[
@@ -1339,7 +1351,7 @@ const TOPICS: Topic[] = [
         </Faq>
         <Faq q="I keep seeing a channel or topic I don't like">
           <p>
-            Press <strong>×</strong> (Not interested) on its cards, or 👎 at the top of one you opened. Then press <strong>Why?</strong> to
+            Press <strong>×</strong> on its cards (on a phone, ⋮ and then Not interested), or 👎 at the top of one you opened. Then press <strong>Why?</strong> to
             never see that channel again, or to see less of the subject or kind of content. A 👍 on things you do like helps just as much
             in the other direction.
           </p>

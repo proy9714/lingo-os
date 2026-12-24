@@ -9,6 +9,8 @@ export interface Selection {
   sentence: string;
   locator?: string;
   contentItemId?: number;
+  /** The line it was picked in, so the lookup can take in the words beside it. */
+  line?: { text: string; tokens: AnnotatedToken[] };
   /** Bumped on every click so clicking the same word again re-opens the panel. */
   nonce: number;
 }

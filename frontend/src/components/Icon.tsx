@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist" | "thumbUp" | "thumbDown" | "back" | "forward" | "more" | "dots" | "hide" | "chart" | "language" | "target" | "sparkle" | "volume" | "cloud" | "chip" | "prev" | "next" | "replay" | "pause" | "playSolid" | "stop" | "send" | "star" | "starSolid" | "back15" | "ahead15";
+export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist" | "thumbUp" | "thumbDown" | "back" | "forward" | "more" | "dots" | "hide" | "chart" | "language" | "target" | "sparkle" | "volume" | "cloud" | "chip" | "prev" | "next" | "replay" | "pause" | "playSolid" | "stop" | "send" | "star" | "starSolid" | "back15" | "ahead15" | "text";
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M20 12H4.5M11 5.5 4.5 12l6.5 6.5" />,
@@ -30,6 +30,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <text x="11.700" y="15.600" textAnchor="middle" fontSize="7.500" fontWeight="700" fill="currentColor" stroke="none">15</text>
     </>
   ),
+  text: <path d="M3 18.500 8 6l5 12.500M4.700 14.500h6.600M14.500 18.500l3.200-8 3.300 8M15.600 16h4.300" />,
   stop: <rect x="6.500" y="6.500" width="11" height="11" rx="2" fill="currentColor" stroke="none" />,
   send: <path d="M12 19V5.500M5.500 12 12 5.500l6.500 6.500" />,
   star: <path d="m12 4 2.450 5 5.500.800-4 3.900.950 5.500L12 16.600l-4.900 2.600.950-5.500-4-3.900 5.500-.800z" />,

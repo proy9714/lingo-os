@@ -1,11 +1,12 @@
 import { BottomSheet } from "../components/BottomSheet";
 import { Icon, type IconName } from "../components/Icon";
-import { skip as skipAudio } from "../state/audio";
+import { skip as skipAudio, useAudio } from "../state/audio";
 import { usePhoneLayout } from "../lib/layout";
 import { usePageTitle } from "../state/page";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { api } from "../api/client";
 import { useContentItem, useContentMutation, useTranscript } from "../api/hooks";
@@ -22,6 +23,7 @@ import { MediaPlayer, type PlayerControls } from "../components/MediaPlayer";
 import { TokenLine } from "../components/TokenLine";
 import { Button, Chip, Panel, Skeleton, cx, tapOrClick } from "../components/ui";
 import { BackLink, displayTitle } from "../lib/nav";
+import { keyIsTaken } from "../lib/keys";
 import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
 import { useShadowTarget } from "../state/shadow";
@@ -62,7 +64,8 @@ export function PlayerPage() {
   const controls = useRef<PlayerControls | null>(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [rate, setRate] = useState(1);
+  // an episode already playing in the mini player keeps its speed
+  const [rate, setRate] = useState(() => (useAudio.getState().item?.id === id ? useAudio.getState().rate : 1));
   const [pauseEachLine, setPauseEachLine] = useState(false);
   // A–B loop: the stretch between two moments plays again and again
   const [loop, setLoop] = useState<{ a: number; b: number | null } | null>(null);
@@ -79,6 +82,11 @@ export function PlayerPage() {
   const lastAutoPause = useRef(-1);
   const listRef = useRef<HTMLOListElement>(null);
   const lookupOpen = useLookupStore((s) => s.selection !== null);
+  const phone = usePhoneLayout();
+  // on a phone the transcript is part of the page: it follows the speaker until you scroll it yourself
+  const [following, setFollowing] = useState(true);
+  const jumped = useRef(false);
+  const [lineSeen, setLineSeen] = useState(true);
 
   const navigate = useNavigate();
   const openClip = useShadowTarget((s) => s.open);
@@ -106,6 +114,7 @@ export function PlayerPage() {
     label: item.data?.type === "audio" ? "Listening" : "Watching",
     contentItemId: item.data ? id : undefined,
     active: Boolean(item.data) && playing,
+    background: item.data?.type === "podcast_episode",
     position: () => controls.current?.time(),
     duration: () => controls.current?.duration(),
   });
@@ -161,9 +170,39 @@ export function PlayerPage() {
     }
   }, [lookupOpen]);
 
+  useEffect(() => {
+    if (!phone) return;
+    const byHand = (event: Event) => !(event.target as Element).closest?.(".sheet") && setFollowing(false); // (not in a sheet over it)
+    window.addEventListener("touchmove", byHand, { passive: true });
+    window.addEventListener("wheel", byHand, { passive: true });
+    return () => {
+      window.removeEventListener("touchmove", byHand);
+      window.removeEventListener("wheel", byHand);
+    };
+  }, [phone]);
+  useEffect(() => {
+    if (!phone || following || activeIndex < 0) return setLineSeen(true);
+    const node = listRef.current?.querySelector(`[data-seq="${cues[activeIndex].seq}"]`);
+    if (!node) return;
+    const watcher = new IntersectionObserver((seen) => setLineSeen(seen[seen.length - 1].isIntersecting), { rootMargin: `-${Math.round(underTop())}px 0px 0px 0px` });
+    watcher.observe(node);
+    return () => watcher.disconnect();
+  }, [phone, following, activeIndex, cues]);
+
   // Keep the active line in view.
   useEffect(() => {
     if (activeIndex < 0 || !listRef.current) return;
+    if (phone) {
+      // opening the page doesn't move it; playing does, and going to a line
+      if (!following || lookupOpen || (!playing && !jumped.current)) return;
+      jumped.current = false;
+      const line = listRef.current.querySelector<HTMLElement>(`[data-seq="${cues[activeIndex].seq}"]`);
+      if (!line) return;
+      const box = line.getBoundingClientRect();
+      const top = underTop();
+      if (box.top < top + 8 || box.bottom > window.innerHeight * 0.8) window.scrollBy({ top: box.top - top - 56, behavior: "smooth" });
+      return;
+    }
     const list = listRef.current;
     const node = list.querySelector<HTMLElement>(`[data-seq="${cues[activeIndex].seq}"]`);
     if (!node) return;
@@ -172,10 +211,12 @@ export function PlayerPage() {
     if (top < list.scrollTop || top + node.offsetHeight > list.scrollTop + list.clientHeight - 24) {
       list.scrollTo({ top: Math.max(0, top - list.clientHeight / 3), behavior: "smooth" });
     }
-  }, [activeIndex, cues]);
+  }, [activeIndex, cues, phone, following, playing, lookupOpen]);
 
   const seekTo = useCallback((ms: number) => {
     lastAutoPause.current = -1;
+    jumped.current = true;
+    setFollowing(true);
     controls.current?.seek(ms);
     setTime(ms);
   }, []);
@@ -212,8 +253,7 @@ export function PlayerPage() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement;
-      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "BUTTON") return;
+      if (keyIsTaken(event) || (event.target as HTMLElement).tagName === "BUTTON") return;
       if (event.key === " ") {
         event.preventDefault();
         if (playing) controls.current?.pause();
@@ -229,7 +269,12 @@ export function PlayerPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [playing, jump, seekTo, activeIndex, cues, loopLine]);
 
-  const phone = usePhoneLayout();
+  const [details, setDetails] = useState(false);
+  const [upNext, setUpNext] = useState(false); // on a phone, what's next is a long transcript away
+  useEffect(() => {
+    setDetails(false);
+    setUpNext(false);
+  }, [id]);
   const [more, setMore] = useState(false);
   usePageTitle(item.data?.type === "podcast_episode" ? "Episode" : item.data?.creator ?? "Video");
   if (item.isPending) return <Skeleton className="h-96 rounded-[20px]" />;
@@ -244,7 +289,7 @@ export function PlayerPage() {
     controls.current?.play();
   };
   const header = (
-      <header className="flex flex-wrap items-start justify-between gap-3 px-1 pt-1">
+      <header className="flex flex-wrap items-start justify-between gap-3 px-1 pt-1 phone:px-5">
         <div className="min-w-0">
           {data.type === "podcast_episode" ? (
             <BackLink to="/listen" label="Podcasts" className="text-sm text-ink-2 hover:text-ink" />
@@ -257,7 +302,7 @@ export function PlayerPage() {
             {data.transcript_kind && ` · transcript: ${data.transcript_kind === "auto_caption" ? "YouTube automatic captions" : data.transcript_kind === "manual" ? "uploaded subtitles" : data.transcript_kind === "whisper" ? "made by Whisper on your computer" : "your subtitle file"}`}
           </p>
         </div>
-        <div className="action-strip flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 phone:gap-2.5">
           {summary?.known_share != null && (
             <>
               <Chip tone="accent">≈ {Math.round(summary.known_share * 100)}% known</Chip>
@@ -305,6 +350,15 @@ export function PlayerPage() {
             onPlaying={setPlaying}
           />
   );
+  const rating = (
+    <div className="glass rounded-2xl px-3 py-2.5">
+      <DifficultyRating itemId={id} value={data.difficulty} kind={episode ? "episode" : "video"} />
+      <p className="mt-1.5 text-xs text-ink-3">Your rating tunes how hard your suggested videos and episodes are.</p>
+    </div>
+  );
+  // on a phone it's asked when you've nearly finished; before that it waits under the transcript
+  const length = controls.current?.duration() || (data.duration_sec ?? 0) * 1000;
+  const nearEnd = length > 0 && time > length * 0.93;
   const options = (
     <>
             <Button
@@ -384,9 +438,10 @@ export function PlayerPage() {
         <div className="flex min-w-0 flex-col gap-3 phone:contents">
           {phone ? (
             // the video stays on top while you scroll through the transcript and what's under it
-            <div className={cx("-mx-4 -mt-2", data.type !== "podcast_episode" && "phone-video")}>
+            // (an episode's cover scrolls away; its buttons stay)
+            <div className={episode ? "contents" : "phone-video -mx-4 -mt-2"}>
               {media}
-              <div role="toolbar" aria-label="Player controls" className="flex items-center justify-around px-2 pt-1">
+              <div role="toolbar" aria-label="Player controls" className={cx("flex items-center justify-around px-2 pt-1", episode && "phone-video -mx-4")}>
                 {cues.length > 0 && <PlayerIcon icon="prev" label="Previous line" onClick={() => jump(-1)} />}
                 {episode ? (
                   <PlayerIcon icon="back15" label="Back 15 seconds" onClick={() => skipAudio(-15_000)} />
@@ -406,7 +461,44 @@ export function PlayerPage() {
                 <PlayerIcon icon="settings" label="Speed, loop and more" onClick={() => setMore(true)} on={rate !== 1 || pauseEachLine || Boolean(loop) || showTranslation} />
               </div>
               <BottomSheet open={more} onClose={() => setMore(false)} label="Player options" title="Player options">
-                <div className="flex flex-wrap items-center gap-3 px-5 pt-1">{options}</div>
+                <div className="flex flex-wrap items-center gap-3 px-5 pt-1">
+                  {cues.length > 0 && (
+                    <Button
+                      disabled={activeIndex < 0}
+                      onClick={() => {
+                        setMore(false);
+                        stopAt.current = cues[activeIndex].end_ms - 40;
+                        seekTo(cues[activeIndex].start_ms);
+                        controls.current?.play();
+                      }}
+                    >
+                      Play just this line
+                    </Button>
+                  )}
+                  {options}
+                </div>
+              </BottomSheet>
+              <BottomSheet open={details} onClose={() => setDetails(false)} label={episode ? "About this episode" : "About this video"}>
+                <div className="flex flex-col gap-4 pb-2 [&_.glass]:px-5">
+                  {header}
+                  {rating}
+                  <Button
+                    onClick={() => {
+                      setDetails(false);
+                      setUpNext(true);
+                    }}
+                    className="mx-5"
+                  >
+                    See what's next
+                  </Button>
+                </div>
+              </BottomSheet>
+              <BottomSheet open={upNext} onClose={() => setUpNext(false)} label="Up next">
+                <div className="flex flex-col gap-5 px-5 pb-2">
+                  {nearEnd && !data.difficulty && rating}
+                  {data.metadata?.playlists ? <PlaylistNext item={data} /> : null}
+                  <UpNext itemId={id} kind={episode ? "podcast" : "video"} />
+                </div>
               </BottomSheet>
             </div>
           ) : (
@@ -436,14 +528,27 @@ export function PlayerPage() {
           </div>
             </>
           )}
-          {phone && header}
-          <div className="glass rounded-2xl px-3 py-2.5">
-            <DifficultyRating itemId={id} value={data.difficulty} kind={data.type === "podcast_episode" ? "episode" : "video"} />
-            <p className="mt-1.5 text-xs text-ink-3">Your rating tunes how hard your suggested videos and episodes are.</p>
-          </div>
+          {phone && (
+            <button type="button" onClick={() => setDetails(true)} aria-haspopup="dialog" className="press -my-2 flex min-h-14 items-center gap-3 rounded-2xl px-1 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-base leading-snug font-semibold">{displayTitle(data.title)}</span>
+                <span className="mt-0.5 block truncate text-[13px] text-ink-3">
+                  {[
+                    data.creator,
+                    summary?.known_share != null ? `≈ ${Math.round(summary.known_share * 100)}% known` : null,
+                    data.band && BANDS[data.band] ? BANDS[data.band].label : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </span>
+              <span className="shrink-0 text-[13px] font-semibold text-accent">Details</span>
+            </button>
+          )}
+          {(!phone || (nearEnd && !data.difficulty)) && rating}
         </div>
 
-        <section aria-labelledby="t-transcript" className="solid flex max-h-[70dvh] min-h-[320px] flex-col phone:max-h-[58dvh] phone:min-h-0 rounded-[18px]">
+        <section aria-labelledby="t-transcript" className="solid flex max-h-[70dvh] min-h-[320px] flex-col rounded-[18px] phone:-mx-4 phone:max-h-none phone:min-h-0 phone:rounded-none phone:bg-transparent">
           <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
             <h2 id="t-transcript" className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">
               Transcript
@@ -480,7 +585,7 @@ export function PlayerPage() {
               {onPhone() ? <AskComputer itemId={id} what="transcribe" /> : <TranscribeButton itemId={id} />}
             </div>
           ) : (
-            <ol ref={listRef} className="flex-1 overflow-y-auto p-2">
+            <ol ref={listRef} className="flex-1 overflow-y-auto p-2 phone:overflow-visible">
               {cues.map((cue, index) => (
                 <CueRow
                   key={cue.id}
@@ -488,6 +593,7 @@ export function PlayerPage() {
                   lang={lang}
                   itemId={id}
                   active={index === activeIndex}
+                  phone={phone}
                   translation={translated.get(cue.seq)}
                   onSeek={() => {
                     stopAt.current = null;
@@ -513,9 +619,47 @@ export function PlayerPage() {
       </div>
       <p className="px-1 text-xs text-ink-3 phone:hidden">Space play/pause · ← → previous/next line · R replay line · L loop line · ↻ beside a line plays just that line. Watching time counts only while playing.</p>
       {data.metadata?.playlists ? <PlaylistNext key={id} item={data} className="mt-2" /> : null}
+      {phone && !nearEnd && cues.length > 0 && rating}
+      {phone && !(nearEnd && !playing) && !following && !lineSeen && !lookupOpen && createPortal( // the sliding page would hold it at its own end
+        <div className="fixed bottom-[calc(var(--inset-bottom)+1rem)] left-1/2 z-30 w-max -translate-x-1/2">
+          <button
+            type="button"
+            onClick={() => {
+              jumped.current = true;
+              setFollowing(true);
+            }}
+            className="press flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink shadow-lg shadow-black/40"
+          >
+            <Icon name="sync" size={18} /> Back to the current line
+          </button>
+        </div>,
+        document.body,
+      )}
+      {phone && nearEnd && !playing && cues.length > 0 && !upNext && !details && !lookupOpen && createPortal(
+        <div className="fixed bottom-[calc(var(--inset-bottom)+1rem)] left-1/2 z-30 w-max -translate-x-1/2">
+          <button
+            type="button"
+            onClick={() => setUpNext(true)}
+            aria-haspopup="dialog"
+            className="press flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink shadow-lg shadow-black/40"
+          >
+            <Icon name="playSolid" size={16} /> Up next
+          </button>
+        </div>,
+        document.body,
+      )}
       <UpNext itemId={id} kind={data.type === "podcast_episode" ? "podcast" : "video"} className="mt-2" />
     </div>
   );
+}
+
+/** How far down what stays on top of the page (the app bar, the video and its buttons) reaches. */
+function underTop(): number {
+  let edge = 0;
+  for (const el of document.querySelectorAll<HTMLElement>(".phone-bar, .phone-video")) {
+    if (getComputedStyle(el).position === "sticky") edge += el.offsetHeight;
+  }
+  return edge;
 }
 
 function PlayerIcon({ icon, label, onClick, on = false }: { icon: IconName; label: string; onClick: () => void; on?: boolean }) {
@@ -531,12 +675,37 @@ function CueRow(props: {
   lang: string;
   itemId: number;
   active: boolean;
+  phone: boolean;
   translation?: string;
   onSeek: () => void;
   onReplay: () => void;
   onWord: () => void;
 }) {
-  const { cue, lang, itemId, active, translation, onSeek, onReplay, onWord } = props;
+  const { cue, lang, itemId, active, phone, translation, onSeek, onReplay, onWord } = props;
+  if (phone) {
+    return (
+      // the empty part of a line plays it, as its time does; its words open the lookup
+      <li data-seq={cue.seq} onClick={(event) => !(event.target as HTMLElement).closest("[data-line]") && onSeek()} className={cx("flex cursor-pointer gap-1 rounded-xl pr-3", active && "bg-accent/12")}>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onSeek();
+          }}
+          className={cx("press min-h-12 w-14 shrink-0 self-start rounded-xl text-[13px] tabular-nums", active ? "font-semibold text-accent" : "text-ink-3")}
+          aria-label={`Play from ${clock(cue.start_ms)}`}
+        >
+          {clock(cue.start_ms)}
+        </button>
+        <p className={cx("min-w-0 self-center py-2.5 text-[17px] leading-[1.65]", active ? "text-ink" : "text-ink-2")}>
+          <span data-line>
+            <TokenLine lang={lang} text={cue.text} tokens={cue.tokens} sentence={cue.text} locator={`ms:${cue.start_ms}`} contentItemId={itemId} theme="dark" onWordClick={onWord} />
+          </span>
+          {translation && <span className="mt-0.5 block text-[13px] leading-snug text-ink-3">{translation}</span>}
+        </p>
+      </li>
+    );
+  }
   return (
     <li data-seq={cue.seq} className={cx("group flex gap-2 rounded-xl px-2 py-1.5", active && "bg-accent/10")}>
       <div className="flex shrink-0 flex-col items-stretch gap-1">

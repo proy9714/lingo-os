@@ -25,6 +25,7 @@ import { TasteCard } from "../components/TasteCard";
 import { WordMovesCard } from "../components/WordMovesCard";
 import { useStableOrder } from "../lib/stableOrder";
 import { usePhoneLayout } from "../lib/layout";
+import { RowBody } from "../components/RowList";
 import { PageHeader } from "../components/PageHeader";
 import { ImmersionHover } from "../components/ImmersionPie";
 import { Button, Chip, LoadError, Panel, PanelTitle, ProgressBar, Skeleton, cx } from "../components/ui";
@@ -71,6 +72,7 @@ export function TodayPage() {
       <WordMovesCard lang={code} />
 
       <ContinueRow lang={code} />
+      {phone && <SpeakRow />}
       <Suggestions lang={code} />
 
       {!phone && (
@@ -220,6 +222,19 @@ function MiniRing({ value, goal }: { value: number; goal: number }) {
         transform="rotate(-90 12 12)"
       />
     </svg>
+  );
+}
+
+/** Speaking has no tab of its own on a phone: it's one tap away from here. */
+function SpeakRow() {
+  return (
+    <ul className="list-group">
+      <li>
+        <Link to="/speak" className="press flex min-h-[72px] items-center gap-4 px-4">
+          <RowBody icon="mic" label="Speak for a few minutes" note="Chat with the tutor, or shadow a line" index={2} />
+        </Link>
+      </li>
+    </ul>
   );
 }
 

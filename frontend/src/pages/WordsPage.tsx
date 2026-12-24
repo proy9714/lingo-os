@@ -64,7 +64,7 @@ export function WordsPage() {
           through what you read and watch.</>} />
       <AutoMoves lang={code} />
 
-      <div className="glass phone-plain flex flex-wrap items-center gap-2 rounded-2xl p-2.5 phone:flex-col-reverse phone:items-stretch phone:gap-3">
+      <div className="glass phone-plain flex flex-wrap items-center gap-2 rounded-2xl p-2.5 phone:flex-col-reverse phone:flex-nowrap phone:items-stretch phone:gap-3">
         <div role="group" aria-label="Filter words" className="chip-row flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
             <button
@@ -82,7 +82,7 @@ export function WordsPage() {
             </button>
           ))}
         </div>
-        <label className="ml-auto flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/25 px-3 sm:flex-none phone:ml-0 phone:min-h-14 phone:rounded-full phone:border-0 phone:bg-surface phone:px-5">
+        <label className="ml-auto flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/25 px-3 sm:flex-none phone:ml-0 phone:min-w-0 phone:flex-none phone:min-h-14 phone:rounded-full phone:border-0 phone:bg-surface phone:px-5">
           <span className="sr-only">Search words</span>
           <input
             type="search"
