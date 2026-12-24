@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ContentItem } from "../api/types";
 import { YT_EMBED_BLOCKED, YT_PLAYING, loadYouTubeApi, type YTPlayer } from "../lib/youtube";
-import { getMedia } from "../sync/packs";
+import { savedRecording } from "../sync/episode-files";
 import * as audioPlayer from "../state/audio";
+import { Icon } from "./Icon";
 import { useAudio } from "../state/audio";
 
 export interface PlayerControls {
@@ -122,17 +123,15 @@ export function useRecordingSrc(id: number, fallback = `/api/content/${id}/media
   const [src, setSrc] = useState<string | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    let url: string | null = null;
-    void getMedia(id).catch(() => undefined).then((blob) => {
-      if (!live) return;
-      if (blob) {
-        url = URL.createObjectURL(blob);
-        setSrc(url);
-      } else setSrc(fallback);
+    let saved: Awaited<ReturnType<typeof savedRecording>> = null;
+    void savedRecording(id).catch(() => null).then((found) => {
+      if (!live) return found?.done();
+      saved = found;
+      setSrc(found?.url ?? fallback);
     });
     return () => {
       live = false;
-      if (url) URL.revokeObjectURL(url);
+      saved?.done();
     };
   }, [id, fallback]);
   return src;
@@ -231,12 +230,17 @@ function EpisodeAudio({ item, startMs, onReady, onTime, onPlaying }: Props) {
   useEffect(() => callbacks.current.onPlaying(playing), [playing]);
 
   return (
-    <div className="flex items-center gap-4 rounded-[18px] border border-white/10 bg-black/40 p-4 sm:p-5">
+    // on a phone: a "now playing" screen, whose buttons are the page's own below
+    <div className="flex items-center gap-4 rounded-[18px] border border-white/10 bg-black/40 p-4 sm:p-5 phone:flex-col phone:gap-6 phone:rounded-none phone:border-0 phone:bg-transparent phone:px-6 phone:pt-4 phone:pb-2">
       {image ? (
-        <img src={image} alt="" className="size-20 shrink-0 rounded-xl object-cover sm:size-24" />
-      ) : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex items-center gap-2">
+        <img src={image} alt="" className="size-20 shrink-0 rounded-xl object-cover sm:size-24 phone:size-[min(15rem,34dvh)] phone:rounded-[28px] phone:shadow-2xl" />
+      ) : (
+        <span aria-hidden="true" className="tonal hidden size-[min(15rem,34dvh)] place-items-center rounded-[28px] text-accent phone:grid">
+          <Icon name="headphones" size={72} />
+        </span>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 phone:w-full">
+        <div className="flex items-center gap-2 phone:hidden">
           <button
             type="button"
             onClick={() => audioPlayer.skip(-15_000)}
@@ -251,7 +255,7 @@ function EpisodeAudio({ item, startMs, onReady, onTime, onPlaying }: Props) {
             aria-label={playing ? "Pause" : "Play"}
             className="flex size-12 items-center justify-center rounded-full bg-accent text-lg text-black shadow-lg shadow-accent/25 transition hover:scale-105"
           >
-            {playing ? "❚❚" : "▶"}
+            <Icon name={playing ? "pause" : "playSolid"} size={24} />
           </button>
           <button
             type="button"
@@ -289,7 +293,8 @@ export function SeekBar({ time, duration, compact = false }: { time: number; dur
         value={Math.min(Math.round(time / 1000), Math.max(1, Math.round(duration / 1000)))}
         onChange={(e) => audioPlayer.seek(Number(e.target.value) * 1000)}
         aria-label="Position"
-        className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
+        style={{ "--at": `${(Math.min(1, time / Math.max(1, duration)) * 100).toFixed(2)}%` } as React.CSSProperties}
+        className="seek h-1 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
       />
       {!compact && <span>{duration ? clockOf(duration) : "--:--"}</span>}
     </div>

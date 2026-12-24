@@ -35,6 +35,7 @@ export interface Video {
   channel: string | null;
   duration: number | null;
   tracks: Track[];
+  channel_url?: string | null;
 }
 
 const VIDEO_ID = /(?:v=|youtu\.be\/|shorts\/|embed\/|live\/|^)([A-Za-z0-9_-]{11})(?:[?&#/]|$)/;
@@ -49,7 +50,7 @@ const PLAYER = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 
 interface PlayerAnswer {
   playabilityStatus?: { status?: string; reason?: string };
-  videoDetails?: { title?: string; author?: string; lengthSeconds?: string };
+  videoDetails?: { title?: string; author?: string; lengthSeconds?: string; channelId?: string };
   captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { baseUrl?: string; languageCode?: string; kind?: string }[] } };
 }
 
@@ -84,6 +85,7 @@ export async function fetchVideo(id: string): Promise<Video> {
       id,
       title: details.title!,
       channel: details.author || null,
+      channel_url: details.channelId ? channelUrl(details.channelId) : null,
       duration: Number(details.lengthSeconds) || null,
       tracks: (answer.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? []).flatMap((t) =>
         t.baseUrl && t.languageCode ? [{ url: t.baseUrl, lang: t.languageCode, auto: t.kind === "asr" }] : [],
@@ -103,28 +105,75 @@ export interface Listing {
   duration: number | null;
 }
 
-const SEARCH = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
-// the mobile website's client: the same results as the others in a fifth of the data or less
-const SEARCH_CLIENT = { clientName: "MWEB", clientVersion: "2.20251201.01.00" };
-const VIDEOS_ONLY = "EgIQAQ==";
+const channelUrl = (id: string) => `https://www.youtube.com/channel/${id}`;
+const API = "https://www.youtube.com/youtubei/v1/";
+// the mobile website's client: the same results as the others in a fifth of the data or less, 20 to a page. The desktop
+// one's pages hold 100, so a long playlist is a few requests instead of dozens.
+const MOBILE = { clientName: "MWEB", clientVersion: "2.20251201.01.00" };
+const DESKTOP = { clientName: "WEB", clientVersion: "2.20251201.01.00" };
+const [VIDEOS_ONLY, CHANNELS_ONLY, PLAYLISTS_ONLY] = ["EgIQAQ==", "EgIQAg==", "EgIQAw=="];
+const CHANGED = "YouTube: its answer couldn't be read. It may have changed how it lists videos: an app update should fix that";
+
+/** One question to YouTube's own API, in the language's region. */
+async function askYouTube(what: string, locale: string, body: Json, client = MOBILE, missing: string | null = null): Promise<unknown> {
+  const [hl, gl] = locale.split("-");
+  let answer: { status: number; text: string };
+  try {
+    answer = await fetchWithin(`${API}${what}?prettyPrint=false`, 20_000, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // there is no YouTube in mainland China: asked for that region, it refuses
+      body: JSON.stringify({ context: { client: { ...client, hl: gl === "CN" ? locale : hl, ...(gl && gl !== "CN" ? { gl } : {}) } }, ...body }),
+    });
+  } catch {
+    throw new YouTubeError("YouTube: couldn't reach it. Check your internet connection", "offline");
+  }
+  if (missing && (answer.status === 400 || answer.status === 404)) throw new YouTubeError(`YouTube: ${missing}`);
+  if (answer.status !== 200) throw new YouTubeError(`YouTube: it answered ${answer.status}`, answer.status === 429 ? "refused" : "other");
+  try {
+    return JSON.parse(answer.text);
+  } catch {
+    throw new YouTubeError("YouTube: its answer couldn't be read");
+  }
+}
 
 type Json = { [key: string]: unknown };
 
-/** Every value kept under `key`, wherever it is: YouTube moves its lists around, the entries stay the same. */
-function collect(value: unknown, key: string, out: Json[] = []): Json[] {
+/** Every value kept under one of `keys`, wherever it is, in order: YouTube moves its lists around, the entries stay the
+ * same. */
+function collect(value: unknown, keys: string | string[], out: Json[] = []): Json[] {
   if (value && typeof value === "object") {
     for (const [k, inner] of Object.entries(value)) {
-      if (k === key && inner && typeof inner === "object") out.push(inner as Json);
-      else collect(inner, key, out);
+      if ((k === keys || (Array.isArray(keys) && keys.includes(k))) && inner && typeof inner === "object") out.push(inner as Json);
+      else collect(inner, keys, out);
     }
   }
   return out;
 }
 
 const textIn = (value: unknown): string => {
-  const v = value as { simpleText?: string; runs?: { text?: string }[] } | undefined;
-  return v?.simpleText ?? (v?.runs ?? []).map((r) => r.text ?? "").join("");
+  const v = value as { simpleText?: string; content?: string; runs?: { text?: string }[] } | undefined;
+  return v?.simpleText ?? v?.content ?? (v?.runs ?? []).map((r) => r.text ?? "").join("");
 };
+
+/** The token for the page after this one: the command holding it can sit inside another of the same name. */
+function nextToken(data: unknown): string | null {
+  for (const command of collect(data, "continuationCommand")) {
+    if (typeof command.token === "string") return command.token;
+    const inner = nextToken(Object.values(command));
+    if (inner) return inner;
+  }
+  return null;
+}
+
+const idIn = (value: unknown): string | null => {
+  const id = collect(value, "browseEndpoint").map((e) => e.browseId).find((b) => typeof b === "string" && /^UC[\w-]{22}$/.test(b));
+  return (id as string | undefined) ?? null;
+};
+/** The video whose picture this is. */
+const pictured = (value: unknown): string | null => /\/vi\/([\w-]{11})\//.exec(JSON.stringify(value ?? ""))?.[1] ?? null;
+/** "1,024 videos" or "1.024 Videos" as a number. */
+const countIn = (text: string): number | null => (/\d/.test(text) ? Number(/\d[\d.,\s]*/.exec(text)![0].replace(/\D/g, "")) : null);
 
 /** "43:17" or "1:02:05" in seconds. */
 function seconds(value: string): number | null {
@@ -135,27 +184,7 @@ function seconds(value: string): number | null {
 /** A page of YouTube's own search, as its mobile site asks for it (no key), in the language's region; `next` asks for
  * the page after. Live streams are left out: they have no length and no finished subtitles. */
 export async function searchVideos(query: string, locale: string, next: string | null = null): Promise<{ videos: Listing[]; next: string | null }> {
-  const [hl, gl] = locale.split("-");
-  let answer: { status: number; text: string };
-  try {
-    answer = await fetchWithin(SEARCH, 20_000, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        context: { client: { ...SEARCH_CLIENT, hl, ...(gl ? { gl } : {}) } },
-        ...(next ? { continuation: next } : { query, params: VIDEOS_ONLY }),
-      }),
-    });
-  } catch {
-    throw new YouTubeError("YouTube: couldn't reach it. Check your internet connection", "offline");
-  }
-  if (answer.status !== 200) throw new YouTubeError(`YouTube: it answered ${answer.status}`, answer.status === 429 ? "refused" : "other");
-  let data: unknown;
-  try {
-    data = JSON.parse(answer.text);
-  } catch {
-    throw new YouTubeError("YouTube: its answer couldn't be read");
-  }
+  const data = await askYouTube("search", locale, next ? { continuation: next } : { query, params: VIDEOS_ONLY });
   const found = new Map<string, Listing>();
   for (const v of [...collect(data, "videoWithContextRenderer"), ...collect(data, "videoRenderer")]) {
     const id = String(v.videoId ?? "");
@@ -169,8 +198,157 @@ export async function searchVideos(query: string, locale: string, next: string |
       channel_url: typeof channelId === "string" ? `https://www.youtube.com/channel/${channelId}` : null,
     });
   }
-  const token = collect(data, "continuationCommand").map((c) => c.token).find((t) => typeof t === "string");
-  return { videos: [...found.values()], next: (token as string | undefined) ?? null };
+  return { videos: [...found.values()], next: nextToken(data) };
+}
+
+// ------------------------------------------------------------------------------------------------ playlists and channels
+
+/** What can be opened as a playlist (ingest/youtube.py PLAYLIST_ID); mixes (RD…) are made up for you and can't. */
+export const PLAYLIST_ID = /^(?:PL|OLAK5uy_|UU|UL|FL|EL|OL)[A-Za-z0-9_-]{10,64}$/;
+
+/** The playlist in a link, or an id by itself. */
+export function parsePlaylistId(value: string): string | null {
+  const id = /[?&]list=([A-Za-z0-9_-]+)/.exec(value.trim())?.[1] ?? value.trim();
+  return PLAYLIST_ID.test(id) ? id : null;
+}
+
+/** A channel's videos, newest first, are a playlist YouTube keeps itself: UULF… without its Shorts, UU… with them. */
+export const channelPlaylist = (channelId: string, shorts = false) => `${shorts ? "UU" : "UULF"}${channelId.slice(2)}`;
+export const isChannelList = (playlistId: string) => /^UU(LF)?[\w-]{22}$/.test(playlistId);
+
+const CHANNEL_LINK = /^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(channel\/UC[\w-]{22}|@[^/?#\s]+|(?:c|user)\/[^/?#\s]+)|^(@[\p{L}\p{N}._-]{2,60})$/iu;
+/** The channel's part of a link to it ("@name", "channel/UC…"), or of a bare @name. */
+export function parseChannel(value: string): string | null {
+  const m = CHANNEL_LINK.exec(value.trim());
+  return m?.[1] ?? m?.[2] ?? null;
+}
+
+/** The id (UC…) behind a channel's link: a request to YouTube, unless the link says it. */
+export async function resolveChannel(link: string, locale = "en"): Promise<string> {
+  const channel = parseChannel(link);
+  if (!channel) throw new YouTubeError("That doesn't look like a link to a YouTube channel.");
+  const said = /UC[\w-]{22}$/.exec(channel)?.[0];
+  if (said) return said;
+  const missing = "there's no such channel";
+  let path = channel;
+  try {
+    path = decodeURIComponent(channel);
+  } catch {
+    // a stray % in it: as it is
+  }
+  const data = await askYouTube("navigation/resolve_url", locale, { url: `https://www.youtube.com/${encodeURI(path)}` }, MOBILE, missing);
+  const id = idIn(data);
+  if (!id) throw new YouTubeError(`YouTube: ${missing}`);
+  return id;
+}
+
+export interface PlaylistHead {
+  id: string;
+  title: string;
+  channel: string | null;
+  channel_url: string | null;
+  thumbnail_video: string | null;
+  count: number | null;
+}
+/** The videos with their places in the playlist; `places` counts the private and deleted ones too, which aren't listed. */
+export interface PlaylistVideos {
+  videos: [number, Listing][];
+  places: number;
+  next: string | null;
+}
+
+const ENTRIES = ["lockupViewModel", "playlistVideoRenderer", "videoWithContextRenderer", "compactVideoRenderer"];
+
+function listed(data: unknown, from: number): PlaylistVideos {
+  const videos: [number, Listing][] = [];
+  let place = from;
+  for (const v of collect(data, ENTRIES)) {
+    if (typeof v.contentType === "string" && !v.contentType.endsWith("_VIDEO")) continue;
+    place += 1; // private and deleted videos keep their places
+    const id = String(v.contentId ?? v.videoId ?? "");
+    const about = collect(v.metadata, "lockupMetadataViewModel")[0] ?? v;
+    const title = textIn(about.title ?? v.headline);
+    const badges = [textIn(v.lengthText), ...collect(v.contentImage, "thumbnailBadgeViewModel").map((b) => String(b.text ?? ""))];
+    const duration = badges.map(seconds).find((n) => n !== null) ?? null;
+    if (!/^[\w-]{11}$/.test(id) || !title || duration === null) continue;
+    const byline = v.shortBylineText ?? collect(about.metadata, "metadataParts")[0];
+    const channelId = idIn(byline) ?? idIn(about);
+    videos.push([place, {
+      id, title, duration, channel: textIn(byline) || textIn((Object.values(byline ?? {})[0] as Json | undefined)?.text) || null,
+      channel_url: channelId ? channelUrl(channelId) : null,
+    }]);
+  }
+  return { videos, places: place, next: nextToken(data) };
+}
+
+const NO_PLAYLIST = "this playlist isn't available. It may be private or deleted";
+
+/** A playlist's title, channel and size, and its first videos (a hundred; `small`: twenty, for less data). */
+export async function openPlaylist(id: string, locale: string, small = false): Promise<{ head: PlaylistHead } & PlaylistVideos> {
+  // the params ask for the private and deleted ones as well, so every video keeps its place
+  const data = await askYouTube("browse", locale, { browseId: `VL${id}`, params: "wgYCCAA=" }, small ? MOBILE : DESKTOP, NO_PLAYLIST);
+  const { contents, header, sidebar, metadata, microformat } = data as Json;
+  const page = listed(contents, 0);
+  const about = collect(sidebar, "playlistSidebarPrimaryInfoRenderer")[0];
+  const old = collect(header, "playlistHeaderRenderer")[0];
+  const name = String(collect({ metadata }, "playlistMetadataRenderer")[0]?.title ?? "") || textIn(old?.title) ||
+    String(collect({ header }, "pageHeaderRenderer")[0]?.pageTitle ?? "") || String(collect({ microformat }, "microformatDataRenderer")[0]?.title ?? "");
+  if (!name && !page.places) {
+    throw new YouTubeError(collect((data as Json).alerts, "alertRenderer").some((a) => a.type === "ERROR") ? `YouTube: ${NO_PLAYLIST}` : CHANGED);
+  }
+  const owner = collect(sidebar, "videoOwnerRenderer")[0]?.title ?? old?.ownerText;
+  const first = page.videos[0]?.[1];
+  // the list YouTube keeps of a channel's videos is called just "Videos", in one language or another
+  const own = isChannelList(id);
+  const channel = textIn(owner) || (own ? first?.channel ?? null : null);
+  const channelId = own ? `UC${id.slice(-22)}` : idIn(owner);
+  const stats = Array.isArray(about?.stats) ? about.stats : [old?.numVideosText];
+  return {
+    head: {
+      id, title: (own && channel) || name || id, channel, channel_url: channelId ? channelUrl(channelId) : null,
+      thumbnail_video: pictured(about?.thumbnailRenderer) ?? first?.id ?? null, count: countIn(textIn(stats[0])),
+    },
+    ...page,
+  };
+}
+
+/** The videos after those listed so far (`places` of them). */
+export async function morePlaylist(next: string, places: number, locale: string, small = false): Promise<PlaylistVideos> {
+  return listed(await askYouTube("browse", locale, { continuation: next }, small ? MOBILE : DESKTOP), places);
+}
+
+/** YouTube's search with its "Playlists" filter. */
+export async function searchPlaylists(query: string, locale: string, next: string | null = null): Promise<{ playlists: PlaylistHead[]; next: string | null }> {
+  const data = await askYouTube("search", locale, next ? { continuation: next } : { query, params: PLAYLISTS_ONLY });
+  const found = new Map<string, PlaylistHead>();
+  for (const p of collect(data, ["compactPlaylistRenderer", "playlistRenderer", "lockupViewModel"])) {
+    const id = String(p.playlistId ?? p.contentId ?? "");
+    const about = collect(p.metadata, "lockupMetadataViewModel")[0];
+    const title = textIn(about?.title ?? p.title);
+    if (!PLAYLIST_ID.test(id) || !title || found.has(id)) continue;
+    const rows = collect(about?.metadata, "metadataParts")[0];
+    const byline = p.shortBylineText ?? p.longBylineText ?? rows;
+    const channelId = idIn(byline);
+    const count = textIn(p.videoCountText) || String(p.videoCount ?? "") ||
+      collect(p.contentImage, "thumbnailBadgeViewModel").map((b) => String(b.text ?? "")).find((t) => /\d/.test(t)) || "";
+    found.set(id, {
+      // "Name · Playlist": the name is a run by itself
+      id, title, channel: (byline as { runs?: { text?: string }[] } | undefined)?.runs?.[0]?.text || textIn((Object.values(rows ?? {})[0] as Json | undefined)?.text) || null,
+      channel_url: channelId ? channelUrl(channelId) : null, thumbnail_video: pictured(p.thumbnail ?? p.contentImage ?? p.thumbnails), count: countIn(count),
+    });
+  }
+  return { playlists: [...found.values()], next: nextToken(data) };
+}
+
+/** YouTube's search with its "Channels" filter: names and ids, the best match first. */
+export async function searchChannels(query: string, locale: string): Promise<{ id: string; name: string }[]> {
+  const data = await askYouTube("search", locale, { query, params: CHANNELS_ONLY });
+  const found = new Map<string, string>();
+  for (const c of collect(data, ["compactChannelRenderer", "channelRenderer"])) {
+    const name = textIn(c.displayName ?? c.title);
+    if (/^UC[\w-]{22}$/.test(String(c.channelId)) && name && !found.has(String(c.channelId))) found.set(String(c.channelId), name);
+  }
+  return [...found].map(([id, name]) => ({ id, name }));
 }
 
 /** Uploaded subtitles first (the language itself, then a variety: de-DE), then automatic ones of the spoken language. */

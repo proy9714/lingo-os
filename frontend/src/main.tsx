@@ -65,7 +65,9 @@ onNetworkChange((internet) => {
   if (internet && !hadInternet) void queryClient.invalidateQueries({ predicate: (q) => q.state.status === "error" });
   hadInternet = internet;
 });
-void watchNetwork(native);
+void watchNetwork(native).then(async () => {
+  if (native) (await import("./sync/downloads")).startEpisodes(); // episodes whose download waited or broke off
+}).catch(() => undefined);
 if (native) {
   let lastRefresh = 0;
   document.addEventListener("visibilitychange", () => {

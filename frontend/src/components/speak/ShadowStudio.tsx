@@ -1,14 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, attemptAudio } from "../../api/client";
+import { api, attemptAudio, usesLocalCopy } from "../../api/client";
 import { useContentItem, useShadowClip, useShadowClips, useShadowItemProgress, useShadowSources, useTranscript } from "../../api/hooks";
-import type { ShadowAttempt, ShadowClip, ShadowSource, TranscriptCue } from "../../api/types";
+import type { ShadowAttempt, ShadowClip, ShadowLineProgress, ShadowSource, ShadowText, SpeechTiming } from "../../api/types";
 import { formatDay, localDayOf } from "../../lib/format";
+import { measure } from "../../lib/recording";
 import { canSpeak, speak, stopSpeaking, useRecorder, useSpeechInput } from "../../lib/speech";
 import { useEngagement } from "../../lib/useEngagement";
 import { useTracker } from "../../lib/useTracker";
-import { usedAlone } from "../../sync/remote";
+import { isNativeApp } from "../../sync/remote";
 import { useMediaUrl } from "../../sync/useSync";
 import { MediaPlayer, type PlayerControls } from "../MediaPlayer";
 import { BANDS } from "../cards";
@@ -19,25 +20,18 @@ const SPEEDS = [0.5, 0.75, 0.9, 1];
 
 type StudioProps = { lang: string; initialClip: number | null; initialItem?: number | null };
 
-/** Recording and scoring attempts runs on a computer for now: not on a phone used on its own (docs/PEERS.md). */
-export function ShadowStudio(props: StudioProps) {
-  if (!usedAlone()) return <ShadowPractice {...props} />;
-  return (
-    <Panel aria-labelledby="t-shadow-here">
-      <PanelTitle id="t-shadow-here">Shadowing</PanelTitle>
-      <p className="text-sm text-ink-2">
-        Shadowing isn't on the phone on its own yet: your recordings are kept and scored on a computer for now. A computer you
-        pair (optional, under Settings) brings it here.
-      </p>
-    </Panel>
-  );
-}
+/** What is being shadowed line by line: a video or episode, or a text read aloud by the voice. */
+type Media = "pick" | { item: number } | { text: number };
 
-function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) {
+/** Android gives the microphone to one at a time: there, recording yourself and checking your words are two goes. */
+const inTurns = isNativeApp;
+const RECORD_MS = 60_000; // the longest recording on a phone
+
+export function ShadowStudio({ lang, initialClip, initialItem = null }: StudioProps) {
   const clips = useShadowClips(lang);
   const [selected, setSelected] = useState<number | null>(initialClip);
-  // a whole video or episode, line by line: "pick" shows the list to choose from, a number is the one being shadowed
-  const [media, setMedia] = useState<"pick" | number | null>(initialItem);
+  // a whole video, episode or text, line by line: "pick" shows the list to choose from
+  const [media, setMedia] = useState<Media | null>(initialItem === null ? null : { item: initialItem });
   const [draft, setDraft] = useState("");
   const qc = useQueryClient();
   const create = useMutation({
@@ -72,7 +66,7 @@ function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) 
             <Icon name="mic" size={18} />
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-semibold">Shadow a video or podcast</span>
+            <span className="block text-sm font-semibold">Shadow a video, podcast{usesLocalCopy() ? " or text" : ""}</span>
             <span className="block text-xs text-ink-3">Pick one, then repeat it line by line</span>
           </span>
         </button>
@@ -94,7 +88,7 @@ function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) 
             onChange={(e) => setDraft(e.target.value)}
             placeholder="A sentence to practise…"
             aria-label="A sentence to practise"
-            className="min-h-10 min-w-0 flex-1 rounded-xl border border-white/14 bg-surface px-3 text-sm text-ink placeholder:text-ink-3"
+            className="min-h-12 min-w-0 flex-1 rounded-xl border border-white/14 bg-surface px-3 text-base text-ink placeholder:text-ink-3"
           />
           <Button type="submit" disabled={!draft.trim() || create.isPending}>
             Add
@@ -125,12 +119,12 @@ function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) 
                   }}
                   aria-current={media === null && selected === clip.id}
                   className={cx(
-                    "w-full rounded-xl px-3 py-2 text-left transition",
+                    "min-h-12 w-full rounded-xl px-3 py-2 text-left transition",
                     media === null && selected === clip.id ? "bg-accent/15" : "well hover:bg-white/10",
                   )}
                 >
                   <div lang={lang} className="line-clamp-2 text-sm">
-                    {clip.favorite && "★ "}
+                    {clip.favorite && <Icon name="starSolid" size={14} className="mr-1 inline text-accent" />}
                     {clip.text}
                   </div>
                   <div className="mt-0.5 text-[11px] text-ink-3">
@@ -142,11 +136,16 @@ function ShadowPractice({ lang, initialClip, initialItem = null }: StudioProps) 
             ))}
           </ul>
         )}
+        {usesLocalCopy() && <RecordingRoom />}
       </Panel>
       {media === "pick" ? (
         <ShadowPicker lang={lang} onPick={setMedia} onCancel={() => setMedia(null)} />
       ) : media !== null ? (
-        <ShadowSession key={media} lang={lang} itemId={media} onChoose={() => setMedia("pick")} />
+        "item" in media ? (
+          <ShadowSession key={media.item} lang={lang} itemId={media.item} onChoose={() => setMedia("pick")} />
+        ) : (
+          <TextSession key={`text-${media.text}`} lang={lang} itemId={media.text} onChoose={() => setMedia("pick")} />
+        )
       ) : selected !== null ? (
         <Studio key={selected} lang={lang} clipId={selected} onDeleted={() => setSelected(null)} />
       ) : (
@@ -194,8 +193,8 @@ function Studio({ lang, clipId, onDeleted }: { lang: string; clipId: number; onD
             {clip.text}
           </p>
           <div className="flex gap-1">
-            <Button variant="ghost" aria-pressed={clip.favorite} onClick={() => favorite.mutate(!clip.favorite)}>
-              {clip.favorite ? "★" : "☆"}
+            <Button variant="ghost" aria-label="Favourite" aria-pressed={clip.favorite} onClick={() => favorite.mutate(!clip.favorite)}>
+              <Icon name={clip.favorite ? "starSolid" : "star"} size={22} />
             </Button>
             <Button
               variant="ghost"
@@ -210,7 +209,7 @@ function Studio({ lang, clipId, onDeleted }: { lang: string; clipId: number; onD
         {clip.item_title && <p className="mt-1 text-xs text-ink-3">From “{clip.item_title}”</p>}
       </Panel>
       <Practice lang={lang} clip={clip} />
-      <Attempts lang={lang} attempts={clip.attempts ?? []} />
+      <Attempts lang={lang} clipId={clipId} attempts={clip.attempts ?? []} />
     </div>
   );
 }
@@ -234,14 +233,29 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
   const qc = useQueryClient();
   const [last, setLast] = useState<ShadowAttempt | null>(null);
   const [lastBlob, setLastBlob] = useState<Blob | null>(null);
+  const [lastTiming, setLastTiming] = useState<SpeechTiming | null>(null);
+  const own = useRef<HTMLAudioElement>(null); // your recording's player
+  const ownUrl = useMemo(() => (lastBlob ? URL.createObjectURL(lastBlob) : null), [lastBlob]);
+  useEffect(() => () => void (ownUrl && URL.revokeObjectURL(ownUrl)), [ownUrl]);
+  const both = useRef(false); // after the speaker, your recording plays
+  const lineKey = `${clip.start_ms}:${clip.text}`;
+  const shownLine = useRef(lineKey);
   const upload = useMutation({
-    mutationFn: async (v: { blob: Blob; durationMs: number; heard: string }) => {
+    mutationFn: async (v: { line: string; blob: Blob | null; durationMs: number; heard: string }) => {
+      const timing = v.blob ? await measure(v.blob) : null;
       const id = resolveClipId ? await resolveClipId() : clip.id;
-      return { id, attempt: await api.shadowAttempt(id, v.blob, v.durationMs, v.heard) };
+      return {
+        id, timing, line: v.line,
+        attempt: v.blob ? await api.shadowAttempt(id, v.blob, v.durationMs, v.heard, timing) : await api.shadowHeard(id, v.heard, v.durationMs),
+        recorded: v.blob !== null,
+      };
     },
-    onSuccess: ({ id, attempt }) => {
-      setLast(attempt);
-      for (const key of [["shadow-clip", id], ["shadow-clips"], ["shadow-item"], ["shadow-sources"]]) void qc.invalidateQueries({ queryKey: key });
+    onSuccess: ({ id, attempt, timing, line, recorded }) => {
+      if (line === shownLine.current) {
+        if (recorded) setLastTiming(timing);
+        if (!recorded || !inTurns()) setLast(attempt);
+      }
+      for (const key of [["shadow-clip", id], ["shadow-clips"], ["shadow-item"], ["shadow-sources"], ["shadow-texts"], ["shadow-room"]]) void qc.invalidateQueries({ queryKey: key });
     },
   });
 
@@ -274,6 +288,15 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
   // In loop mode: your turn lasts about as long as the line (a little longer at slow speeds), then it plays again.
   const afterListening = useCallback(() => {
     clearTimer();
+    if (both.current) {
+      both.current = false;
+      setPhase("idle");
+      if (own.current) {
+        own.current.currentTime = 0;
+        void own.current.play().catch(() => undefined);
+      }
+      return;
+    }
     if (!loopRef.current) {
       setPhase("idle");
       return;
@@ -293,6 +316,8 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
 
   const stopAll = () => {
     clearTimer();
+    both.current = false;
+    own.current?.pause();
     setLoop(false);
     setPhase("idle");
     controls.current?.pause();
@@ -302,33 +327,80 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
   useEffect(() => () => clearTimer(), []);
 
   // another line of the same video: start fresh (the player stays, so it doesn't reload)
-  const lineKey = `${clip.start_ms}:${clip.text}`;
-  const shownLine = useRef(lineKey);
   useEffect(() => {
     if (shownLine.current === lineKey) return;
     shownLine.current = lineKey;
     clearTimer();
     setLoop(false);
     setPhase("idle");
+    both.current = false;
+    checking.current = null;
     controls.current?.pause();
+    void recorder.stop(); // what was being said belongs to the line before: not kept
+    void voice.stop();
     setLast(null);
     setLastBlob(null);
+    setLastTiming(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lineKey]);
 
   const record = async () => {
     if (recorder.recording) {
-      const [result, heard] = await Promise.all([recorder.stop(), voice.stop()]);
-      if (result) {
+      const [result, heard] = await Promise.all([recorder.stop(), inTurns() ? "" : voice.stop()]);
+      if (result && lineKey === shownLine.current) {
         setLastBlob(result.blob);
-        upload.mutate({ blob: result.blob, durationMs: result.durationMs, heard });
+        upload.mutate({ line: lineKey, blob: result.blob, durationMs: result.durationMs, heard });
       }
       return;
     }
     stopAll();
-    setLast(null);
+    upload.reset();
+    if (!inTurns()) setLast(null);
     const ok = await recorder.start();
-    if (ok && voice.supported) voice.start();
+    if (ok && voice.supported && !inTurns()) voice.start();
   };
+  const recordRef = useRef(record);
+  recordRef.current = record;
+  useEffect(() => {
+    if (!recorder.recording || !usesLocalCopy()) return;
+    const limit = window.setTimeout(() => void recordRef.current(), RECORD_MS);
+    return () => window.clearTimeout(limit);
+  }, [recorder.recording]);
+
+  // Checking your words on its own: listening ends when you press stop or, on Android, by itself after a pause.
+  const checking = useRef<{ line: string; from: number } | null>(null);
+  const heardWords = useRef(false);
+  useEffect(() => {
+    if (voice.listening) {
+      heardWords.current = true;
+      return;
+    }
+    const go = checking.current;
+    if (!go || !heardWords.current) return;
+    checking.current = null;
+    heardWords.current = false;
+    if (voice.text.trim()) upload.mutate({ line: go.line, blob: null, durationMs: Date.now() - go.from, heard: voice.text });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.listening, voice.text]);
+  const check = () => {
+    if (voice.listening) {
+      void voice.stop();
+      return;
+    }
+    stopAll();
+    upload.reset();
+    setLast(null);
+    heardWords.current = false;
+    checking.current = { line: lineKey, from: Date.now() };
+    voice.start();
+  };
+  const hearBoth = () => {
+    stopAll();
+    both.current = true;
+    loopRef.current = false;
+    listen();
+  };
+  const busy = recorder.recording || voice.listening;
 
   return (
     <Panel aria-labelledby="t-practice">
@@ -351,13 +423,13 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
       {!useMedia && !canSpeak() && <p className="mb-3 text-sm text-ink-3">This browser has no voice to read the line aloud.</p>}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={listen} disabled={recorder.recording}>
-          ▶ Listen
+        <Button variant="primary" onClick={listen} disabled={busy}>
+          <Icon name="playSolid" size={20} /> Listen
         </Button>
         <button
           type="button"
           aria-pressed={loop}
-          disabled={recorder.recording}
+          disabled={busy}
           onClick={() => {
             if (loop) stopAll();
             else {
@@ -367,7 +439,7 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
             }
           }}
           className={cx(
-            "min-h-11 rounded-xl px-4 text-sm font-semibold transition disabled:opacity-50",
+            "min-h-12 rounded-xl px-4 text-sm font-semibold transition disabled:opacity-50",
             loop ? "border border-accent/60 bg-accent/15 text-accent" : "border border-white/16 bg-white/8 hover:bg-white/12",
           )}
         >
@@ -378,7 +450,7 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
           <select
             value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))}
-            className="min-h-10 rounded-lg border border-white/14 bg-surface px-2 text-ink"
+            className="min-h-12 rounded-lg border border-white/14 bg-surface px-2 text-ink"
           >
             {SPEEDS.map((s) => (
               <option key={s} value={s}>
@@ -395,15 +467,28 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
             variant={recorder.recording ? "primary" : "secondary"}
             className="min-w-56"
             onClick={record}
-            disabled={upload.isPending}
+            disabled={upload.isPending || (inTurns() && voice.listening)}
             aria-pressed={recorder.recording}
           >
-            {recorder.recording ? "■ Stop and compare" : upload.isPending ? "Comparing…" : "● Record yourself"}
+            <Icon name={recorder.recording ? "stop" : "mic"} size={20} />
+            {recorder.recording ? (inTurns() ? "Stop" : "Stop and compare") : upload.isPending ? "One moment…" : "Record yourself"}
           </Button>
         ) : (
           <p className="text-sm text-ink-3">This browser can't record audio.</p>
         )}
-        {recorder.recording && voice.supported && (
+        {inTurns() && (
+          <>
+            <Button className="min-w-56" onClick={check} disabled={upload.isPending || recorder.recording} aria-pressed={voice.listening}>
+              <Icon name={voice.listening ? "stop" : "check"} size={20} />
+              {voice.listening ? "Stop and check" : "Check my words"}
+            </Button>
+            <p className="max-w-sm text-center text-xs leading-relaxed text-ink-3">
+              Record to hear yourself beside the speaker. Then say the line once more to see which words come through: Android lets
+              only one of the two use the microphone at a time.
+            </p>
+          </>
+        )}
+        {(recorder.recording || voice.listening) && voice.supported && !(inTurns() && recorder.recording) && (
           <p lang={lang} className="min-h-6 text-center text-sm text-ink-2">
             {voice.text || "…"}
           </p>
@@ -415,6 +500,18 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
         )}
       </div>
 
+      {lastBlob && ownUrl && (
+        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/10 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <audio ref={own} controls src={ownUrl} className="h-12 min-w-0 flex-1" aria-label="Your recording" />
+            <Button onClick={hearBoth} disabled={busy}>
+              Hear both
+            </Button>
+          </div>
+          <Waveform blob={lastBlob} />
+          {lastTiming && <p className="text-sm text-ink-2">{timingText(lastTiming, useMedia ? clip.end_ms - clip.start_ms : null)}</p>}
+        </div>
+      )}
       {last && (
         <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/10 p-3">
           {last.similarity !== null ? (
@@ -435,14 +532,26 @@ function Practice({ lang, clip, resolveClipId }: { lang: string; clip: ShadowCli
           ) : (
             <p className="text-sm text-ink-2">Saved. Nothing was recognised, so there's no comparison this time.</p>
           )}
-          {lastBlob && <Waveform blob={lastBlob} />}
         </div>
       )}
       <p className="mt-3 text-[11px] text-ink-3">
-        Recordings stay in Lingo OS on your own devices. Word recognition uses your browser's speech service (Chrome and Edge send the audio to it).
+        {usesLocalCopy()
+          ? "Recordings stay on this phone: they aren't synced or backed up. Your scores are."
+          : "Recordings stay in Lingo OS on your own devices."}{" "}
+        {isNativeApp()
+          ? "Checking your words uses Android's speech recognition; depending on your phone, that audio may be sent to Google."
+          : "Word recognition uses your browser's speech service (Chrome and Edge send the audio to it)."}
       </p>
     </Panel>
   );
+}
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** Only what was measured: how long you spoke and paused, beside how long the subtitle line lasts. */
+function timingText(t: SpeechTiming, lineMs: number | null): string {
+  const pauses = t.pauses ? `, with ${t.pauses} pause${t.pauses === 1 ? "" : "s"} (${seconds(t.pause_ms)})` : ", without a pause";
+  return `You spoke for ${seconds(t.speech_ms)}${pauses}.${lineMs ? ` The line lasts ${seconds(lineMs)} in the original.` : ""}`;
 }
 
 /** The recording's loudness over time, so pauses and rushed parts are visible. */
@@ -484,7 +593,7 @@ function Waveform({ blob }: { blob: Blob }) {
   return <canvas ref={canvas} className="h-16 w-full text-accent" aria-label="Waveform of your recording" role="img" />;
 }
 
-function Attempts({ lang, attempts }: { lang: string; attempts: ShadowAttempt[] }) {
+function Attempts({ lang, clipId, attempts }: { lang: string; clipId: number; attempts: ShadowAttempt[] }) {
   if (attempts.length === 0) return null;
   return (
     <Panel aria-labelledby="t-attempts">
@@ -494,10 +603,22 @@ function Attempts({ lang, attempts }: { lang: string; attempts: ShadowAttempt[] 
           <li key={a.id} className="well flex flex-wrap items-center gap-3 rounded-xl p-2.5 text-sm">
             <span className="w-20 shrink-0 text-xs text-ink-3">{formatDay(localDayOf(a.created_at))}</span>
             <span className="w-14 shrink-0 font-semibold">{a.similarity !== null ? `${Math.round(a.similarity * 100)}%` : "–"}</span>
-            <span lang={lang} className="min-w-0 flex-1 truncate text-ink-2">
-              {a.heard ?? "(nothing recognised)"}
-            </span>
-            <AttemptAudio id={a.id} />
+            {a.heard !== null || !a.timing ? (
+              <span lang={a.heard === null ? undefined : lang} className="min-w-0 flex-1 truncate text-ink-2">
+                {a.heard ?? (inTurns() ? "Recording" : "(nothing recognised)")}
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1 text-ink-2">
+                {seconds(a.timing.speech_ms)} of speech, {a.timing.pauses} pause{a.timing.pauses === 1 ? "" : "s"}
+              </span>
+            )}
+            {!usesLocalCopy() ? (
+              <AttemptAudio id={a.id} />
+            ) : a.audio === "here" ? (
+              <OwnRecording id={a.id} clipId={clipId} />
+            ) : a.audio === "elsewhere" ? (
+              <span className="text-xs text-ink-3">Recorded on another device</span>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -507,7 +628,81 @@ function Attempts({ lang, attempts }: { lang: string; attempts: ShadowAttempt[] 
 
 function AttemptAudio({ id }: { id: number }) {
   const src = useMediaUrl(attemptAudio(id));
-  return src ? <audio controls preload="none" src={src} className="h-8 max-w-full" /> : null;
+  const [missing, setMissing] = useState(false);
+  if (missing) return <span className="text-xs text-ink-3">Recorded on another device</span>;
+  return src ? <audio controls preload="metadata" src={src} onError={() => setMissing(true)} className="h-8 max-w-full" /> : null;
+}
+
+/** A recording kept on this phone: read when you play it, and deleted without touching its score. */
+function OwnRecording({ id, clipId }: { id: number; clipId: number }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const qc = useQueryClient();
+  useEffect(() => () => void (src && URL.revokeObjectURL(src)), [src]);
+  const load = useMutation({ mutationFn: () => api.shadowRecording(id), onSuccess: (audio) => setSrc(URL.createObjectURL(audio)) });
+  const remove = useMutation({
+    mutationFn: () => api.shadowDeleteRecording(id),
+    onSuccess: () => {
+      for (const key of [["shadow-clip", clipId], ["shadow-room"], ["shadow-clips"]]) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+  const error = load.error ?? remove.error;
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {src ? (
+        <audio controls autoPlay src={src} className="h-12 max-w-full" aria-label="Your recording" />
+      ) : (
+        <Button variant="ghost" disabled={load.isPending} onClick={() => load.mutate()}>
+          <Icon name="playSolid" size={18} /> Play
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        disabled={remove.isPending}
+        aria-label="Delete this recording"
+        onClick={() => {
+          if (window.confirm("Delete this recording? A score measured with it stays.")) remove.mutate();
+        }}
+      >
+        Delete
+      </Button>
+      {error && <span role="alert" className="text-xs text-red-200">{error.message}</span>}
+    </span>
+  );
+}
+
+const megabytes = (bytes: number) => (bytes < 100_000 ? "under 0.1 MB" : `${(bytes / 1_048_576).toFixed(1)} MB`);
+
+/** How much room this phone's recordings take, and a way to delete them all. */
+function RecordingRoom() {
+  const room = useQuery({ queryKey: ["shadow-room"], queryFn: api.shadowRoom });
+  const qc = useQueryClient();
+  const clear = useMutation({
+    mutationFn: api.shadowClearRecordings,
+    onSuccess: (data) => {
+      qc.setQueryData(["shadow-room"], data);
+      for (const key of [["shadow-clip"], ["shadow-clips"]]) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+  if (!room.data?.count) return null;
+  return (
+    <div className="mt-4 border-t border-white/8 pt-3 text-xs leading-relaxed text-ink-3">
+      <p>
+        {room.data.count} recording{room.data.count === 1 ? "" : "s"} on this phone, {megabytes(room.data.bytes)} of{" "}
+        {Math.round(room.data.limit / 1_048_576)} MB. When that's full, the oldest are deleted; scores stay.
+      </p>
+      <Button
+        variant="ghost"
+        className="mt-1"
+        disabled={clear.isPending}
+        onClick={() => {
+          if (window.confirm("Delete all your recordings on this phone? Your scores stay. This can't be undone.")) clear.mutate();
+        }}
+      >
+        Delete all recordings
+      </Button>
+      {clear.isError && <p role="alert" className="text-red-200">{clear.error.message}</p>}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------- shadowing a whole video or podcast episode
@@ -524,8 +719,8 @@ function sourcePicture(source: Pick<ShadowSource, "source" | "external_id" | "im
   return source.image;
 }
 
-/** Choose a video or podcast episode (one with a transcript) to shadow line by line. */
-function ShadowPicker({ lang, onPick, onCancel }: { lang: string; onPick: (itemId: number) => void; onCancel: () => void }) {
+/** Choose a video or podcast episode (one with a transcript), or a text on the phone, to shadow line by line. */
+function ShadowPicker({ lang, onPick, onCancel }: { lang: string; onPick: (media: Media) => void; onCancel: () => void }) {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
@@ -533,6 +728,12 @@ function ShadowPicker({ lang, onPick, onCancel }: { lang: string; onPick: (itemI
     return () => window.clearTimeout(timer);
   }, [query]);
   const sources = useShadowSources(lang, debounced);
+  const texts = useQuery({
+    queryKey: ["shadow-texts", lang, debounced],
+    queryFn: () => api.shadowTexts(lang, debounced),
+    enabled: usesLocalCopy(),
+    placeholderData: (previous) => previous,
+  });
   return (
     <Panel aria-labelledby="t-pick" className="flex min-w-0 flex-col gap-3">
       <PanelTitle
@@ -543,7 +744,7 @@ function ShadowPicker({ lang, onPick, onCancel }: { lang: string; onPick: (itemI
           </Button>
         }
       >
-        Shadow a video or podcast
+        {usesLocalCopy() ? "Choose what to shadow" : "Shadow a video or podcast"}
       </PanelTitle>
       <p className="-mt-2 text-sm text-ink-2">
         Pick something with a transcript. You'll hear it a line at a time, say each line after the speaker, and see which words
@@ -574,15 +775,48 @@ function ShadowPicker({ lang, onPick, onCancel }: { lang: string; onPick: (itemI
           {debounced ? "Nothing with a transcript matches that." : "Nothing with a transcript yet: open a video or episode with captions first."}
         </p>
       ) : (
-        <ul className="flex max-h-[68vh] flex-col gap-2 overflow-y-auto pr-1" aria-label="Videos and episodes to shadow">
+        <ul className={cx("flex flex-col gap-2", !texts.data?.length && "max-h-[68vh] overflow-y-auto pr-1")} aria-label="Videos and episodes to shadow">
           {sources.data.map((source) => (
             <li key={source.id}>
-              <SourceRow source={source} onPick={() => onPick(source.id)} />
+              <SourceRow source={source} onPick={() => onPick({ item: source.id })} />
             </li>
           ))}
         </ul>
       )}
+      {texts.data && texts.data.length > 0 && (
+        <section aria-labelledby="t-texts" className="flex flex-col gap-2">
+          <h3 id="t-texts" className="mt-2 text-sm font-semibold">
+            Texts on this phone
+          </h3>
+          <p className="-mt-1 text-xs text-ink-3">Read aloud a sentence at a time by the voice, for you to repeat.</p>
+          <ul className="flex flex-col gap-2">
+            {texts.data.map((text) => (
+              <li key={text.id}>
+                <TextRow text={text} onPick={() => onPick({ text: text.id })} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Panel>
+  );
+}
+
+function TextRow({ text, onPick }: { text: ShadowText; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.04] px-3 py-2 text-left transition hover:border-accent/40 hover:bg-white/[0.08]"
+    >
+      <Icon name="book" size={20} />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm leading-snug font-semibold">{text.title}</span>
+        <span className="mt-0.5 block truncate text-xs text-ink-3">
+          {[text.creator, text.shadowed ? `${text.shadowed} shadowed` : null].filter(Boolean).join(" · ") || "Text"}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -622,89 +856,151 @@ function SourceRow({ source, onPick }: { source: ShadowSource; onPick: () => voi
         </span>
       </span>
       <span aria-hidden="true" className="px-2 text-lg text-ink-3 group-hover:text-accent">
-        →
+        <Icon name="forward" size={18} />
       </span>
     </button>
   );
+}
+
+interface Line {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+  cue_id?: number;
 }
 
 /** A whole video or episode, a line at a time: hear it, say it, compare, next line. */
 function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: number; onChoose: () => void }) {
   const item = useContentItem(itemId);
   const transcript = useTranscript(itemId);
+  const lines = useMemo<Line[]>(
+    () =>
+      (transcript.data?.cues ?? [])
+        .filter((c) => c.text.trim() && c.end_ms > c.start_ms)
+        .map((c) => ({ text: c.text, start_ms: c.start_ms, end_ms: c.end_ms, cue_id: c.id })),
+    [transcript.data],
+  );
+  const error = item.error ?? transcript.error;
+  if (error) return <CannotOpen message={error.message} onChoose={onChoose} />;
+  if (!transcript.data) return <Skeleton className="h-96 rounded-[20px]" />;
+  if (!lines.length) return <CannotOpen message="This one has no transcript lines to shadow." onChoose={onChoose} />;
+  if (!item.data) return <Skeleton className="h-96 rounded-[20px]" />;
+  return (
+    <LineSession
+      lang={lang}
+      itemId={itemId}
+      title={item.data.title}
+      lines={lines}
+      media={{ source: item.data.source, external_id: item.data.external_id, type: item.data.type }}
+      onChoose={onChoose}
+    />
+  );
+}
+
+/** A text on the phone, a sentence at a time, read aloud by the voice. */
+function TextSession({ lang, itemId, onChoose }: { lang: string; itemId: number; onChoose: () => void }) {
+  const text = useQuery({ queryKey: ["shadow-text", itemId], queryFn: () => api.shadowText(itemId), staleTime: 60_000 });
+  const lines = useMemo<Line[]>(() => (text.data?.lines ?? []).map((line) => ({ text: line, start_ms: 0, end_ms: 0 })), [text.data]);
+  if (text.isError) return <CannotOpen message={text.error.message} onChoose={onChoose} />;
+  if (!text.data) return <Skeleton className="h-96 rounded-[20px]" />;
+  return (
+    <LineSession
+      lang={lang}
+      itemId={itemId}
+      title={text.data.title}
+      lines={lines}
+      media={null}
+      note={text.data.more ? `The first ${lines.length} sentences.` : undefined}
+      onChoose={onChoose}
+    />
+  );
+}
+
+function CannotOpen({ message, onChoose }: { message: string; onChoose: () => void }) {
+  return (
+    <Panel role="alert">
+      <p className="text-sm text-ink-2">{message}</p>
+      <Button className="mt-3" onClick={onChoose}>
+        Choose another
+      </Button>
+    </Panel>
+  );
+}
+
+function LineSession({
+  lang,
+  itemId,
+  title,
+  lines,
+  media,
+  note,
+  onChoose,
+}: {
+  lang: string;
+  itemId: number;
+  title: string;
+  lines: Line[];
+  media: { source: string; external_id: string | null; type: string } | null;
+  note?: string;
+  onChoose: () => void;
+}) {
   const progress = useShadowItemProgress(itemId);
   const qc = useQueryClient();
   const engaged = useEngagement(120_000);
-  useTracker({ lang, activity: "shadowing", label: "Shadowing", active: Boolean(item.data) && engaged });
-  const cues = useMemo(() => (transcript.data?.cues ?? []).filter((c) => c.text.trim() && c.end_ms > c.start_ms), [transcript.data]);
-  const byCue = useMemo(() => new Map((progress.data ?? []).map((p) => [p.start_ms, p])), [progress.data]);
+  useTracker({ lang, activity: "shadowing", label: "Shadowing", active: engaged });
+  // a video's line is known by its time, a text's by its words
+  const keyOf = (line: { text?: string; start_ms: number }) => (media ? line.start_ms : (line.text ?? ""));
+  const byLine = new Map<string | number, ShadowLineProgress>((progress.data ?? []).map((p) => [keyOf(p), p]));
+  const bestOf = (line: Line) => byLine.get(keyOf(line))?.best ?? null;
   const [index, setIndex] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
 
   // start at the first line you haven't said well yet
+  const known = progress.data !== undefined || progress.isError;
   useEffect(() => {
-    if (index !== null || !cues.length || !progress.data) return;
-    const next = cues.findIndex((c) => (byCue.get(c.start_ms)?.best ?? 0) < 0.8);
+    if (index !== null || !known) return;
+    const next = lines.findIndex((line) => (bestOf(line) ?? 0) < 0.8);
     setIndex(next < 0 ? 0 : next);
-  }, [cues, progress.data, byCue, index]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, known, index]);
   useEffect(() => {
     list.current?.querySelector(`[data-line="${index}"]`)?.scrollIntoView({ block: "nearest" });
   }, [index]);
 
-  if (item.isError || transcript.isError) {
-    return (
-      <Panel role="alert">
-        Couldn't open it: {(item.error ?? transcript.error)?.message}{" "}
-        <Button variant="ghost" onClick={onChoose}>
-          Choose another
-        </Button>
-      </Panel>
-    );
-  }
-  if (!item.data || !transcript.data || index === null) {
-    if (transcript.data && cues.length === 0) {
-      return (
-        <Panel>
-          <p className="text-sm text-ink-2">This one has no transcript lines to shadow.</p>
-          <Button className="mt-3" onClick={onChoose}>
-            Choose another
-          </Button>
-        </Panel>
-      );
-    }
-    return <Skeleton className="h-96 rounded-[20px]" />;
-  }
+  const current = index === null ? undefined : lines[Math.min(index, lines.length - 1)];
+  if (index === null || !current) return <Skeleton className="h-96 rounded-[20px]" />;
 
-  const cue = cues[index];
-  const line = byCue.get(cue.start_ms);
-  const done = cues.filter((c) => (byCue.get(c.start_ms)?.best ?? 0) >= 0.8).length;
+  const line = byLine.get(keyOf(current));
+  const done = lines.filter((l) => (bestOf(l) ?? 0) >= 0.8).length;
   const clip: ShadowClip = {
     id: line?.clip_id ?? 0,
     language: lang,
     content_item_id: itemId,
-    cue_id: cue.id,
-    start_ms: cue.start_ms,
-    end_ms: cue.end_ms,
-    text: cue.text,
-    reference_kind: "media",
+    cue_id: current.cue_id ?? null,
+    start_ms: current.start_ms,
+    end_ms: current.end_ms,
+    text: current.text,
+    reference_kind: media ? "media" : "tts",
     favorite: false,
     practice_count: line?.attempts ?? 0,
     created_at: "",
-    item_title: item.data.title,
-    item_source: item.data.source,
-    external_id: item.data.external_id,
-    item_type: item.data.type,
+    item_title: title,
+    item_source: media?.source ?? null,
+    external_id: media?.external_id ?? null,
+    item_type: media?.type ?? null,
     best: line?.best ?? null,
     last_practised: null,
   };
   // the clip for this line is made the first time you record it (one per line, kept in "Your clips")
   const resolveClipId = async () => {
     if (line) return line.clip_id;
-    const made = await api.shadowCreate({ lang, text: cue.text, content_item_id: itemId, cue_id: cue.id, start_ms: cue.start_ms, end_ms: cue.end_ms });
+    const made = await api.shadowCreate({
+      lang, text: current.text, content_item_id: itemId, cue_id: current.cue_id, start_ms: current.start_ms, end_ms: current.end_ms,
+    });
     void qc.invalidateQueries({ queryKey: ["shadow-item", itemId] });
     return made.id;
   };
-  const go = (to: number) => setIndex(Math.max(0, Math.min(cues.length - 1, to)));
+  const go = (to: number) => setIndex(Math.max(0, Math.min(lines.length - 1, to)));
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -712,10 +1008,10 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-xs text-ink-3">
-              Shadowing “{item.data.title}” · line {index + 1} of {cues.length}
+              Shadowing “{title}” · line {index + 1} of {lines.length}
             </p>
             <p lang={lang} className="mt-1 text-xl leading-relaxed font-semibold md:text-2xl">
-              {cue.text}
+              {current.text}
             </p>
           </div>
           <Button variant="ghost" onClick={onChoose}>
@@ -723,14 +1019,14 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
           </Button>
         </div>
         <div className="mt-3">
-          <ProgressBar value={cues.length ? done / cues.length : 0} label={`${done} of ${cues.length} lines said well`} />
+          <ProgressBar value={lines.length ? done / lines.length : 0} label={`${done} of ${lines.length} lines said well`} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button onClick={() => go(index - 1)} disabled={index === 0}>
-            ← Previous line
+            <Icon name="prev" size={18} /> Previous line
           </Button>
-          <Button variant={line && line.attempts > 0 ? "primary" : "secondary"} onClick={() => go(index + 1)} disabled={index >= cues.length - 1}>
-            Next line →
+          <Button variant={line && line.attempts > 0 ? "primary" : "secondary"} onClick={() => go(index + 1)} disabled={index >= lines.length - 1}>
+            Next line <Icon name="next" size={18} />
           </Button>
           {line?.best != null && <Chip tone={line.best >= 0.8 ? "good" : "accent"}>best {Math.round(line.best * 100)}%</Chip>}
         </div>
@@ -738,9 +1034,10 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
       <Practice lang={lang} clip={clip} resolveClipId={resolveClipId} />
       <Panel aria-labelledby="t-lines" className="p-3">
         <PanelTitle id="t-lines">All lines</PanelTitle>
+        {note && <p className="mb-2 text-xs text-ink-3">{note}</p>}
         <ol ref={list} className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto">
-          {cues.map((c, n) => (
-            <LineRow key={c.id} lang={lang} cue={c} n={n} active={n === index} best={byCue.get(c.start_ms)?.best ?? null} onPick={() => go(n)} />
+          {lines.map((l, n) => (
+            <LineRow key={n} lang={lang} text={l.text} n={n} active={n === index} best={bestOf(l)} onPick={() => go(n)} />
           ))}
         </ol>
       </Panel>
@@ -748,18 +1045,18 @@ function ShadowSession({ lang, itemId, onChoose }: { lang: string; itemId: numbe
   );
 }
 
-function LineRow({ lang, cue, n, active, best, onPick }: { lang: string; cue: TranscriptCue; n: number; active: boolean; best: number | null; onPick: () => void }) {
+function LineRow({ lang, text, n, active, best, onPick }: { lang: string; text: string; n: number; active: boolean; best: number | null; onPick: () => void }) {
   return (
     <li data-line={n}>
       <button
         type="button"
         onClick={onPick}
         aria-current={active}
-        className={cx("flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition", active ? "bg-accent/15" : "hover:bg-white/6")}
+        className={cx("flex min-h-12 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition", active ? "bg-accent/15" : "hover:bg-white/6")}
       >
         <span className="w-7 shrink-0 text-right text-xs text-ink-3 tabular-nums">{n + 1}</span>
         <span lang={lang} className={cx("min-w-0 flex-1", active ? "text-ink" : "text-ink-2")}>
-          {cue.text}
+          {text}
         </span>
         {best !== null && (
           <span className={cx("shrink-0 text-xs font-semibold tabular-nums", best >= 0.8 ? "text-good" : "text-warn")}>{Math.round(best * 100)}%</span>

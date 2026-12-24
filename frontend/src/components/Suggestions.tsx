@@ -1,3 +1,4 @@
+import { EmptyMark } from "./EmptyMark";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -80,7 +81,7 @@ const LEVELS: { id: LevelFilter | undefined; label: string; hint: string }[] = [
 /** Easy / Just right / Hard: which suggestions the grid shows. */
 function LevelFilterBar({ value, onChange }: { value: LevelFilter | undefined; onChange: (v: LevelFilter | undefined) => void }) {
   return (
-    <div role="group" aria-label="Filter by level" className="flex flex-wrap gap-1.5 px-1 phone:gap-2 phone:px-0">
+    <div role="group" aria-label="Filter by level" className="chip-row flex flex-wrap gap-1.5 px-1">
       {LEVELS.map((level) => (
         <button
           key={level.label}
@@ -89,7 +90,7 @@ function LevelFilterBar({ value, onChange }: { value: LevelFilter | undefined; o
           aria-pressed={value === level.id}
           onClick={() => onChange(level.id)}
           className={cx(
-            "min-h-8 rounded-full border px-3 text-xs font-semibold transition phone:min-h-9 phone:rounded-lg phone:px-3.5 phone:text-sm phone:font-medium",
+            "min-h-8 rounded-full border px-3 text-xs font-semibold transition",
             value === level.id ? "border-accent/60 bg-accent/18 text-accent" : "border-white/12 text-ink-2 hover:bg-white/8",
           )}
         >
@@ -142,7 +143,7 @@ export function SuggestionGrid({ lang, shelf }: { lang: string; shelf: FeedShelf
       {!feed.isPending && total === 0 && !level && shelf === "listen" && (
         <p className="px-1 text-sm text-ink-3">
           {usesLocalCopy()
-            ? "The episodes of the shows you follow are under Shows. The phone can't work out an episode's level on its own yet, so none are suggested here."
+            ? "No episodes to suggest right now. New ones from the shows you follow show up here."
             : "No episodes to suggest yet: the episodes of the shows you follow show up here once their level is worked out."}
         </p>
       )}
@@ -232,7 +233,8 @@ function FeedEnd({
     );
   }
   return (
-    <div className={cx("rounded-2xl border border-white/10 bg-white/[0.035] p-5", count === 0 && "py-10 text-center")}>
+    <div className={cx("rounded-2xl border border-white/10 bg-white/[0.035] p-5", count === 0 && "py-10 text-center phone:border-0 phone:bg-transparent")}>
+      {count === 0 && <EmptyMark icon={shelf === "watch" ? "play" : "book"} />}
       <p className="font-semibold">
         {count === 0 ? `No ${noun} to suggest yet` : `That's all ${count} suggested ${noun} for now`}
       </p>
@@ -316,7 +318,7 @@ export function SuggestionRow({
           )}
           {to && (
             <Link to={to} className="ml-1 inline-flex min-h-9 items-center rounded-full px-3 text-sm font-semibold text-accent hover:bg-accent/10">
-              See all →
+              See all
             </Link>
           )}
         </div>

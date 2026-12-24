@@ -8,6 +8,7 @@ phone, a shared folder or a sync file.
   from its site, and it joins the suggestions here too. (A video found there is measured with this computer's own finds.)
 * A difficulty rating, or a level or exam set on the phone: what's "just right" and the best guess of your level are
   worked out again here, where the words of everything you watched are.
+* Work a phone asks for, and corrections to manga text (docs/PEERS.md, phase F).
 """
 
 from __future__ import annotations
@@ -35,7 +36,25 @@ def after_receive(cfg: AppConfig, engine: Engine, entries: Iterable[dict[str, An
         out["reading"] = read_arrived_articles(engine)
     if _says_how_it_felt(entries):
         reestimate_levels(cfg, engine)
+    if "manga_corrections" in entities:
+        out["corrected"] = apply_manga_corrections(engine)
+    if entities & {"work_requests", "work_claims"}:
+        from app.services import work_requests
+
+        work_requests.tick(cfg, engine)
     return out
+
+
+def apply_manga_corrections(engine: Engine) -> int:
+    """Put text corrected on another device over the volumes here, and have them analysed again."""
+    from app.jobs.runner import enqueue
+    from app.services import manga
+
+    with engine.begin() as conn:
+        changed = manga.apply_corrections(conn)
+        for item_id in changed:
+            enqueue(conn, "analyze_content", {"item_id": item_id}, dedupe=False)
+    return len(changed)
 
 
 def _says_how_it_felt(entries: list[dict[str, Any]]) -> bool:

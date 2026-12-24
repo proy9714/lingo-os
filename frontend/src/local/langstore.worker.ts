@@ -7,12 +7,16 @@
 // dictionary is deleting its file, at once, and a new copy is imported into a new file that replaces the old one only
 // once it's complete (lookups carry on from the old one meanwhile). A file cut off halfway (the app closed) is
 // deleted the next time the store opens.
+//
+// One more file, "/texts.db", holds the texts of the books added on the phone and the index to search in all its texts
+// (textstore.ts).
 import sqlite3InitModule, { type SAHPoolUtil, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 
 import { LANGUAGE_CATALOG } from "../generated/languages.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
 import { importDictionary, listDictionaries, lookupWord, type InstalledDictionary, type LookupResult } from "./dictionary.ts";
 import { fromOo1 } from "./sqlite.ts";
+import { TextStore, TEXTS_SCHEMA, type PagedChunk, type SearchRequest } from "./textstore.ts";
 import { entries, type ZipEntry } from "./zip.ts";
 
 // the computer's own schema for dictionaries.db, carried in the app
@@ -23,7 +27,15 @@ export type Request =
   | { id: number; op: "lookup"; lang: string; forms: string[]; reading: string }
   | { id: number; op: "install"; lang: string; source: string; bytes: ArrayBuffer }
   | { id: number; op: "list" }
-  | { id: number; op: "remove"; lang: string };
+  | { id: number; op: "remove"; lang: string }
+  | { id: number; op: "texts"; ask: TextsAsk };
+
+export type TextsAsk =
+  | { do: "list" }
+  | { do: "put"; gid: string; version: string; kept: boolean; chunks: PagedChunk[] }
+  | { do: "read"; gid: string }
+  | { do: "drop"; gids: string[] }
+  | { do: "search"; request: SearchRequest };
 
 export type Reply =
   | { id: number; ok: true; result: unknown }
@@ -34,7 +46,8 @@ export type Reply =
 const scope = self as unknown as { postMessage(reply: Reply): void; onmessage: ((event: MessageEvent<Request>) => void) | null };
 
 const FILE = /^\/([a-z]{2,3})\.(\d+)\.db$/;
-const SLOTS = LANGUAGE_CATALOG.length * 2 + 6; // a file per language, room for journals and one import
+const TEXTS = "/texts.db";
+const SLOTS = LANGUAGE_CATALOG.length * 2 + 8; // a file per language, the texts, room for journals and one import
 
 interface Store {
   sqlite3: Sqlite3Static;
@@ -97,7 +110,7 @@ function open(): Promise<Store> {
         discard(store, name, db);
       }
     }
-    for (const name of names) if (!FILE.test(name) && !name.endsWith("-journal")) pool.unlink(name); // not this store's
+    for (const name of names) if (!FILE.test(name) && name !== TEXTS && !name.endsWith("-journal")) pool.unlink(name); // not this store's
     return store;
   })();
   opened.catch(() => (opened = null)); // another tab may hold the store: try again next time
@@ -141,6 +154,38 @@ async function install(store: Store, request: Extract<Request, { op: "install" }
   }
 }
 
+let texts: TextStore | null = null;
+
+function openTexts(store: Store): TextStore {
+  if (texts) return texts;
+  const start = () => {
+    const db = new LocalDb(fromOo1(store.sqlite3, new store.pool.OpfsSAHPoolDb(TEXTS)));
+    db.exec("PRAGMA cache_size = -4096");
+    migrate(db, TEXTS_SCHEMA);
+    return new TextStore(db);
+  };
+  try {
+    texts = start();
+  } catch {
+    // damaged: begun again. The books' texts come back from their files, the rest from your data
+    discard(store, TEXTS);
+    texts = start();
+  }
+  return texts;
+}
+
+async function onTexts(store: Store, ask: TextsAsk): Promise<unknown> {
+  const here = openTexts(store);
+  switch (ask.do) {
+    case "list": return here.list();
+    case "read": return here.read(ask.gid);
+    case "drop": return here.drop(ask.gids);
+    case "search": return here.search(ask.request);
+    case "put": return here.put(ask.gid, ask.version, ask.kept, ask.chunks, () => new Promise((resolve) => setTimeout(resolve, 0)));
+  }
+}
+let onText: Promise<unknown> = Promise.resolve(); // one thing at a time with the texts
+
 // one import at a time; lookups carry on meanwhile
 let installing: Promise<unknown> = Promise.resolve();
 
@@ -164,6 +209,11 @@ async function handle(request: Request): Promise<unknown> {
     case "install": {
       const run = installing.then(() => install(store, request));
       installing = run.catch(() => undefined);
+      return run;
+    }
+    case "texts": {
+      const run = onText.then(() => onTexts(store, request.ask));
+      onText = run.catch(() => undefined);
       return run;
     }
   }

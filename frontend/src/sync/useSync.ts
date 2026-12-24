@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { mediaUrl } from "../api/client";
+import { mediaUrl, usesLocalCopy } from "../api/client";
 import { flush, pending } from "./outbox";
 import { checkReachability, isNativeApp, refreshHubs, remoteConfig, usedAlone, useSyncState } from "./remote";
 
@@ -69,9 +69,9 @@ export function usePhoneSync() {
 
 /** An image or audio address usable on both devices (the phone fetches it through the encrypted channel). */
 export function useMediaUrl(path: string): string | undefined {
-  const [url, setUrl] = useState<string | undefined>(remoteConfig() ? undefined : path);
+  const [url, setUrl] = useState<string | undefined>(remoteConfig() || usesLocalCopy() ? undefined : path);
   useEffect(() => {
-    if (!remoteConfig()) {
+    if (!remoteConfig() && !usesLocalCopy()) {
       setUrl(path);
       return;
     }

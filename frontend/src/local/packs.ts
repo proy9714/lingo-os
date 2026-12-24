@@ -88,6 +88,12 @@ export function wordSubjects(db: LocalDb, lang: string): WordsRead {
   return found;
 }
 
+/** The computer's level scores again, after the phone worked its own out anew. */
+export function reapplyScores(db: LocalDb, lang: string): void {
+  const body = pack<Suggestions>(db, "suggestions", lang);
+  if (body) applyScores(db, body);
+}
+
 /** Every item's level score as the computer worked it out, so the library shows each item's level as it does there. */
 function applyScores(db: LocalDb, body: Suggestions): void {
   const at = Object.fromEntries(body.columns.map((c, i) => [c, i]));
@@ -99,19 +105,25 @@ function applyScores(db: LocalDb, body: Suggestions): void {
         "INSERT INTO content_scores (content_item_id, profile_version, coverage, expected_unknown, unknown_density, i1_score, band, estimated) " +
           "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(content_item_id) DO UPDATE SET profile_version = excluded.profile_version, " +
           "coverage = excluded.coverage, expected_unknown = excluded.expected_unknown, unknown_density = excluded.unknown_density, " +
-          "i1_score = excluded.i1_score, band = excluded.band, estimated = excluded.estimated",
+          "i1_score = excluded.i1_score, band = excluded.band, estimated = excluded.estimated " +
+          "WHERE excluded.estimated = 0 OR content_scores.estimated = 1", // what the phone measured stands before a guess
         [id, row[at.profile_version], row[at.coverage], row[at.expected_unknown], row[at.unknown_density], row[at.i1_score], row[at.band], row[at.estimated]],
       );
     }
   });
 }
 
-/** A word's frequency rank (1 = commonest) from the frequency list, or null if it isn't in it (or there's no list). */
+/** A word's frequency rank (1 = commonest) from the frequency list, or null if it isn't in it (or there's no list).
+ * The lists write German ß as ss, and Korean verbs by their stem alone (먹 for 먹다), as
+ * backend/app/languages/frequency.py reads them. */
 export function rankOf(db: LocalDb, lang: string, ...forms: string[]): number | null {
   const words = pack<{ words: string[] }>(db, "ranks", lang);
   if (!words) return null;
   const ranks = rankMap(words.words);
-  const found = forms.filter(Boolean).map((f) => ranks.get(f.toLowerCase())).filter((r): r is number => r !== undefined);
+  const found = forms.filter(Boolean).map((f) => {
+    const key = f.toLowerCase().replaceAll("ß", "ss");
+    return ranks.get(key) ?? (lang === "ko" && key.length > 1 && key.endsWith("다") ? ranks.get(key.slice(0, -1)) : undefined);
+  }).filter((r): r is number => r !== undefined);
   return found.length ? Math.min(...found) : null;
 }
 

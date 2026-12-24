@@ -8,7 +8,7 @@ import { TextToSpeech } from "@capacitor-community/text-to-speech";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { mediaUrl } from "../api/client";
-import { isNativeApp } from "../sync/remote";
+import { isNativeApp, usedAlone } from "../sync/remote";
 
 export const LOCALES: Record<string, string> = {
   zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar-SA", fr: "fr-FR", bn: "bn-BD", pt: "pt-BR",
@@ -59,7 +59,7 @@ export function speak(text: string, lang: string, rate = 0.9, onEnd?: () => void
     return;
   }
   void (async () => {
-    if (engine === "neural" && (await playNeural(text, lang, rate, mine, done, voice))) return;
+    if (engine === "neural" && !usedAlone() && (await playNeural(text, lang, rate, mine, done, voice))) return;
     if (mine !== turn) return;
     await speakOnDevice(text, lang, rate, mine, done);
   })();
@@ -198,6 +198,9 @@ function recognitionClass(): (new () => RecognitionLike) | null {
 // In the Android app the WebView has no recogniser: Android's own one is used through a plugin.
 export const canRecognize = () => isNativeApp() || recognitionClass() !== null;
 
+const LISTEN_MS = 60_000; // one turn on the phone
+const NOTHING_HEARD = "Nothing was recognised. Speak a little louder, and check the internet connection or the language in Android's speech settings.";
+
 /**
  * Speech to text with the browser's recogniser. In Chrome and Edge the audio is sent to the browser maker's speech
  * service, so the UI says so next to the microphone.
@@ -233,8 +236,17 @@ export function useSpeechInput(lang: string) {
       }
       await SpeechRecognition.removeAllListeners();
       let latest = "";
+      let heardAt = 0;
+      let stoppedAt = 0; // the microphone closed: what was said last is still being worked out
+      let over = false;
+      const begunAt = Date.now();
       const finish = () => {
+        if (over) return;
+        over = true;
+        window.clearInterval(watch);
+        native.current = null;
         collected.current = latest.trim();
+        if (!collected.current) setError(NOTHING_HEARD);
         setFinalText(collected.current);
         setInterim("");
         setListening(false);
@@ -243,16 +255,42 @@ export function useSpeechInput(lang: string) {
         void SpeechRecognition.removeAllListeners();
       };
       await SpeechRecognition.addListener("partialResults", (data) => {
-        latest = data.matches?.[0] ?? latest;
+        latest = data.matches?.[0] || latest;
+        heardAt = Date.now();
         setInterim(latest);
       });
       await SpeechRecognition.addListener("listeningState", (data) => {
-        if (data.status === "stopped") finish();
+        if (data.status === "stopped") stoppedAt ||= Date.now();
       });
-      native.current = { stop: () => SpeechRecognition.stop(), cleanup: () => void SpeechRecognition.removeAllListeners() };
+      // The plugin tells neither when recognition fails nor when it's stopped by hand, and its last words come after
+      // the microphone closed: so it's asked now and then, and finished once nothing more arrives.
+      let watch = 0;
+      const close = () => {
+        stoppedAt ||= Date.now();
+        void SpeechRecognition.stop().catch(() => undefined); // (its answer never comes)
+      };
+      native.current = {
+        stop: () => Promise.resolve(close()),
+        cleanup: () => {
+          over = true;
+          window.clearInterval(watch);
+          close();
+          void SpeechRecognition.removeAllListeners();
+        },
+      };
       setListening(true);
       await SpeechRecognition.start({ language: LOCALES[lang] ?? lang, partialResults: true, popup: false, maxResults: 1 });
+      if (over) return;
+      watch = window.setInterval(() => {
+        const now = Date.now();
+        if (stoppedAt) {
+          const late = heardAt > stoppedAt ? now - heardAt > 400 : now - stoppedAt > 1800;
+          if (late) finish();
+        } else if (now - begunAt > LISTEN_MS) close();
+        else void SpeechRecognition.isListening().then(({ listening: on }) => !on && now - begunAt > 1000 && (stoppedAt ||= Date.now()), () => undefined);
+      }, 200);
     } catch (e) {
+      native.current = null;
       setListening(false);
       setError(`Speech recognition: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -307,7 +345,7 @@ export function useSpeechInput(lang: string) {
       new Promise<string>((resolve) => {
         if (native.current && listening) {
           finished.current = resolve;
-          void native.current.stop().catch(() => resolve(collected.current));
+          void native.current.stop();
           return;
         }
         if (!recognizer.current || !listening) {
@@ -350,7 +388,11 @@ export function useRecorder() {
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch {
-      setError("The microphone isn't available. Allow it for this page and try again.");
+      setError(
+        isNativeApp()
+          ? "The microphone isn't available. Allow it for Lingo OS in Android's settings (Apps, Lingo OS, Permissions), and check that no other app is using it."
+          : "The microphone isn't available. Allow it for this page and try again.",
+      );
       return false;
     }
     const type = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));

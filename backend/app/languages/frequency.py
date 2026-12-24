@@ -19,10 +19,18 @@ def _ranks(lang: str) -> dict[str, int]:
     return {word: index + 1 for index, word in enumerate(top_words(lang))}
 
 
+def key(word: str) -> str:
+    """A word as the lists write it: in lower case, and German ß as ss (gross, heissen)."""
+    return word.lower().replace("ß", "ss")
+
+
 def rank_of(lang: str, *forms: str) -> int | None:
     """Best (lowest) rank among the given forms, or None if none is in the top list."""
     ranks = _ranks(lang)
-    found = [ranks[f.lower()] for f in forms if f and f.lower() in ranks]
+    keys = [key(f) for f in forms if f]
+    if lang == "ko":  # the Korean list has verbs by their stem alone: 먹 for 먹다
+        keys = [k if k in ranks or len(k) < 2 or not k.endswith("다") else k[:-1] for k in keys]
+    found = [ranks[k] for k in keys if k in ranks]
     return min(found) if found else None
 
 

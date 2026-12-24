@@ -12,6 +12,7 @@ import zipfile
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote
 from xml.etree import ElementTree
 
 BLOCK_TAGS = {"p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "br", "tr", "section", "article", "dd", "dt"}
@@ -107,6 +108,57 @@ def html_to_section(markup: str) -> Section:
     return Section(collector.heading, collector.paragraphs)
 
 
+LOCKED = ("this file is copy-protected (DRM), so it can only be opened in the app it was bought for: "
+          "Lingo OS reads books without protection")
+# scrambled fonts are listed as "encrypted" too, in books anyone can read
+FONT_SCRAMBLING = {"http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"}
+
+
+def _locked(archive: zipfile.ZipFile) -> bool:
+    """Whether a shop's copy protection covers the text itself."""
+    names = set(archive.namelist())
+    if names & {"META-INF/license.lcpl", "META-INF/sinf.xml"}:
+        return True
+    if "META-INF/encryption.xml" not in names:
+        return False
+    try:
+        listed = ElementTree.fromstring(archive.read("META-INF/encryption.xml"))
+    except ElementTree.ParseError:
+        return False
+    return any(e.tag.endswith("}EncryptionMethod") and e.get("Algorithm") not in FONT_SCRAMBLING for e in listed.iter())
+
+
+def _file_in(archive: zipfile.ZipFile, base: str, href: str) -> str | None:
+    """The zip's name for a file the package lists (spaces and other letters may be written as %20)."""
+    name = posixpath.normpath(posixpath.join(base, href.split("#")[0]))
+    names = set(archive.namelist())
+    return next((n for n in (name, unquote(name)) if n in names), None)
+
+
+COVERS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp"}
+
+
+def epub_cover(path: Path) -> tuple[bytes, str] | None:
+    """The book's cover picture and its type, if it names one. (SVG is left out: it can carry scripts.)"""
+    opf_ns = "{http://www.idpf.org/2007/opf}"
+    try:
+        with zipfile.ZipFile(path) as archive:
+            container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+            opf_path = next(e.attrib["full-path"] for e in container.iter() if e.tag.endswith("}rootfile"))
+            opf = ElementTree.fromstring(archive.read(opf_path))
+            named = next((m.get("content") for m in opf.iter(f"{opf_ns}meta") if m.get("name") == "cover"), None)
+            items = list(opf.iter(f"{opf_ns}item"))
+            wanted = [i for i in items if "cover-image" in (i.get("properties") or "").split()] + [i for i in items if named and i.get("id") == named]
+            item = wanted[0] if wanted else None
+            name = _file_in(archive, posixpath.dirname(opf_path), item.get("href", "")) if item is not None else None
+            kind = COVERS.get(posixpath.splitext(name)[1].lower()) if name else None
+            if not name or not kind or archive.getinfo(name).file_size > 10 * 1024 * 1024:
+                return None
+            return archive.read(name), kind
+    except (OSError, zipfile.BadZipFile, KeyError, StopIteration, ElementTree.ParseError):
+        return None
+
+
 def parse_epub(path: Path) -> Document:
     ns = {"c": "urn:oasis:names:tc:opendocument:xmlns:container", "opf": "http://www.idpf.org/2007/opf", "dc": "http://purl.org/dc/elements/1.1/"}
     try:
@@ -114,6 +166,8 @@ def parse_epub(path: Path) -> Document:
     except zipfile.BadZipFile as exc:
         raise DocumentError("not a valid EPUB file") from exc
     with archive:
+        if _locked(archive):
+            raise DocumentError(LOCKED)
         try:
             container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
             opf_path = container.find(".//c:rootfile", ns).attrib["full-path"]  # type: ignore[union-attr]
@@ -134,17 +188,19 @@ def parse_epub(path: Path) -> Document:
             href = manifest.get(ref.attrib.get("idref", ""))
             if not href:
                 continue
-            name = posixpath.normpath(posixpath.join(base, href.split("#")[0]))
-            try:
-                markup = archive.read(name).decode("utf-8", errors="replace")
-            except KeyError:
+            name = _file_in(archive, base, href)
+            if not name:
                 continue
+            markup = archive.read(name).decode("utf-8", errors="replace")
             section = html_to_section(markup)
             if section.paragraphs:
                 sections.append(section)
     if not sections:
         raise DocumentError("no readable text found in this EPUB")
     return Document(title, author, language, sections)
+
+
+NO_SPACES = "\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef"  # kana, kanji and their punctuation
 
 
 def parse_pdf(path: Path) -> Document:
@@ -160,6 +216,7 @@ def parse_pdf(path: Path) -> Document:
     for number, page in enumerate(reader.pages, start=1):
         raw = page.extract_text() or ""
         raw = re.sub(r"(\w)-\n(\w)", r"\1\2", raw)  # re-join words hyphenated across lines
+        raw = re.sub(rf"(?<=[{NO_SPACES}])[ \t]*\n[ \t]*(?=[{NO_SPACES}])", "", raw)  # Japanese and Chinese lines join directly
         blocks = [re.sub(r"\s*\n\s*", " ", b).strip() for b in re.split(r"\n\s*\n", raw)]
         paragraphs = [p for b in blocks if b for p in _split_long(b)]
         if paragraphs:

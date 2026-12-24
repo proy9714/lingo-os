@@ -115,6 +115,29 @@ def test_articles_from_one_site_do_not_fill_the_read_feed(client) -> None:
     assert [i["site"] for i in items[8:]] == ["tagesschau"] * 4  # then the cap gives way: nothing is held back
 
 
+def test_news_takes_at_most_a_third_of_the_read_feed_while_other_reading_waits(client) -> None:
+    papers = ["DW Nachrichten", "tagesschau", "BBC Mundo", "Le Monde", "ANSA", "Digi24"]
+    with client.app.state.engine.begin() as conn:
+        for n in range(24):
+            _item(conn, f"Bericht {chr(97 + n) * 3}", papers[n % 6], kind="article", site=papers[n % 6], score=0.95 - n / 1000)
+        for n in range(12):
+            _item(conn, f"Entdeckung {chr(97 + n) * 3}", f"Magazin {n % 5}", kind="article", site=f"Magazin {n % 5}", score=0.5, band="too_hard" if n % 3 == 0 else "i_plus_1")
+    items = client.get("/api/feed", params={"lang": "de", "shelf": "read", "limit": 36}).json()["items"]
+    news = [i["format"] == "news" for i in items]
+    assert len(items) == 36 and sum(news) == 24  # nothing is dropped
+    last_other = max(n for n, is_news in enumerate(news) if not is_news)
+    assert all(sum(news[start : start + variety.NEWS_WINDOW]) <= variety.NEWS_CAP for start in range(last_other - variety.NEWS_WINDOW + 2))
+    assert variety.space_news([{"id": 1, "type": "article", "format": "news"}] * 20) == [{"id": 1, "type": "article", "format": "news"}] * 20
+
+
+def test_newspapers_are_known_from_the_sources_list() -> None:
+    def fmt(site: str, kind: str = "article") -> str | None:
+        return variety.classify({"type": kind, "title": "Berlin im Winter", "site": site, "creator": site})[1]
+
+    assert fmt("DW Nachrichten") == fmt("tagesschau") == fmt("Le Monde") == "news"
+    assert fmt("GEO") is None and fmt("Le Monde", "youtube") is None  # a magazine; a paper's videos are of many kinds
+
+
 def test_discovery_searches_for_native_content_as_well_as_lessons() -> None:
     import yaml
 

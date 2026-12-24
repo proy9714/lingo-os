@@ -1,6 +1,6 @@
 // The phone finds new videos and articles itself (docs/PEERS.md, phase C) when its computer is out of reach or there is
-// none: YouTube searches at your level and for native content, and the articles of the news and learner sites of
-// config/sources.yaml. Ports of services/discover.py and topup.py, smaller in what they ask for: a video is measured
+// none: YouTube searches at your level and for native content, the channels you watch, and the articles of the news and learner sites of
+// config/sources.yaml. Ports of services/discover.py, catalog.py and topup.py, smaller in what they ask for: a video is measured
 // from its subtitles before it's suggested, none is only estimated from its channel, and the lists are kept shorter.
 //
 // A search runs in the page, a request or two at a time; the lists fill as it goes. What was looked at and left out
@@ -19,7 +19,9 @@ import {
   catalog, localDay, LocalApiError, nowOf, putSetting, pyJson, requireLanguage, route, setting, toIso, type Context,
 } from "./router.ts";
 import { leanings } from "./taste.ts";
-import { chooseTrack, fetchCues, fetchVideo, searchVideos, YouTubeError, type Listing } from "./youtube.ts";
+import {
+  channelPlaylist, chooseTrack, fetchCues, fetchVideo, isChannelList, morePlaylist, openPlaylist, resolveChannel, searchVideos, YouTubeError, type Listing,
+} from "./youtube.ts";
 
 type Shelf = "watch" | "read";
 /** Fewer than on the computer (150 and 40): each video is measured before it counts, over the phone's connection. */
@@ -30,6 +32,8 @@ const STOP_AFTER_FAILURES = 4; // videos in a row that couldn't be asked about: 
 const SKIPPED_KEPT = 1500;
 const CROWDED = 1 / 3; // a format or subject with more than this of a shelf's best places has enough of them
 const PER_CHANNEL = 2; // videos of one channel measured in a run
+const CHANNELS_PER_RUN = 4; // channels whose videos are listed in a run
+const RESOLVED_PER_RUN = 4; // channels you watch whose address is asked for in a run
 /** The pause between requests to YouTube (tests set it to 0). */
 export const pace = { ms: 700 };
 
@@ -220,6 +224,120 @@ function watchedTitles(db: LocalDb, lang: string): Set<string> {
   return new Set(rows.map(([title]) => titleKey(String(title))).filter((key) => [...key].length >= 8));
 }
 
+// ------------------------------------------------------------------------------------------------ the channels you like
+
+interface Channel {
+  id: number;
+  name: string;
+  target: string;
+}
+
+/** The channels suggestions come from (services/catalog.py): your computer's, those you watch, and those you saved. */
+const channelRows = (db: LocalDb, lang: string) =>
+  db
+    .rows(
+      "SELECT id, name, target, enabled, last_fetched_at, level_label, json_extract(config_json, '$.channel') FROM content_sources " +
+        "WHERE language_code = ? AND kind = 'youtube_channel' ORDER BY name COLLATE NOCASE, id",
+      [lang],
+    )
+    .map(([id, name, target, enabled, at, label, channel]) => ({
+      id: Number(id), name: String(channel ?? name), target: String(target), enabled: Boolean(enabled), at: String(at ?? ""), label: label as string | null,
+    }));
+
+/** Channels you've watched two videos of, or saved, become sources too, as on the computer (the row syncs). Their
+ * address is known from how the video was found, or asked of YouTube: a few in a run. Throws when it wants a pause. */
+async function addYourChannels(db: LocalDb, lang: string): Promise<void> {
+  const rows = channelRows(db, lang);
+  const names = new Set(rows.map((r) => nameKey(r.name)));
+  const targets = new Set(rows.map((r) => r.target));
+  const add = (name: string, url: string, via: string) => {
+    names.add(nameKey(name));
+    if (targets.has(url)) return;
+    targets.add(url);
+    db.run(
+      "INSERT OR IGNORE INTO content_sources (language_code, kind, name, target, origin, enabled, fetch_every_hours, config_json) " +
+        "VALUES (?, 'youtube_channel', ?, ?, 'discovered', 1, 24, ?)",
+      [lang, name.slice(0, 200), url, pyJson({ via, channel: name })],
+    );
+  };
+  for (const [name, url, list] of db.rows(
+    "SELECT title, json_extract(metadata_json, '$.channel_url'), json_extract(metadata_json, '$.playlist_id') FROM collections WHERE language_code = ? " +
+      "AND kind = 'youtube_playlist' AND json_extract(metadata_json, '$.saved_at') IS NOT NULL",
+    [lang],
+  )) if (isChannelList(String(list)) && url) add(String(name), String(url), "saved");
+  const tried = new Set(setting<string[]>(db, `catalog.resolved.${lang}`, []));
+  let asked = 0;
+  for (const [creator, video, known] of db.rows(
+    "SELECT ci.creator, MAX(ci.external_id), MAX(json_extract(ci.metadata_json, '$.channel_url')) FROM content_items ci WHERE ci.language_code = ? " +
+      "AND ci.source = 'youtube' AND ci.creator IS NOT NULL AND EXISTS (SELECT 1 FROM activity_sessions s WHERE s.content_item_id = ci.id) " +
+      "GROUP BY ci.creator HAVING COUNT(*) >= 2 ORDER BY COUNT(*) DESC",
+    [lang],
+  )) {
+    const name = String(creator);
+    if (names.has(nameKey(name)) || tried.has(nameKey(name))) continue;
+    if (known) {
+      add(name, String(known), "history");
+      continue;
+    }
+    if (asked++ >= RESOLVED_PER_RUN) break;
+    try {
+      const url = (await fetchVideo(String(video))).channel_url;
+      if (url) add(name, url, "history");
+    } catch (error) {
+      if (error instanceof YouTubeError && error.problem === "refused") throw error;
+      if (error instanceof YouTubeError && error.problem === "offline") return;
+    }
+    tried.add(nameKey(name));
+    putSetting(db, `catalog.resolved.${lang}`, [...tried].sort());
+    await wait(pace.ms);
+  }
+}
+
+/** New videos of the channels you like most, then of those not looked at for longest. */
+async function listChannels(run: Run, suits: (v: Listing) => boolean): Promise<[string, Listing[]][]> {
+  const { db, lang, ctx, stats } = run;
+  await addYourChannels(db, lang);
+  const taste = currentTaste(db, lang, ctx);
+  const liked = (name: string) => Math.round((taste.channels.get(nameKey(name)) ?? 0) * 10);
+  const channels = channelRows(db, lang)
+    .filter((c) => c.enabled && taste.wishes.channel.get(nameKey(c.name)) !== -1)
+    .sort((a, b) => liked(b.name) - liked(a.name) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  // half of them the ones you like most, the others by turns, so each is looked at in time
+  const favourites = channels.slice(0, CHANNELS_PER_RUN / 2);
+  const byTurns = channels.slice(CHANNELS_PER_RUN / 2).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const locale = localeOf(db, lang);
+  const ids = setting<Record<string, string>>(db, "youtube.channel_ids", {}); // "@name" in a channel's address: asked once
+  const out: [string, Listing[]][] = [];
+  for (const channel of [...favourites, ...byTurns].slice(0, CHANNELS_PER_RUN) as Channel[]) {
+    if (gone(run)) return out;
+    let result: string;
+    try {
+      const list = channelPlaylist((ids[channel.target] ??= await resolveChannel(channel.target, locale)));
+      putSetting(db, "youtube.channel_ids", ids);
+      const first = await openPlaylist(list, locale, true);
+      let found = first.videos.map(([, v]) => v);
+      let fresh = found.filter(suits);
+      // all of the newest seen already: the page after them
+      if (!fresh.length && first.next) {
+        await wait(pace.ms);
+        found = found.concat((await morePlaylist(first.next, first.places, locale, true)).videos.map(([, v]) => v));
+        fresh = found.filter(suits);
+      }
+      stats.listed += found.length;
+      if (fresh.length) out.push([`channel: ${channel.name}`, fresh]);
+      result = `ok, ${found.length} listed, ${fresh.length} new`;
+    } catch (error) {
+      if (!(error instanceof YouTubeError) || error.problem === "refused") throw error;
+      failed(run, channel.name, error);
+      if (error.problem === "offline") return out; // the searches will say so
+      result = `error: ${error.message}`.slice(0, 200);
+    }
+    db.run("UPDATE content_sources SET last_fetched_at = ?, last_status = ? WHERE id = ?", [toIso(nowOf(ctx)), result, channel.id]);
+    await wait(pace.ms);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------------ a run
 
 interface Run {
@@ -254,6 +372,17 @@ async function findVideos(run: Run, from: number, to: number): Promise<void> {
     return true;
   };
   const lists: [string, Listing[]][] = [];
+  run.say(from, "looking at the channels you watch");
+  try {
+    lists.push(...(await listChannels(run, suits)));
+  } catch (error) {
+    failed(run, "channels", error);
+    if (error instanceof YouTubeError && error.problem === "refused") {
+      markRefused(db, ctx);
+      stats.stopped_early = true;
+      return;
+    }
+  }
   for (const [n, query] of queries.entries()) {
     if (gone(run)) return;
     run.say(from + (to - from) * 0.2 * (n / queries.length), `searching YouTube: ${query}`);
@@ -270,7 +399,7 @@ async function findVideos(run: Run, from: number, to: number): Promise<void> {
         stats.listed += second?.videos.length ?? 0;
         fresh.push(...(second?.videos ?? []).filter(suits));
       }
-      lists.push([query, fresh]);
+      lists.push([`search: ${query}`, fresh]);
     } catch (error) {
       failed(run, `search '${query}'`, error);
       const problem = error instanceof YouTubeError ? error.problem : "other";
@@ -283,7 +412,7 @@ async function findVideos(run: Run, from: number, to: number): Promise<void> {
     }
     await wait(pace.ms);
   }
-  // a video from each search in turn, not all from one channel
+  // a video from each channel and search in turn, not all from one channel
   const plan: [string, Listing][] = [];
   const channels = new Map<string, number>();
   while (plan.length < per_run && lists.some(([, list]) => list.length)) {
@@ -298,11 +427,11 @@ async function findVideos(run: Run, from: number, to: number): Promise<void> {
   }
   let failures = 0;
   const start = from + (to - from) * 0.2;
-  for (const [n, [query, video]] of plan.entries()) {
+  for (const [n, [via, video]] of plan.entries()) {
     if (gone(run)) return;
     run.say(start + (to - start) * (n / plan.length), `checking video ${n + 1} of ${plan.length}: ${video.title.slice(0, 60)}`);
     try {
-      const measured = await measureVideo(db, lang, video, `search: ${query}`);
+      const measured = await measureVideo(db, lang, video, via);
       stats.checked += 1;
       failures = 0;
       markAnswered(db);
@@ -569,10 +698,23 @@ const feedId = (lang: string, n: number) => -(CODES.indexOf(lang) * 1000 + n + 1
 route("GET", /^\/api\/sources$/, (db, _m, q) => {
   const lang = requireLanguage(db, q.get("lang"));
   const off = feedsOff(db, lang);
-  return (DISCOVERY.languages[lang]?.feeds ?? []).map((feed, n) => ({
+  const feeds = (DISCOVERY.languages[lang]?.feeds ?? []).map((feed, n) => ({
     id: feedId(lang, n), kind: "rss", name: feed.name, target: feed.url, origin: "app", level_label: feed.learner ? "for learners" : null,
-    enabled: !off.has(feed.url), last_fetched_at: null, last_status: null, config: {},
+    enabled: !off.has(feed.url), last_fetched_at: null as string | null, last_status: null, config: {},
   }));
+  const channels = channelRows(db, lang).map((c) => ({
+    id: c.id, kind: "youtube_channel", name: c.name, target: c.target, origin: "discovered", level_label: c.label, enabled: c.enabled,
+    last_fetched_at: c.at || null, last_status: null, config: {},
+  }));
+  return [...feeds, ...channels];
+}, "offline");
+
+/** A channel switched off here is off on your other devices as well. */
+route("PATCH", /^\/api\/sources\/(\d+)$/, (db, m, _q, body) => {
+  if (!db.run("UPDATE content_sources SET enabled = ? WHERE id = ?", [Number(Boolean(body?.enabled)), Number(m[1])]).changes) {
+    throw new LocalApiError(404, "no such source");
+  }
+  return { enabled: Boolean(body?.enabled) };
 }, "offline");
 
 route("PATCH", /^\/api\/sources\/-(\d+)$/, (db, m, _q, body) => {

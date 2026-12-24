@@ -6,10 +6,12 @@
   follow     a show is a collection (kind 'podcast'); its feed is checked again at most every 12 hours
   episodes   each episode is a podcast_episode item: its audio stays at the publisher (played and downloaded from
              there, or through this computer), its artwork, length and publication date come with it
-  level      an episode the publisher gives a transcript for (Podcasting 2.0 <podcast:transcript>, VTT or SRT) is
-             measured like any captioned video; the others are estimated from the show's measured episodes (or from
-             what you usually understand by ear) until Whisper transcribes them: the best few each day, on its own,
-             if transcription is turned on (Settings → Transcription)
+  level      an episode the publisher gives a transcript for (Podcasting 2.0 <podcast:transcript>: VTT, SRT or JSON)
+             is measured like any captioned video; the others are estimated from the show's measured episodes, or from
+             the level the show itself names ("B1", "for beginners"). With neither, only its place in the list is
+             guessed (what you usually understand by ear) and the app says its level isn't measured. Whisper
+             transcribes the best few each day, on its own, if transcription is turned on (Settings → Transcription)
+  to try     shows you don't follow yet, at your level, each with an episode: podcast_suggestions.py
 
 Personal data stays local: searches send only the words you typed (and a country) to Apple's directory.
 """
@@ -19,6 +21,7 @@ from __future__ import annotations
 import json
 import re
 from email.utils import parsedate_to_datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -28,7 +31,8 @@ from sqlalchemy import Connection, Engine, text
 
 from app.config import AppConfig
 from app.ingest import feeds
-from app.ingest.subtitles import parse_srt, parse_vtt
+from app.ingest.subtitles import Cue, parse_podcast_json, parse_srt, parse_vtt
+from app.languages.detect import looks_like
 from app.services import calibration, content
 from app.services.pacing import writing
 from app.timeutil import from_iso, to_iso, utc_now
@@ -290,11 +294,13 @@ def _transcripts_ahead(lang: str, episodes: list[feeds.Episode], fetch):  # noqa
 def _subtitle_urls(ep: feeds.Episode) -> list[tuple[str, str]]:
     return [
         (url, kind) for url, kind in ep.transcripts
-        if any(k in kind or url.lower().endswith("." + k) for k in ("vtt", "srt", "subrip"))
+        if any(k in kind or url.lower().endswith("." + k) for k in ("vtt", "srt", "subrip", "json"))
     ]
 
 
-def _cues(raw: str, url: str, kind: str) -> list[Any]:
+def _cues(raw: str, url: str, kind: str) -> list[Cue]:
+    if raw.lstrip("\ufeff \r\n\t")[:1] in ("{", "["):
+        return parse_podcast_json(raw)
     return parse_vtt(raw) if "vtt" in kind or url.lower().endswith(".vtt") else parse_srt(raw)
 
 
@@ -370,8 +376,10 @@ def _store_episodes(conn: Connection, lang: str, collection_id: int, show: feeds
             continue
         added += 1
         item_id = result.lastrowid
-        if index >= TRANSCRIPT_EPISODES or not _publisher_transcript(conn, lang, item_id, ep, fetch):
-            estimate(conn, lang, [item_id])
+        if index < TRANSCRIPT_EPISODES:
+            _publisher_transcript(conn, lang, item_id, ep, fetch)
+    if added:  # once every transcript is in: older episodes too, as a new one measured says more of the show
+        estimate_show(conn, lang, collection_id)
     return added
 
 
@@ -383,8 +391,8 @@ def _publisher_transcript(conn: Connection, lang: str, item_id: int, ep: feeds.E
         except feeds.FeedError:
             continue
         cues = _cues(raw, url, kind)
-        if len(cues) < 5:
-            continue
+        if len(cues) < 5 or not looks_like(lang, " ".join(c.text for c in cues[:200])):
+            continue  # nothing much, or a translation: its level would be another language's
         try:
             content.save_transcript(conn, item_id, lang, "manual", "vtt" if "vtt" in kind else "srt", cues)
             content.set_metadata(conn, item_id, captions="publisher")
@@ -398,11 +406,94 @@ def _publisher_transcript(conn: Connection, lang: str, item_id: int, ep: feeds.E
 # ------------------------------------------------------------------ level
 
 
+LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+# how a show says who it's for, besides naming the level itself (matched like variety.py's words)
+LEVEL_WORDS: dict[str, tuple[str, ...]] = {
+    "absolute beginner": ("A1",), "superbeginner": ("A1",), "beginner": ("A1", "A2"), "anfänger": ("A1", "A2"), "principiante": ("A1", "A2"),
+    "débutant": ("A1", "A2"), "iniciante": ("A1", "A2"), "начинающ": ("A1", "A2"), "începător": ("A1", "A2"), "初級": ("A1", "A2"),
+    "初级": ("A1", "A2"), "入門": ("A1",), "入门": ("A1",), "초급": ("A1", "A2"), "intermediate": ("B1", "B2"), "mittelstufe": ("B1", "B2"),
+    "intermedi": ("B1", "B2"), "intermédiaire": ("B1", "B2"), "intermediár": ("B1", "B2"), "中級": ("B1", "B2"), "中级": ("B1", "B2"),
+    "중급": ("B1", "B2"), "advanced": ("C1",), "fortgeschritten": ("B2", "C1"), "avanzad": ("C1",), "avanzat": ("C1",), "avancé": ("C1",),
+    "avançad": ("C1",), "продвинут": ("C1",), "上級": ("C1",), "高级": ("C1",), "고급": ("C1",),
+}
+JLPT = {"5": "A1", "4": "A2", "3": "B1", "2": "B2", "1": "C1"}
+HSK = {"1": "A1", "2": "A1", "3": "A2", "4": "B1", "5": "B2", "6": "C1"}
+# Where a show's named level puts its coverage, from two levels above yours to two below (added to your ideal).
+LEVEL_OFFSETS = (-0.16, -0.06, 0.0, 0.055, 0.07)
+_CEFR = re.compile(r"(?<![a-z0-9])([abc][12])(?![a-z0-9])")
+_JLPT = re.compile(r"(?<![a-z0-9])n([1-5])(?![a-z0-9])")
+_HSK = re.compile(r"(?<![a-z0-9])hsk ?([1-6])(?![0-9])")
+
+
+@lru_cache(maxsize=1)
+def _level_words() -> list[tuple[Any, tuple[str, ...]]]:
+    from app.services import variety
+
+    return [(variety._Words((word,)), levels) for word, levels in LEVEL_WORDS.items()]
+
+
+@lru_cache(maxsize=4096)  # a show's own title and description, once for each of its episodes
+def _levels_in(lang: str, words: str) -> tuple[str, ...]:
+    low = words.casefold()
+    found = {m.upper() for m in _CEFR.findall(low)}
+    if not found and lang == "ja":
+        found = {JLPT[m] for m in _JLPT.findall(low)}
+    if not found and lang == "zh":
+        found = {HSK[m] for m in _HSK.findall(low)}
+    if not found:
+        found = {level for word, levels in _level_words() if word.search(low) for level in levels}
+    places = sorted(LEVELS.index(level) for level in found)
+    if not places or places[-1] - places[0] > 2:  # "A1 to C1": for everyone, which says nothing
+        return ()
+    return LEVELS[places[0] : places[-1] + 1]
+
+
+def named_level(lang: str, title: str, author: str | None = None, description: str | None = None, episode: str = "") -> tuple[str, ...]:
+    """The level a show made for learners says it's for, as a range of CEFR levels: named in the episode's title, the
+    show's, or its description, in that order. Empty when none is named: it isn't guessed."""
+    from app.services import variety
+    from app.services.catalog import LANGUAGE_WORDS
+
+    about = _CEFR.sub(" ", f"{title} {author or ''} {(description or '')[:600]} ".casefold())
+    if not variety._LEARNER.search(about) and not any(word in title.casefold() for word in LANGUAGE_WORDS.get(lang, ())):
+        return ()  # "Radio B2": nothing says it's about learning, so that's no level
+    return _levels_in(lang, episode) or _levels_in(lang, title) or _levels_in(lang, (description or "")[:600])
+
+
+def level_offset(named: tuple[str, ...], yours: str | None) -> float | None:
+    """How far a named level is from yours, as a difference in coverage; None when either isn't known."""
+    if not named or (yours or "")[:2] not in LEVELS:
+        return None
+    you = LEVELS.index((yours or "")[:2])
+    nearest = max(LEVELS.index(named[0]), min(LEVELS.index(named[-1]), you))
+    return LEVEL_OFFSETS[max(-2, min(2, you - nearest)) + 2]
+
+
+def level_label(named: tuple[str, ...]) -> str | None:
+    return None if not named else named[0] if len(named) == 1 else f"{named[0]}–{named[-1]}"
+
+
+def estimate_show(conn: Connection, lang: str, collection_id: int) -> int:
+    """Estimate every episode of a show that isn't measured."""
+    ids = conn.execute(
+        text(
+            "SELECT ci.id FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id "
+            "WHERE ci.collection_id = :c AND ci.type = 'podcast_episode' AND COALESCE(cs.estimated, 1) = 1"
+        ),
+        {"c": collection_id},
+    ).scalars().all()
+    return estimate(conn, lang, list(ids))
+
+
 def estimate(conn: Connection, lang: str, item_ids: list[int]) -> int:
-    """An estimated level for episodes without a transcript: the show's measured episodes, or what you usually
-    understand by ear. Replaced by a measurement as soon as the episode has a transcript."""
+    """An estimated level for episodes without a transcript: from the show's measured episodes, or the level the show
+    names. With neither, what you usually understand by ear gives it a place in the list (level_from 'language'),
+    which the app doesn't show as a level. Replaced by a measurement as soon as the episode has a transcript."""
+    from app.engine.profile import get_profile
+
     lo, hi = calibration.window(conn, lang, "podcast_episode")
     ideal = (lo + hi) / 2
+    yours = (get_profile(conn, lang) or {}).get("level")
     done = 0
     for item_id in item_ids:
         row = conn.execute(
@@ -410,18 +501,24 @@ def estimate(conn: Connection, lang: str, item_ids: list[int]) -> int:
                 "SELECT ci.collection_id, ci.duration_sec, (SELECT AVG(cs.coverage) FROM content_items o JOIN content_scores cs "
                 " ON cs.content_item_id = o.id WHERE o.collection_id = ci.collection_id AND cs.estimated = 0), "
                 "(SELECT COUNT(*) FROM content_items o JOIN content_scores cs ON cs.content_item_id = o.id "
-                " WHERE o.collection_id = ci.collection_id AND cs.estimated = 0) FROM content_items ci WHERE ci.id = :i"
+                " WHERE o.collection_id = ci.collection_id AND cs.estimated = 0), ci.title, c.title, c.creator, "
+                "json_extract(c.metadata_json, '$.description'), ci.metadata_json "
+                "FROM content_items ci LEFT JOIN collections c ON c.id = ci.collection_id WHERE ci.id = :i"
             ),
             {"i": item_id},
         ).first()
         if not row:
             continue
-        _, duration, show_cov, measured = row
+        _, duration, show_cov, measured, title, show, author, about, stored = row
+        named = named_level(lang, show or "", author, about, title or "")
+        offset = level_offset(named, yours)
         if measured:
             coverage = (measured * show_cov + (ideal - 0.02)) / (measured + 1)
-            basis = "channel3" if measured >= 3 else "channel1"
+            basis, source = ("channel3" if measured >= 3 else "channel1"), "show"
+        elif offset is not None:
+            coverage, basis, source = ideal + offset, "label", "label"
         else:
-            coverage, basis = ideal - 0.02, "language"  # an untested show: assume a little harder than ideal
+            coverage, basis, source = ideal - 0.02, "language", "language"  # an untested show: a little harder than ideal
         coverage = max(0.5, min(0.995, coverage))
         band, fit = calibration.band_and_fit(coverage, lo, hi)
         unknown = round(4.0 * (duration or 900) / 60, 1)
@@ -434,7 +531,10 @@ def estimate(conn: Connection, lang: str, item_ids: list[int]) -> int:
             ),
             {"i": item_id, "c": round(coverage, 4), "e": unknown, "f": fit, "b": band},
         )
-        content.set_metadata(conn, item_id, level_basis=basis, level_from="show" if measured else "language")
+        says = {"level_basis": basis, "level_from": source, **({"level_named": level_label(named)} if named else {})}
+        meta = json.loads(stored or "{}")
+        if any(meta.get(key) != value for key, value in says.items()):  # (each write is an entry in the change log)
+            content.set_metadata(conn, item_id, **says)
         done += 1
     return done
 
@@ -471,6 +571,13 @@ def shows(conn: Connection, lang: str) -> list[dict[str, Any]]:
     return [show_of(conn, i) for i in ids]
 
 
+def _shown(item: dict[str, Any]) -> dict[str, Any]:
+    """An episode as the list shows it: a place in the list guessed without knowing anything isn't a level."""
+    if item["estimated"] and (item.get("metadata") or {}).get("level_from") == "language":
+        return {**item, "coverage": None, "expected_unknown": None, "band": None, "estimated": False}
+    return item
+
+
 def episodes(conn: Connection, collection_id: int, offset: int = 0, limit: int = 30) -> dict[str, Any]:
     rows = conn.execute(
         text(
@@ -480,7 +587,7 @@ def episodes(conn: Connection, collection_id: int, offset: int = 0, limit: int =
         {"c": collection_id, "n": limit, "o": offset},
     ).scalars().all()
     total = conn.execute(text("SELECT COUNT(*) FROM content_items WHERE collection_id = :c"), {"c": collection_id}).scalar() or 0
-    items = [content.get_item(conn, i) for i in rows]
+    items = [_shown(content.get_item(conn, i)) for i in rows]
     return {"show": show_of(conn, collection_id), "total": total, "items": items, "next_offset": offset + len(items) if offset + len(items) < total else None}
 
 

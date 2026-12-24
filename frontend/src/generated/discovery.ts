@@ -124,6 +124,24 @@ export const DISCOVERY: Discovery = {
      "url": "https://zhs.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "少数派",
+     "url": "https://sspai.com/feed",
+     "learner": false,
+     "about": "tech"
+    },
+    {
+     "name": "報導者 (繁體)",
+     "url": "https://www.twreporter.org/a/rss2.xml",
+     "learner": false,
+     "about": "society"
+    },
+    {
+     "name": "ETtoday 旅遊雲 (繁體)",
+     "url": "https://feeds.feedburner.com/ettoday/travel",
+     "learner": false,
+     "about": "travel"
     }
    ]
   },
@@ -199,6 +217,42 @@ export const DISCOVERY: Discovery = {
      "url": "https://hi.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "विज्ञान विश्व",
+     "url": "https://vigyanvishwa.in/feed/",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "मोंगाबे हिंदी",
+     "url": "https://hindi.mongabay.com/feed/",
+     "learner": false,
+     "about": "nature"
+    },
+    {
+     "name": "जानकीपुल (साहित्य)",
+     "url": "https://www.jankipul.com/feed",
+     "learner": false,
+     "about": "culture"
+    },
+    {
+     "name": "अच्छी खबर",
+     "url": "https://www.achhikhabar.com/feed/",
+     "learner": false,
+     "about": "everyday"
+    },
+    {
+     "name": "अमर उजाला लाइफ़स्टाइल",
+     "url": "https://www.amarujala.com/rss/lifestyle.xml",
+     "learner": false,
+     "about": "everyday"
+    },
+    {
+     "name": "अमर उजाला काव्य",
+     "url": "https://www.amarujala.com/rss/kavya.xml",
+     "learner": false,
+     "about": "culture"
     }
    ]
   },
@@ -292,6 +346,24 @@ export const DISCOVERY: Discovery = {
      "url": "https://es.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "Directo al Paladar (cocina)",
+     "url": "https://www.directoalpaladar.com/feedburner.xml",
+     "learner": false,
+     "about": "cooking"
+    },
+    {
+     "name": "Diario del Viajero",
+     "url": "https://www.diariodelviajero.com/feedburner.xml",
+     "learner": false,
+     "about": "travel"
+    },
+    {
+     "name": "Jot Down",
+     "url": "https://www.jotdown.es/feed/",
+     "learner": false,
+     "about": "culture"
     }
    ]
   },
@@ -367,6 +439,42 @@ export const DISCOVERY: Discovery = {
      "url": "https://ar.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "DW عربية ثقافة",
+     "url": "https://rss.dw.com/xml/rss-ar-cul",
+     "learner": false,
+     "about": "culture"
+    },
+    {
+     "name": "DW عربية علوم",
+     "url": "https://rss.dw.com/xml/rss-ar-sci",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "CNN بالعربية سياحة",
+     "url": "https://arabic.cnn.com/api/v1/rss/travel/rss.xml",
+     "learner": false,
+     "about": "travel"
+    },
+    {
+     "name": "CNN بالعربية صحة",
+     "url": "https://arabic.cnn.com/api/v1/rss/science-and-health/rss.xml",
+     "learner": false,
+     "about": "health"
+    },
+    {
+     "name": "حبر",
+     "url": "https://www.7iber.com/feed/",
+     "learner": false,
+     "about": "society"
+    },
+    {
+     "name": "عالم التقنية",
+     "url": "https://www.tech-wd.com/wd/feed/",
+     "learner": false,
+     "about": "tech"
     }
    ]
   },
@@ -448,6 +556,24 @@ export const DISCOVERY: Discovery = {
      "url": "https://fr.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "Podcast Français Facile",
+     "url": "https://www.podcastfrancaisfacile.com/feed",
+     "learner": true,
+     "about": "everyday"
+    },
+    {
+     "name": "Sciences et Avenir",
+     "url": "https://www.sciencesetavenir.fr/rss.xml",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "Numerama",
+     "url": "https://www.numerama.com/feed/",
+     "learner": false,
+     "about": "tech"
     }
    ]
   },
@@ -523,6 +649,30 @@ export const DISCOVERY: Discovery = {
      "url": "https://bn.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "মোঙ্গাবে বাংলা",
+     "url": "https://bengali.mongabay.com/feed/",
+     "learner": false,
+     "about": "nature"
+    },
+    {
+     "name": "আদার ব্যাপারী",
+     "url": "https://adarbepari.com/feed",
+     "learner": false,
+     "about": "travel"
+    },
+    {
+     "name": "সববাংলায়",
+     "url": "https://sobbanglay.com/feed/",
+     "learner": false,
+     "about": "history"
+    },
+    {
+     "name": "সাজগোজ",
+     "url": "https://www.shajgoj.com/feed/",
+     "learner": false,
+     "about": "everyday"
     }
    ]
   },
@@ -610,6 +760,18 @@ export const DISCOVERY: Discovery = {
      "url": "https://pt.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "Aventuras na História",
+     "url": "https://aventurasnahistoria.com.br/feed",
+     "learner": false,
+     "about": "history"
+    },
+    {
+     "name": "VortexMag (Portugal)",
+     "url": "https://www.vortexmag.net/feed/",
+     "learner": false,
+     "about": "everyday"
     }
    ]
   },
@@ -685,6 +847,30 @@ export const DISCOVERY: Discovery = {
      "url": "https://ru.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "Элементы",
+     "url": "https://elementy.ru/rss/news",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "ТехИнсайдер",
+     "url": "https://www.techinsider.ru/out/public-all.xml",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "AdMe",
+     "url": "https://www.adme.media/rss",
+     "learner": false,
+     "about": "everyday"
+    },
+    {
+     "name": "Нож",
+     "url": "https://knife.media/feed/",
+     "learner": false,
+     "about": "culture"
     }
    ]
   },
@@ -772,6 +958,18 @@ export const DISCOVERY: Discovery = {
      "url": "https://rss.dw.com/xml/rss-de-cul",
      "learner": false,
      "about": "culture"
+    },
+    {
+     "name": "Chefkoch (Rezepte)",
+     "url": "https://www.chefkoch.de/rss/rezept-des-tages.php",
+     "learner": false,
+     "about": "cooking"
+    },
+    {
+     "name": "fluter (Magazin für junge Leute)",
+     "url": "https://www.fluter.de/rss.xml",
+     "learner": false,
+     "about": "society"
     }
    ]
   },
@@ -825,6 +1023,12 @@ export const DISCOVERY: Discovery = {
      "about": "travel"
     },
     {
+     "name": "日本語多読道場 (yomujp)",
+     "url": "https://yomujp.com/feed/",
+     "learner": true,
+     "about": "everyday"
+    },
+    {
      "name": "NHKニュース",
      "url": "https://www3.nhk.or.jp/rss/news/cat0.xml",
      "learner": false,
@@ -847,6 +1051,18 @@ export const DISCOVERY: Discovery = {
      "url": "https://www.gizmodo.jp/index.xml",
      "learner": false,
      "about": "tech"
+    },
+    {
+     "name": "デイリーポータルZ",
+     "url": "https://dailyportalz.jp/feed/headline",
+     "learner": false,
+     "about": "everyday"
+    },
+    {
+     "name": "カラパイア",
+     "url": "https://karapaia.com/feed",
+     "learner": false,
+     "about": "nature"
     }
    ]
   },
@@ -910,6 +1126,30 @@ export const DISCOVERY: Discovery = {
      "url": "https://ko.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "한겨레 문화",
+     "url": "https://www.hani.co.kr/rss/culture/",
+     "learner": false,
+     "about": "culture"
+    },
+    {
+     "name": "경향신문 문화",
+     "url": "https://www.khan.co.kr/rss/rssdata/culture_news.xml",
+     "learner": false,
+     "about": "culture"
+    },
+    {
+     "name": "경향신문 과학·환경",
+     "url": "https://www.khan.co.kr/rss/rssdata/science_news.xml",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "동아일보 여행",
+     "url": "https://rss.donga.com/travel.xml",
+     "learner": false,
+     "about": "travel"
     }
    ]
   },
@@ -991,6 +1231,24 @@ export const DISCOVERY: Discovery = {
      "url": "https://it.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "SiViaggia",
+     "url": "https://siviaggia.it/feed/",
+     "learner": false,
+     "about": "travel"
+    },
+    {
+     "name": "greenMe",
+     "url": "https://www.greenme.it/feed/",
+     "learner": false,
+     "about": "nature"
+    },
+    {
+     "name": "Artribune",
+     "url": "https://www.artribune.com/feed/",
+     "learner": false,
+     "about": "culture"
     }
    ]
   },
@@ -1072,6 +1330,30 @@ export const DISCOVERY: Discovery = {
      "url": "https://ro.globalvoices.org/feed/",
      "learner": false,
      "about": "society"
+    },
+    {
+     "name": "Știință și tehnică",
+     "url": "https://stiintasitehnica.com/feed/",
+     "learner": false,
+     "about": "science"
+    },
+    {
+     "name": "Matricea",
+     "url": "https://matricea.ro/feed/",
+     "learner": false,
+     "about": "culture"
+    },
+    {
+     "name": "LaPunkt",
+     "url": "https://www.lapunkt.ro/feed/",
+     "learner": false,
+     "about": "culture"
+    },
+    {
+     "name": "Adevărul Stil de viață",
+     "url": "https://adevarul.ro/rss/stil-de-viata",
+     "learner": false,
+     "about": "everyday"
     }
    ]
   }

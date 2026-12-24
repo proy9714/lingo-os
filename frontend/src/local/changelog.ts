@@ -80,15 +80,57 @@ const dumps = (value: unknown) => JSON.stringify(value);
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Name this device in the clock and switch recording on (the first time, record any rows already there). */
-export function start(db: LocalDb, device: string): { device: string; baseline_rows: number; moved: number; compacted: number } {
+export function start(db: LocalDb, device: string): { device: string; baseline_rows: number; moved: number; compacted: number; caught_up: number } {
   if (!device || device.includes("-")) throw new Error("device id must be non-empty and contain no '-'");
   return db.tx(() => {
     db.run(`UPDATE ${CLOCK} SET device = ? WHERE id = 1`, [device]);
     const baselineAt = db.value(`SELECT baseline_at FROM ${CLOCK} WHERE id = 1`);
     const recorded = baselineAt ? 0 : baseline(db);
     db.run(`UPDATE ${CLOCK} SET capture = 1 WHERE id = 1`);
-    return { device, baseline_rows: recorded, moved: canonicalize(db), compacted: compact(db) };
+    return { device, baseline_rows: recorded, moved: canonicalize(db), compacted: compact(db), caught_up: catchUp(db) };
   });
+}
+
+/** Rows of tables this app didn't know when their entries arrived (another device was updated first), made from the
+ * log now that it does (changelog.catch_up in Python). Returns how many. */
+function catchUp(db: LocalDb): number {
+  let made = 0;
+  const resolver = new Resolver(db);
+  for (const e of ENTITIES) {
+    if (db.value(`SELECT 1 FROM ${e.table} LIMIT 1`) !== null) continue;
+    const rows = db.rows(
+      `SELECT l.hlc, l.device_id, l.entity, l.entity_key, l.op, l.data_json FROM ${LOG} l JOIN (SELECT entity_key AS k, MAX(hlc) AS last ` +
+        `FROM ${LOG} WHERE entity = ? GROUP BY entity_key) n ON l.entity = ? AND l.entity_key = n.k AND l.hlc = n.last ` +
+        "WHERE l.op <> 'delete' ORDER BY l.seq",
+      [e.table, e.table],
+    );
+    if (!rows.length) continue;
+    const table = new Table(db, e);
+    const before = made;
+    db.run(`UPDATE ${CLOCK} SET capture = 0 WHERE id = 1`);
+    try {
+      for (const row of rows) {
+        db.exec("SAVEPOINT entry");
+        try {
+          if (settle(db, table, toEntry(row), String(row[3]), resolver, true) === "applied") made++;
+        } catch {
+          db.exec("ROLLBACK TO entry"); // it was noted when it arrived
+        }
+        db.exec("RELEASE entry");
+      }
+    } finally {
+      db.run(`UPDATE ${CLOCK} SET capture = 1 WHERE id = 1`);
+    }
+    if (made > before) {
+      const noted = mergeErrors(db);
+      const left = (noted.recent ?? []).filter((n) => !new RegExp(`^unknown entity or op '?${e.table}\\b`).test(n.error));
+      if (left.length !== (noted.recent ?? []).length) {
+        clearMergeErrors(db);
+        if (left.length) noteErrors(db, left);
+      }
+    }
+  }
+  return made;
 }
 
 function baseline(db: LocalDb): number {
@@ -420,12 +462,12 @@ function constraint(error: unknown, table: string): never {
   throw new ReplayError(`${table}: ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
 }
 
-function settle(db: LocalDb, table: Table, item: Entry, keyText: string, resolver: Resolver): "applied" | "skipped" {
+function settle(db: LocalDb, table: Table, item: Entry, keyText: string, resolver: Resolver, whole = false): "applied" | "skipped" {
   const e = table.entity;
   const located = rowWhere(e, item.key, resolver);
   const row = located ? db.rows(`${table.select} WHERE ${located[0]}`, located[1])[0] : undefined;
   let state: Data | null;
-  if (newest(db, table, keyText, item.key, item.hlc)) {
+  if (!whole && newest(db, table, keyText, item.key, item.hlc)) {
     state = merge(e, row ? (JSON.parse(String(row[1])) as Data) : null, item.op, item.data);
   } else {
     state = null;
@@ -458,6 +500,9 @@ function settle(db: LocalDb, table: Table, item: Entry, keyText: string, resolve
     try {
       db.run(`INSERT INTO ${e.table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`, names.map((n) => values[n]));
     } catch (error) {
+      // a session of a history file imported on this device too, under the random name an older version gave it
+      if (e.table === "activity_sessions" && values.tracking === "import" &&
+        db.value("SELECT 1 FROM activity_sessions WHERE tracking = 'import' AND external_ref = ?", [values.external_ref ?? null]) !== null) return "skipped";
       constraint(error, e.table);
     }
     return "applied";

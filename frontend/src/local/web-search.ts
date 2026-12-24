@@ -1,15 +1,17 @@
 // Searching from the phone (services/search.py): YouTube and your library for videos; the news, Wikipedia and your
 // library for articles. The places are asked side by side and each one's results show as it answers; levels are then
 // worked out a few at a time, for the first results of a page (more would be a lot to fetch over a phone's connection):
-// the rest stay, marked "Level not checked", and opening one adds it. Playlists need a computer.
+// the rest stay, marked "Level not checked", and opening one adds it. Whole playlists aren't measured (they open on
+// their own page: youtube-lists.ts); a channel comes among them, as the list of its videos.
 import type { LocalDb } from "./db.ts";
 import { localeOf, markRefused, measureArticle, measureVideo, pace, youtubeRefused } from "./discover.ts";
 import { cleanTitle, decodeEntities, DocumentError, fetchWithin } from "./documents.ts";
 import { LocalApiError, requireLanguage, route, type Context } from "./router.ts";
-import { searchVideos, YouTubeError, type Listing } from "./youtube.ts";
+import { channelPlaylist, openPlaylist, parseChannel, parsePlaylistId, resolveChannel, searchChannels, searchPlaylists, searchVideos, YouTubeError, type Listing } from "./youtube.ts";
+import { savedLists } from "./youtube-lists.ts";
 
 type Kind = "video" | "article";
-type State = "measuring" | "ready" | "no_captions" | "failed" | "other_language" | "unchecked";
+type State = "measuring" | "ready" | "no_captions" | "failed" | "other_language" | "unchecked" | "playlist";
 interface Result {
   key: string;
   provider: string;
@@ -27,6 +29,9 @@ interface Result {
   channel_url: string | null;
   duration_sec: number | null;
   item_id: number | null;
+  playlist_id?: string;
+  video_count?: number | null;
+  thumbnail_video?: string | null;
 }
 type Raw = Partial<Result> & { title: string };
 interface Provider {
@@ -49,14 +54,15 @@ interface Search {
   results: Result[];
   keys: Map<string, Result>;
   providers: Map<string, Provider>;
-  next: string | null; // YouTube's token for its next page
+  next: string | null; // YouTube's token for its next page, and for its next page of playlists
+  nextLists: string | null;
   first_ms: number | null;
   measuring: boolean;
   left: boolean; // another search took its place: stop measuring
 }
 
-const PROVIDERS: Record<Kind, string[]> = { video: ["library", "youtube"], article: ["library", "news", "wikipedia"] };
-const LABELS: Record<string, string> = { library: "Your library", youtube: "YouTube", news: "News", wikipedia: "Wikipedia" };
+const PROVIDERS: Record<Kind, string[]> = { video: ["library", "youtube", "playlists"], article: ["library", "news", "wikipedia"] };
+const LABELS: Record<string, string> = { library: "Your library", youtube: "YouTube", playlists: "YouTube playlists", news: "News", wikipedia: "Wikipedia" };
 const PER_PAGE = 10;
 const LIBRARY_PAGE = 12;
 const KEEP_MS = 30 * 60_000;
@@ -102,6 +108,32 @@ async function youtube(s: Search, page: number): Promise<Raw[]> {
   const found = await searchVideos(s.query, localeOf(s.db, s.language), page > 0 ? s.next : null);
   s.next = found.next;
   return found.videos.map((v) => ({ video_id: v.id, title: v.title, channel: v.channel, channel_url: v.channel_url, duration_sec: v.duration }));
+}
+
+/** Whole playlists, and first the channels named like what you typed; a pasted link is that one alone. */
+async function playlists(s: Search, page: number): Promise<Raw[]> {
+  const locale = localeOf(s.db, s.language);
+  const of = (id: string, title: string, channel: string | null, count: number | null, picture: string | null): Raw => ({
+    playlist_id: id, title, channel, video_count: count, thumbnail_video: picture, state: "playlist", url: `https://www.youtube.com/playlist?list=${id}`,
+  });
+  const link = /list=/.test(s.query) ? parsePlaylistId(s.query) : null;
+  const handle = link ? null : parseChannel(s.query);
+  if (link || handle) {
+    const { head } = await openPlaylist(link ?? channelPlaylist(await resolveChannel(handle!.startsWith("@") ? handle! : s.query, locale)), locale, true);
+    return page > 0 ? [] : [of(head.id, head.title, head.channel, head.count, head.thumbnail_video)];
+  }
+  if (page > 0 && !s.nextLists) return [];
+  const [found, named] = await Promise.all([
+    searchPlaylists(s.query, locale, page > 0 ? s.nextLists : null),
+    page > 0 ? [] : searchChannels(s.query, locale).catch(() => []), // an extra: playlists come without it
+  ]);
+  s.nextLists = found.next;
+  const [words, plain] = [s.query.toLowerCase(), (name: string) => name.toLowerCase().trim()];
+  const channels = named.filter((c) => plain(c.name).includes(words) || (plain(c.name).length > 3 && words.includes(plain(c.name)))).slice(0, 2);
+  return [
+    ...channels.map((c) => of(channelPlaylist(c.id), c.name, "All its videos, newest first", null, null)),
+    ...found.playlists.map((p) => of(p.id, p.title, p.channel, p.count, p.thumbnail_video)),
+  ];
 }
 
 async function ask(url: string): Promise<string> {
@@ -163,7 +195,7 @@ async function wikipedia(s: Search, page: number): Promise<Raw[]> {
     }));
 }
 
-const FETCH: Record<string, (s: Search, page: number) => Raw[] | Promise<Raw[]>> = { library, youtube, news, wikipedia };
+const FETCH: Record<string, (s: Search, page: number) => Raw[] | Promise<Raw[]>> = { library, youtube, playlists, news, wikipedia };
 
 // ------------------------------------------------------------------------------------------------ results
 
@@ -174,10 +206,11 @@ export function normalizeUrl(address: string): string {
   return `${url.host.toLowerCase().replace(/^www\./, "").replace(/^m\./, "")}${url.pathname.replace(/\/+$/, "") || "/"}?${query.sort().join("&")}`;
 }
 
-const keyOf = (r: Raw) => (r.video_id ? `yt:${r.video_id}` : r.url && /^https?:\/\//.test(r.url) ? `url:${normalizeUrl(r.url)}` : `item:${r.item_id}`);
+const keyOf = (r: Raw) => (r.playlist_id ? `pl:${r.playlist_id}` : r.video_id ? `yt:${r.video_id}` : r.url && /^https?:\/\//.test(r.url) ? `url:${normalizeUrl(r.url)}` : `item:${r.item_id}`);
 
 /** The item this result already is in the app, if it is. */
 function itemOf(s: Search, r: Raw): number | null {
+  if (r.playlist_id) return null;
   if (r.item_id) return r.item_id;
   const [source, id] = r.video_id ? ["youtube", r.video_id] : ["web", r.url];
   return s.db.value<number>("SELECT id FROM content_items WHERE language_code = ? AND source = ? AND (external_id = ? OR source_url = ?)", [s.language, source, id, id]);
@@ -220,7 +253,7 @@ function run(s: Search, name: string): void {
       const found = await FETCH[name](s, page);
       const added = add(s, name, found, page);
       p.count += added;
-      p.more = added > 0 && (name === "youtube" ? s.next !== null : found.length >= (name === "library" ? LIBRARY_PAGE : PER_PAGE / 2));
+      p.more = added > 0 && (name === "youtube" ? s.next !== null : name === "playlists" ? s.nextLists !== null : found.length >= (name === "library" ? LIBRARY_PAGE : PER_PAGE / 2));
       p.state = "done";
     } catch (error) {
       if (error instanceof YouTubeError && error.problem === "refused") markRefused(s.db, s.ctx);
@@ -284,7 +317,7 @@ async function measureOne(s: Search, result: Result): Promise<void> {
 const WATCHED =
   "(ci.status = 'finished' OR EXISTS (SELECT 1 FROM activity_sessions w WHERE w.content_item_id = ci.id AND w.tracking = 'import'))";
 
-function present(s: Search, r: Result) {
+function present(s: Search, r: Result, saved: Map<string, string[]>) {
   const row = r.item_id === null ? undefined : s.db.get<Record<string, unknown>>(
     "SELECT ci.id, ci.type, ci.title, ci.creator, ci.source, ci.external_id, ci.duration_sec, ci.word_count, cs.coverage, cs.band, cs.estimated, " +
       `cs.expected_unknown, cs.i1_score, ci.metadata_json, ${WATCHED} AS watched FROM content_items ci LEFT JOIN content_scores cs ON cs.content_item_id = ci.id WHERE ci.id = ?`,
@@ -296,7 +329,8 @@ function present(s: Search, r: Result) {
   const meta = JSON.parse(String(row?.metadata_json || "{}")) as { image?: string; site?: string };
   const { item_id: _item, channel_url: _channel, ...shown } = r;
   return {
-    ...shown, playlist_id: null, video_count: null, thumbnail_video: null, saved: false, lists: [], rank, reasons: [],
+    ...shown, playlist_id: r.playlist_id ?? null, video_count: r.video_count ?? null, thumbnail_video: r.thumbnail_video ?? null,
+    saved: saved.has(r.playlist_id ?? ""), lists: saved.get(r.playlist_id ?? "") ?? [], rank, reasons: [],
     pick: Boolean(row && r.state === "ready" && PICK_BANDS.includes(String(row.band)) && !row.estimated && !row.watched && rank !== null && rank >= 0.45),
     item: row
       ? {
@@ -312,8 +346,9 @@ function present(s: Search, r: Result) {
 function snapshot(s: Search) {
   const providers = [...s.providers.entries()];
   const running = providers.filter(([, p]) => p.state === "running").length;
+  const saved = s.kind === "video" ? savedLists(s.db, s.language) : new Map<string, string[]>();
   return {
-    id: s.id, language: s.language, kind: s.kind, query: s.query, results: s.results.map((r) => present(s, r)),
+    id: s.id, language: s.language, kind: s.kind, query: s.query, results: s.results.map((r) => present(s, r, saved)),
     pending: s.results.filter((r) => r.state === "measuring").length, running,
     providers: providers.map(([name, p]) => ({
       name, label: LABELS[name], state: p.state, error: p.error, count: p.count, more: p.more, ms: p.ms,
@@ -353,7 +388,7 @@ route("POST", /^\/api\/search$/, (db, _m, _q, body, ctx) => {
   const s: Search = {
     id: `phone-${Date.now().toString(36)}-${++counter}`, db, ctx, language, kind, query, at: Date.now(), results: [], keys: new Map(),
     providers: new Map(PROVIDERS[kind].map((name) => [name, { state: "running", error: null, count: 0, page: 0, more: true, ms: null, since: Date.now() }])),
-    next: null, first_ms: null, measuring: false, left: false,
+    next: null, nextLists: null, first_ms: null, measuring: false, left: false,
   };
   searches.set(s.id, s);
   for (const name of PROVIDERS[kind]) run(s, name);

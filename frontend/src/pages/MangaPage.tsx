@@ -2,10 +2,12 @@ import { PageHeader } from "../components/PageHeader";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-import { api, mangaImage } from "../api/client";
+import { api, mangaImage, usesLocalCopy } from "../api/client";
 import { useActiveLanguage, useContentList, useContentMutation, useMangaInbox, useUpdateSettings } from "../api/hooks";
 import type { ContentItem, MangaScanResult } from "../api/types";
 import { Button, Chip, Panel, PanelTitle, Skeleton, tapOrClick } from "../components/ui";
+import { AddingProgress } from "../components/OwnFiles";
+import { useCounting } from "../local/import-progress";
 import { useMediaUrl } from "../sync/useSync";
 
 const CATALOG_URL = "https://catalog.mokuro.moe";
@@ -42,12 +44,15 @@ function MangaLibrary() {
   const list = useContentList(code, "", "manga");
   const inbox = useMangaInbox();
   const scan = useContentMutation(() => api.mangaScan());
-  const upload = useContentMutation((file: File) => api.mangaUpload(code, file));
+  const upload = useContentMutation((files: File[]) => api.mangaUpload(code, files));
   const fileInput = useRef<HTMLInputElement>(null);
   const [last, setLast] = useState<MangaScanResult | null>(null);
 
+  const here = usesLocalCopy(); // this phone adds volumes itself: there's no inbox folder on it
+
   // Anything dropped into the inbox shows up when you open this page.
   useEffect(() => {
+    if (here) return;
     scan.mutate(undefined, { onSuccess: (result) => result.results.length > 0 && setLast(result) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -58,9 +63,16 @@ function MangaLibrary() {
       <PageHeader title="Manga" intro={<>Read manga with a text layer over the speech bubbles (mokuro format).{" "}
           {tapOrClick() === "tap" ? "Tap a bubble to see its text, then tap a word" : "Hover a bubble to see its text, click a word"} to look it up.</>} />
 
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))]">
+      {/* on a phone your volumes come first, and how to add more after them */}
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))] phone:order-2">
         <Panel aria-labelledby="t-add-manga">
           <PanelTitle id="t-add-manga">Add volumes</PanelTitle>
+          {here ? (
+            <p className="text-sm leading-relaxed text-ink-2">
+              Choose a <code>.zip</code> or <code>.cbz</code> of the volume with its <code>.mokuro</code> file inside. Or choose the page pictures and the{" "}
+              <code>.mokuro</code> file together. It's kept on this phone, so it opens offline.
+            </p>
+          ) : (
           <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm leading-relaxed text-ink-2">
             <li>
               Drop volumes into the inbox folder:
@@ -75,26 +87,32 @@ function MangaLibrary() {
               <code>_imported</code>; nothing is deleted.
             </li>
           </ol>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="primary" disabled={scan.isPending} onClick={() => scan.mutate(undefined, { onSuccess: setLast })}>
-              {scan.isPending ? "Scanning…" : "Scan the inbox"}
-            </Button>
-            <Button disabled={upload.isPending} onClick={() => fileInput.current?.click()}>
-              {upload.isPending ? "Importing…" : "Upload a .zip / .cbz"}
+            {!here && (
+              <Button variant="primary" disabled={scan.isPending} onClick={() => scan.mutate(undefined, { onSuccess: setLast })}>
+                {scan.isPending ? "Scanning…" : "Scan the inbox"}
+              </Button>
+            )}
+            <Button variant={here ? "primary" : "secondary"} disabled={upload.isPending} onClick={() => fileInput.current?.click()}>
+              {upload.isPending ? "Adding…" : here ? "Choose files" : "Upload a .zip / .cbz"}
             </Button>
             <input
               ref={fileInput}
               type="file"
-              accept=".zip,.cbz,application/zip"
+              // (a phone's file picker doesn't know .mokuro and would grey it out)
+              accept={here ? undefined : ".zip,.cbz,application/zip"}
+              multiple={here}
               className="sr-only"
               tabIndex={-1}
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) upload.mutate(file);
+                const files = [...(e.target.files ?? [])];
+                if (files.length) upload.mutate(files);
                 e.target.value = "";
               }}
             />
           </div>
+          {upload.isPending && <AddingProgress />}
           {(scan.error ?? upload.error) && (
             <p role="alert" className="mt-3 text-sm text-red-200">
               {(scan.error ?? upload.error)?.message}
@@ -103,7 +121,7 @@ function MangaLibrary() {
           {report && (
             <ul className="mt-3 flex flex-col gap-1 text-sm">
               {report.results.length === 0 ? (
-                <li className="text-ink-3">Nothing new in the inbox.</li>
+                <li className="text-ink-3">{here ? "Nothing was added." : "Nothing new in the inbox."}</li>
               ) : (
                 report.results.map((r, i) => (
                   <li key={`${r.title}-${i}`} className="text-ink-2">
@@ -127,8 +145,8 @@ function MangaLibrary() {
           <PanelTitle id="t-bunko">Mokuro Bunko catalog</PanelTitle>
           <p className="text-sm leading-relaxed text-ink-2">
             Find manga that already has mokuro OCR. Open the catalog in your browser and sign in with your own account. If it
-            offers a download, save the volume into the inbox folder and it lands on your shelf with its text, coverage score
-            and place in the series.
+            offers a download, {here ? "save the volume on this phone, then choose it here" : "save the volume into the inbox folder"} and it lands on your shelf
+            with its text, coverage score and place in the series.
           </p>
           <a
             href={CATALOG_URL}
@@ -149,7 +167,7 @@ function MangaLibrary() {
         </Panel>
       </div>
 
-      <section aria-labelledby="t-manga-shelf" className="flex flex-col gap-3">
+      <section aria-labelledby="t-manga-shelf" className="flex flex-col gap-3 phone:order-1">
         <h2 id="t-manga-shelf" className="px-1 text-lg font-bold">
           Your volumes {list.data && <span className="text-sm font-medium text-ink-3">· {list.data.total}</span>}
         </h2>
@@ -175,6 +193,7 @@ function MangaLibrary() {
 
 function VolumeCard({ item }: { item: ContentItem }) {
   const noText = item.analysis_status === "no_text";
+  const counted = useCounting().get(item.id);
   return (
     <li>
       <Link
@@ -201,7 +220,7 @@ function VolumeCard({ item }: { item: ContentItem }) {
                 ≈ {Math.round(item.coverage * 100)}% known
               </Chip>
             ) : (
-              <Chip className="px-2 py-0.5 text-[11px]">analysing…</Chip>
+              <Chip className="px-2 py-0.5 text-[11px]">{counted ? `counting words ${Math.round(counted * 100)}%` : "analysing…"}</Chip>
             )}
             {item.status === "finished" && (
               <Chip tone="good" className="px-2 py-0.5 text-[11px]">

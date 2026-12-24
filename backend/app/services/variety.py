@@ -20,6 +20,8 @@ compose() then builds the list:
   2. Content outside your band is never dropped: every REACH_EVERY-th place (from the REACH_FIRST-th) goes to the best
      of it, two challenges for each easy one, and once your band runs out the rest follows. Your level decides where
      something goes in the list, not whether you can find it.
+  3. News articles take at most NEWS_CAP of any NEWS_WINDOW neighbouring places while other reading is waiting
+     (space_news): newspapers publish far more than magazines do, and would fill the Read shelf.
 The labels are also sent with each suggestion, so a card can say "for learners", "documentary" or "challenge".
 """
 
@@ -28,12 +30,14 @@ from __future__ import annotations
 import json
 import re
 from functools import lru_cache
+from itertools import islice
 from typing import Any, Callable
 
 from sqlalchemy import Connection, text
 
 REACH_FIRST, REACH_EVERY = 5, 8  # the 6th place, then every 8th, goes to content outside your band
 CHALLENGE_PER_EASY = 2
+NEWS_WINDOW, NEWS_CAP = 12, 4  # about a screenful of the Read shelf, and how much of it may be news
 REACH_SCREEN, REACH_LOOKAHEAD = 24, 12  # a challenge's channel shouldn't be one already in the last 24 places
 
 # Words in titles, channel and site names that say who something is made for and what it is. Matched case-blind as
@@ -154,6 +158,19 @@ def _english_title(title: str) -> bool:
     return sum(word in ENGLISH_WORDS for word in re.findall(r"[a-z]+", title.casefold())) >= 2
 
 
+@lru_cache(maxsize=1)
+def news_sites() -> frozenset[str]:
+    """The newspapers and broadcasters among the feeds of config/sources.yaml: those that don't say what they're about."""
+    from app.config import ROOT, _read_yaml
+    from app.services.catalog import name_key
+
+    languages = _read_yaml(ROOT / "config" / "sources.yaml").get("languages") or {}
+    return frozenset(
+        name_key(feed["name"]) for spec in languages.values() for feed in spec.get("feeds") or []
+        if feed.get("name") and not feed.get("about") and not feed.get("learner")
+    )
+
+
 def classify(item: dict[str, Any], learner_owners: frozenset[str] = frozenset()) -> tuple[str, str | None]:
     """(audience, format) for one item, from its title, channel or site, and how it was found."""
     from app.services.catalog import name_key
@@ -175,6 +192,8 @@ def classify(item: dict[str, Any], learner_owners: frozenset[str] = frozenset())
             fmt = "encyclopedia"
         elif _TEACHES.search(str(item.get("title") or "").casefold()):
             fmt = "lesson"
+        elif item.get("type") == "article" and name_key(item.get("site") or item.get("creator") or "") in news_sites():
+            fmt = "news"
     return audience, fmt
 
 
@@ -317,6 +336,34 @@ def interleave_reach(core: list[dict[str, Any]], reach: list[dict[str, Any]], sc
         out.append(queue.pop(0))
     rest = sorted(challenges + easy, key=lambda i: (-score_of(i), i["id"]))
     return out + rest
+
+
+def space_news(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same list with news articles spread out: at most NEWS_CAP of any NEWS_WINDOW neighbouring places while
+    anything else is waiting (the next one from a channel or site that isn't crowding the last places, if there is one).
+    Both keep their own order, and nothing is dropped."""
+    from app.services.catalog import name_key
+    from app.services.ranker import OWNER_CAP, OWNER_WINDOW
+    from app.services.taste import owner_of
+
+    def is_news(item: dict[str, Any]) -> bool:
+        return item.get("type") == "article" and item.get("format") == "news"
+
+    def owner(item: dict[str, Any]) -> str:
+        return name_key(owner_of(item.get("type", ""), item.get("creator"), item.get("site")) or "")
+
+    out: list[dict[str, Any]] = []
+    queue = list(items)
+    while queue:
+        index = 0
+        if is_news(queue[0]) and sum(map(is_news, out[-(NEWS_WINDOW - 1):])) >= NEWS_CAP:
+            others = list(islice((n for n, i in enumerate(queue) if not is_news(i)), REACH_LOOKAHEAD))
+            if not others:
+                return out + queue  # only news is left: the cap gives way
+            last = [owner(i) for i in out[-(OWNER_WINDOW - 1):]]
+            index = next((n for n in others if not owner(queue[n]) or last.count(owner(queue[n])) < OWNER_CAP), others[0])
+        out.append(queue.pop(index))
+    return out
 
 
 def owner_runs(items: list[dict[str, Any]], window: int) -> int:

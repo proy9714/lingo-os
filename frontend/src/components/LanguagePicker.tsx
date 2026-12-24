@@ -24,7 +24,7 @@ export function LanguagePicker({ onlyNew = false, compact = false }: { onlyNew?:
   if (catalog.isError) return <p role="alert" className="text-sm text-red-200">Could not load the languages: {catalog.error.message}</p>;
   const items = catalog.data.filter((l) => !onlyNew || !l.added || l.installing);
   return (
-    <ul className={cx("grid gap-2.5", compact ? "" : "[grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))]")}>
+    <ul className={cx("list-group grid gap-2.5", compact ? "" : "[grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))]")}>
       {items.map((lang, n) => (
         <li key={lang.code} className="anim-in" style={{ "--i": n } as React.CSSProperties}>
           <LanguageCard lang={lang} open={open === lang.code} onOpen={() => setOpen(open === lang.code ? null : lang.code)} />
@@ -65,7 +65,7 @@ function LanguageCard({ lang, open, onOpen }: { lang: CatalogLanguage; open: boo
   return (
     <div
       className={cx(
-        "flex h-full flex-col gap-3 rounded-2xl border p-4 transition",
+        "flex h-full flex-col gap-3 rounded-2xl border p-4 transition phone:rounded-none phone:border-0 phone:px-4 phone:py-3",
         (lang.added && !lang.installing) || !lang.available ? "border-white/8 bg-white/[0.02] opacity-60" : "border-white/10 bg-white/[0.045] hover:border-white/20",
         open && "border-white/25 bg-white/[0.07]",
       )}
@@ -76,14 +76,18 @@ function LanguageCard({ lang, open, onOpen }: { lang: CatalogLanguage; open: boo
         onClick={onOpen}
         disabled={!lang.available || lang.added || lang.installing}
         aria-expanded={open}
-        className="flex items-start justify-between gap-3 text-left disabled:cursor-default"
+        className="press flex items-start justify-between gap-3 text-left disabled:cursor-default phone:min-h-12 phone:items-center"
       >
-        <span className="min-w-0">
-          <span className="block text-lg font-bold" style={{ color: lang.accent }} lang={lang.code} dir={lang.direction}>
+        <span aria-hidden="true" lang={lang.code} className="row-tile hidden text-xl font-bold phone:grid" style={{ "--tile": lang.accent } as React.CSSProperties}>
+          {[...lang.native_name][0]}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-bold phone:text-base phone:font-medium phone:!text-ink" style={{ color: lang.accent }} lang={lang.code} dir={lang.direction}>
             {lang.native_name}
           </span>
-          <span className="block text-sm font-semibold text-ink">{lang.name}</span>
-          <span className="mt-0.5 block text-xs text-ink-3">≈ {speakers(lang.speakers_millions)} speakers</span>
+          <span className="block text-sm font-semibold text-ink phone:inline phone:font-normal phone:text-ink-3">{lang.name}</span>
+          <span className="hidden text-sm text-ink-3 phone:inline"> · </span>
+          <span className="mt-0.5 block text-xs text-ink-3 phone:inline phone:text-sm">≈ {speakers(lang.speakers_millions)} speakers</span>
         </span>
         <span className="shrink-0 text-xs font-semibold text-ink-3">
           {lang.installing ? "" : lang.added ? "Added" : !lang.available ? "Coming soon" : lang.download_mb ? `${lang.download_mb} MB` : "Ready"}

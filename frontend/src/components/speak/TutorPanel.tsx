@@ -9,7 +9,8 @@ import { formatDay, localDayOf } from "../../lib/format";
 import { canSpeak, speak, stopSpeaking, useSpeechInput } from "../../lib/speech";
 import { useEngagement } from "../../lib/useEngagement";
 import { useTracker } from "../../lib/useTracker";
-import { usedAlone } from "../../sync/remote";
+import { isNativeApp } from "../../sync/remote";
+import { Icon } from "../Icon";
 import { TokenLine } from "../TokenLine";
 import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton, cx, tapOrClick } from "../ui";
 
@@ -29,21 +30,8 @@ function storedFlag(key: string, fallback: boolean): boolean {
   }
 }
 
-/** The tutor talks through the AI set up on a computer: not on a phone used on its own yet (docs/PEERS.md). */
+/** The tutor talks through the AI you chose: this device's, or on a paired phone without a key the computer's. */
 export function TutorPanel({ lang }: { lang: string }) {
-  if (!usedAlone()) return <Tutor lang={lang} />;
-  return (
-    <Panel aria-labelledby="t-tutor-here">
-      <PanelTitle id="t-tutor-here">The tutor</PanelTitle>
-      <p className="text-sm text-ink-2">
-        The tutor isn't on the phone on its own yet: it talks through the AI you set up on a computer. A computer you pair
-        (optional, under Settings) brings it here.
-      </p>
-    </Panel>
-  );
-}
-
-function Tutor({ lang }: { lang: string }) {
   const options = useTutorOptions(lang);
   const [session, setSession] = useState<TutorSession | null>(null);
   const qc = useQueryClient();
@@ -54,6 +42,8 @@ function Tutor({ lang }: { lang: string }) {
       void qc.invalidateQueries({ queryKey: ["tutor-sessions"] });
     },
   });
+
+  const open = useMutation({ mutationFn: api.tutorSession, onSuccess: setSession });
 
   useEffect(() => setSession(null), [lang]);
 
@@ -83,15 +73,15 @@ function Tutor({ lang }: { lang: string }) {
         <Panel className="glass-strong">
           <PanelTitle>The tutor needs an AI model</PanelTitle>
           <p className="text-sm leading-relaxed text-ink-2">
-            It's off right now. Paste a Gemini, Claude or ChatGPT key in{" "}
-            <Link to="/settings" className="text-accent underline">Settings → AI explanations</Link>; it works at once. The
+            It's off right now ({status.reason}). Paste a Gemini, Claude or ChatGPT key in{" "}
+            <Link to="/settings" hash="ai" className="text-accent underline">Settings → AI explanations</Link>; it works at once. The
             Shadowing tab works without it.
           </p>
         </Panel>
       )}
-      {start.isError && (
+      {(start.error ?? open.error) && (
         <Panel role="alert">
-          <p className="text-sm text-red-200">{start.error.message}</p>
+          <p className="text-sm text-red-200">{(start.error ?? open.error)?.message}</p>
         </Panel>
       )}
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))]">
@@ -101,10 +91,11 @@ function Tutor({ lang }: { lang: string }) {
           pending={start.isPending}
           scenarios={options.data.scenarios}
           weakGrammar={options.data.weak_grammar}
+          provider={status.enabled ? status.provider : null}
           onStart={(mode, extra) => start.mutate({ lang, mode, ...extra })}
         />
         <div className="flex flex-col gap-4">
-          <PastSessions lang={lang} onOpen={async (id) => setSession(await api.tutorSession(id))} />
+          <PastSessions lang={lang} onOpen={(id) => open.mutate(id)} />
           <GrammarCard lang={lang} />
         </div>
       </div>
@@ -118,6 +109,7 @@ function StartCard({
   pending,
   scenarios,
   weakGrammar,
+  provider,
   onStart,
 }: {
   lang: string;
@@ -125,6 +117,7 @@ function StartCard({
   pending: boolean;
   scenarios: { id: string; title: string }[];
   weakGrammar: string[];
+  provider: string | null;
   onStart: (mode: TutorMode, extra?: { scenario?: string; content_item_id?: number }) => void;
 }) {
   const recent = useTutorTopics(lang).data ?? [];
@@ -138,9 +131,14 @@ function StartCard({
       <div className="flex flex-col gap-4">
         <div>
           <Button variant="primary" className="w-full" disabled={disabled} onClick={() => onStart("conversation")}>
-            Just chat
+            <Icon name="mic" size={20} /> Just chat
           </Button>
           <p className="mt-1.5 text-xs text-ink-3">Relaxed conversation at your level. It reuses words you're learning.</p>
+          {provider && (
+            <p className="mt-1 text-xs text-ink-3">
+              The conversation, with your level and some of the words and grammar you're working on, is sent to {provider} to be answered.
+            </p>
+          )}
         </div>
         <div>
           <h3 className="mb-2 text-xs font-semibold text-ink-2">Role-play</h3>
@@ -151,9 +149,10 @@ function StartCard({
                 type="button"
                 disabled={disabled}
                 onClick={() => onStart("roleplay", { scenario: s.id })}
-                className="well min-h-11 rounded-xl px-3 py-2 text-left text-sm hover:bg-white/10 disabled:opacity-50"
+                className="well press flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-white/10 disabled:opacity-50 phone:min-h-14 phone:rounded-2xl phone:px-4 phone:text-[15px]"
               >
-                {s.title}
+                <span className="min-w-0 flex-1">{s.title}</span>
+                <Icon name="forward" size={18} className="shrink-0 text-ink-3" />
               </button>
             ))}
           </div>
@@ -166,7 +165,7 @@ function StartCard({
               value={itemId}
               onChange={(e) => setItemId(e.target.value)}
               aria-label="Choose a video or text"
-              className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/14 bg-surface px-2 text-sm text-ink"
+              className="min-h-12 min-w-0 flex-1 rounded-xl border border-white/14 bg-surface px-2 text-sm text-ink"
             >
               <option value="">{recent.length ? "Choose a video or text…" : "Watch or read something first"}</option>
               {recent.map((i) => (
@@ -266,6 +265,15 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
   const list = useRef<HTMLOListElement>(null);
   const qc = useQueryClient();
 
+  // On a phone, listening ends by itself after a pause: what was heard then waits in the message box, to send or correct.
+  const byHand = useRef(false);
+  const wasListening = useRef(false);
+  useEffect(() => {
+    if (wasListening.current && !voice.listening && !byHand.current && voice.text) setDraft(voice.text);
+    if (!voice.listening) byHand.current = false;
+    wasListening.current = voice.listening;
+  }, [voice.listening, voice.text]);
+
   // the reply as it's being written (streamed), shown until the saved message replaces it
   const [streaming, setStreaming] = useState<{ user: string; reply: string } | null>(null);
   const say = useMutation({
@@ -289,13 +297,21 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
       stopSpeaking();
     },
   });
-  // After ending, poll until the review (corrections, summary) is in.
+  // After ending, poll until the review (corrections, summary) is in; on a phone it can also fail, and be asked for again.
   const review = useQuery({
     queryKey: ["tutor-session", initial.id, "review"],
     queryFn: () => api.tutorSession(initial.id),
-    enabled: ended && (reviewJob !== null || initial.postprocessed === 1),
-    refetchInterval: (query) => (query.state.data?.postprocessed ? false : 2500),
+    enabled: ended && (reviewJob !== null || initial.postprocessed === 1 || Boolean(initial.review)),
+    refetchInterval: (query) => {
+      const now = query.state.data;
+      return now?.postprocessed || now?.review === "failed" || now?.review === "missing" ? false : 2500;
+    },
   });
+  const again = useMutation({
+    mutationFn: () => api.tutorReview(initial.id),
+    onSuccess: (data) => qc.setQueryData(["tutor-session", initial.id, "review"], data),
+  });
+  const stuck = review.data?.review === "failed" || review.data?.review === "missing";
   useEffect(() => {
     if (review.data?.postprocessed) {
       setMessages(review.data.messages);
@@ -321,11 +337,13 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
     const text = value.trim();
     if (!text || say.isPending) return;
     stopSpeaking();
-    say.mutate({ text, mode }, { onSuccess: () => setDraft("") });
+    // (what you said is kept in the box when it couldn't be sent)
+    say.mutate({ text, mode }, { onSuccess: () => setDraft(""), onError: () => setDraft(text) });
   };
 
   const toggleMic = async () => {
     if (voice.listening) {
+      byHand.current = true;
       const heard = await voice.stop();
       send(heard, "voice");
     } else {
@@ -355,7 +373,7 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
                   // not remembered
                 }
               }}
-              className={cx("min-h-10 rounded-xl px-3 text-[13px] font-semibold", autoSpeak ? "bg-accent/20 text-accent" : "text-ink-2 hover:bg-white/8")}
+              className={cx("min-h-12 rounded-xl px-3 text-[13px] font-semibold", autoSpeak ? "bg-accent/20 text-accent" : "text-ink-2 hover:bg-white/8")}
             >
               Read replies aloud
             </button>
@@ -392,6 +410,15 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
           <PanelTitle>Review</PanelTitle>
           {summary ? (
             <p className="text-sm leading-relaxed whitespace-pre-line text-ink-2">{summary}</p>
+          ) : stuck ? (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm text-ink-2">
+                {again.error?.message ?? review.data?.review_error ?? "The feedback on this conversation hasn't been written yet."}
+              </p>
+              <Button disabled={again.isPending} onClick={() => again.mutate()}>
+                Get the feedback
+              </Button>
+            </div>
           ) : reviewJob || review.isFetching ? (
             <p className="text-sm text-ink-3">Reviewing the conversation: corrections and a summary appear here in a moment.</p>
           ) : (
@@ -399,7 +426,7 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
           )}
         </Panel>
       ) : (
-        <div className="glass sticky bottom-24 flex flex-col gap-2 rounded-2xl p-3 md:bottom-4">
+        <div className="glass sticky bottom-24 flex flex-col gap-2 rounded-2xl p-3 md:bottom-4 phone:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] phone:rounded-[28px] phone:p-2">
           <div className="flex items-end gap-2">
             <textarea
               lang={lang}
@@ -413,9 +440,9 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
               }}
               readOnly={voice.listening}
               rows={2}
-              placeholder={voice.listening ? "Listening…" : "Type your answer, or use the microphone"}
+              placeholder={voice.listening ? "Listening…" : "Type or speak your answer"}
               aria-label="Your message"
-              className="min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-white/14 bg-surface p-2.5 text-base text-ink placeholder:text-ink-3"
+              className="min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-white/14 bg-surface p-2.5 text-base text-ink placeholder:text-ink-3 phone:rounded-[20px] phone:border-0 phone:bg-transparent phone:px-3"
             />
             {voice.supported && (
               <Button
@@ -424,13 +451,21 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
                 aria-label={voice.listening ? "Stop and send" : "Speak"}
                 onClick={toggleMic}
                 disabled={say.isPending}
+                className={cx("shrink-0 px-0 phone:px-0", voice.listening ? "w-auto px-4 phone:px-5" : "w-12")}
               >
-                {voice.listening ? "■ Send" : "🎤"}
+                <Icon name={voice.listening ? "stop" : "mic"} size={22} />
+                {voice.listening && "Send"}
               </Button>
             )}
             {!voice.listening && (
-              <Button variant="primary" disabled={say.isPending || !draft.trim()} onClick={() => send(draft, "text")}>
-                Send
+              <Button
+                variant="primary"
+                aria-label="Send"
+                className="w-12 shrink-0 px-0 phone:px-0"
+                disabled={say.isPending || !draft.trim()}
+                onClick={() => send(draft, "text")}
+              >
+                <Icon name="send" size={22} />
               </Button>
             )}
           </div>
@@ -440,7 +475,11 @@ function ChatView({ lang, initial, speechRate, onClose }: { lang: string; initia
             </p>
           )}
           {voice.supported && (
-            <p className="text-[11px] text-ink-3">The microphone uses your browser's speech recognition (Chrome and Edge send the audio to their speech service).</p>
+            <p className="text-[11px] text-ink-3">
+              {isNativeApp()
+                ? "The microphone uses Android's speech recognition; depending on your phone, the audio may be sent to Google."
+                : "The microphone uses your browser's speech recognition (Chrome and Edge send the audio to their speech service)."}
+            </p>
           )}
         </div>
       )}
@@ -452,7 +491,7 @@ function MessageBubble({ lang, message, speechRate }: { lang: string; message: T
   if (message.role === "user") {
     return (
       <li className="flex flex-col items-end gap-1">
-        <div lang={lang} className="max-w-[85%] rounded-2xl bg-accent/18 px-4 py-2.5 text-[15px] leading-relaxed">
+        <div lang={lang} className="max-w-[85%] rounded-2xl rounded-br-md bg-accent/18 px-4 py-2.5 text-[15px] leading-relaxed">
           {message.text}
         </div>
         {message.corrections?.map((c, i) => (
@@ -467,7 +506,7 @@ function MessageBubble({ lang, message, speechRate }: { lang: string; message: T
     );
   }
   return (
-    <li className="glass flex max-w-[90%] items-start gap-2 self-start rounded-2xl px-4 py-3">
+    <li className="glass flex max-w-[90%] items-start gap-2 self-start rounded-2xl rounded-bl-md px-4 py-3">
       <p className="text-[16px] leading-relaxed">
         {message.tokens ? (
           <TokenLine
@@ -487,9 +526,9 @@ function MessageBubble({ lang, message, speechRate }: { lang: string; message: T
           type="button"
           onClick={() => speak(message.text, lang, speechRate)}
           aria-label="Read this aloud"
-          className="shrink-0 rounded-lg px-1.5 py-1 text-xs text-ink-3 hover:bg-white/10 hover:text-ink"
+          className="-my-2 -mr-2 grid size-12 shrink-0 place-items-center rounded-xl text-sm text-ink-3 hover:bg-white/10 hover:text-ink"
         >
-          ▶
+          <Icon name="volume" size={20} />
         </button>
       )}
     </li>

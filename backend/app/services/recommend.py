@@ -124,8 +124,14 @@ def _score(item: dict[str, Any]) -> float:
     return item.get("_score", _base(item))
 
 
+def _guessed(item: dict[str, Any]) -> bool:
+    """An episode nothing is known of yet (podcasts.estimate): its score only gives it a place in the list."""
+    return bool(item["estimated"]) and item["type"] in PODCAST_TYPES and item["level_basis"] not in ("channel1", "channel3", "label")
+
+
 def _reasons(item: dict[str, Any]) -> list[str]:
-    reasons = [f"≈ {round((item['coverage'] or 0) * 100)}% known"] if item["coverage"] is not None else ["level not measured yet"]
+    known = item["coverage"] is not None and not _guessed(item)
+    reasons = [f"≈ {round((item['coverage'] or 0) * 100)}% known"] if known else ["level not measured yet"]
     if item.get("_series"):
         reasons.append("the next one in a series you're following")
     reasons += item.get("_taste_reasons", [])
@@ -150,8 +156,9 @@ def _reasons(item: dict[str, Any]) -> list[str]:
         reasons.append("easy for you: relaxed practice")
     if item["estimated"]:
         if item["type"] in PODCAST_TYPES:
-            reasons.append("level estimated from the show's other episodes" if item["level_basis"] in ("channel1", "channel3")
-                           else "level not measured yet (no transcript)")
+            if not _guessed(item):
+                reasons.append("level estimated from what the show says it's for" if item["level_basis"] == "label"
+                               else "level estimated from the show's other episodes")
         else:
             reasons.append({"label": "level estimated from the channel's label", "language": "a learner channel, level not measured yet"}
                            .get(item["level_basis"] or "", "level estimated from the channel"))
@@ -174,6 +181,8 @@ def explain(item: dict[str, Any]) -> dict[str, Any]:
 
 def _present(item: dict[str, Any]) -> dict[str, Any]:
     clean = {k: v for k, v in item.items() if not k.startswith("_")}
+    if _guessed(item):
+        clean |= {"coverage": None, "expected_unknown": None, "band": None, "estimated": False}  # no level is shown
     return {**clean, "kind": kind_of(item), "score": round(_score(item), 4), "reasons": _reasons(item), "explain": explain(item)}
 
 
@@ -414,7 +423,7 @@ def compose(items: list[dict[str, Any]], vectors: dict[int, dict[int, float]], c
         for item in off:
             item["_fill"] = True  # little fits your level yet: the closest found so far fill the list
     varied = ranker.diversify(near, _score, vectors, ctx, balance=True, whole=True)
-    return variety.interleave_reach(varied, off, _score)
+    return variety.space_news(variety.interleave_reach(varied, off, _score))
 
 
 def ranked_all(conn: Connection, lang: str, shelf: str | None) -> list[dict[str, Any]]:
@@ -570,7 +579,7 @@ def feed(
     """One shelf's suggestions, best first, paged. The order is stable between pages while nothing changes.
     `level` ("easy", "right" or "hard") keeps only the items in those bands."""
     if level in LEVEL_FILTER:
-        ordered = [i for i in ranked_all(conn, lang, shelf) if i.get("band") in LEVEL_FILTER[level]]
+        ordered = [i for i in ranked_all(conn, lang, shelf) if i.get("band") in LEVEL_FILTER[level] and not _guessed(i)]
     else:
         ordered = ranked(conn, lang, shelf)
     page = ordered[offset : offset + limit]

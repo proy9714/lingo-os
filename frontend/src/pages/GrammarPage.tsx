@@ -81,7 +81,7 @@ export function GrammarPage() {
               className="min-h-11 w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
             />
           </label>
-          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Show" className="chip-row flex flex-wrap gap-1.5">
             {(["all", "structure", "verbs", "contrast"] as const).map((k) => (
               <button
                 key={k}

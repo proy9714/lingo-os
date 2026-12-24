@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import { answer } from "../src/local/api.ts";
 import type { LocalDb } from "../src/local/db.ts";
-import { label, onePerSeries, subjectOfText, type Labelled } from "../src/local/labels.ts";
+import { DISCOVERY } from "../src/generated/discovery.ts";
+import { classify, label, onePerSeries, subjectOfText, type Labelled } from "../src/local/labels.ts";
 import { compose, fitWeights, kindQuotas, mixTargets, place } from "../src/local/ranking.ts";
 import { dailyDraw, engagement, type Signal } from "../src/local/taste.ts";
 import { addGerman, phone } from "./helpers.ts";
@@ -124,4 +125,14 @@ test("saying you want more of a subject brings it up, and what you were shown is
   assert.equal(offered.subject, "travel");
   assert.ok(Number(offered.taste) > 0);
   assert.equal((await call(db, "GET", "/api/taste?lang=de")).language, "de");
+});
+
+test("every newspaper the app reads is known as one, in any script; magazines and sites for learners aren't", () => {
+  for (const [lang, { feeds }] of Object.entries(DISCOVERY.languages)) {
+    for (const feed of feeds) {
+      const item = { id: 1, type: "article", title: "", site: feed.name, creator: null };
+      if (feed.about === "news" && !feed.learner) assert.equal(classify(item, new Set())[1], "news", `${lang} ${feed.name}`);
+      else if (!/news|nachrichten|ニュース/i.test(feed.name)) assert.notEqual(classify(item, new Set())[1], "news", `${lang} ${feed.name}`);
+    }
+  }
 });

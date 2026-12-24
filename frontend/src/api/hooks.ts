@@ -75,7 +75,7 @@ function useStartMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {
     mutationFn: fn,
     onSuccess: () => {
       resetOrders(); // a new starting level re-ranks everything: show the new best first
-      for (const key of [["starting-point"], ["import-history"], ["level"], ["today"], ["overview"], ["recent"], ["feed"], ["recommend"], ["discover-pool"], ["evidence"]]) {
+      for (const key of [["starting-point"], ["import-history"], ["level"], ["today"], ["overview"], ["recent"], ["feed"], ["recommend"], ["discover-pool"], ["evidence"], ["tracker-flags"]]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
@@ -247,7 +247,7 @@ export function usePodcastRefresh(lang: string) {
     void api
       .podcastRefresh(lang)
       .then((r) => {
-        if (r.added) for (const key of [["podcasts"], ["podcast-episodes"], ["feed"]]) void qc.invalidateQueries({ queryKey: key });
+        if (r.added || r.measured) for (const key of [["podcasts"], ["podcast-episodes"], ["feed"]]) void qc.invalidateQueries({ queryKey: key });
       })
       .catch(() => undefined);
   }, [lang, qc]);
@@ -301,7 +301,7 @@ export function useContentMutation<TVars, TData>(fn: (vars: TVars) => Promise<TD
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
-      for (const key of [["content"], ["content-item"], ["transcript"], ["evidence"], ["level"], ["annotate"], ["recommend"], ["feed"], ["discover-pool"]]) {
+      for (const key of [["content"], ["content-item"], ["transcript"], ["evidence"], ["import-history"], ["level"], ["annotate"], ["recommend"], ["feed"], ["discover-pool"]]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },

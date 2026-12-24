@@ -24,6 +24,7 @@ one machine (jobs, AI cache and usage, imports, pairing, the settings listed in 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -106,7 +107,9 @@ ENTITIES: tuple[Entity, ...] = (
         natural=COLLECTION_ID, moves=(("content_items", "collection_id"),), keep_max=("subscribed",),
     ),
     Entity(
-        "content_items", ("gid",), assign="gid", local=("progress_hlc",),
+        "content_items", ("gid",), assign="gid",
+        # where a file is kept is each device's own business: files travel by their hash (content_files), never by a path
+        local=("progress_hlc", "local_path", "cover_path"),
         refs={"collection_id": "collection", "source_id": "content_source"},
         # the same video or article found on two devices is the same row: its id comes from where it's from
         assign_sql="CASE WHEN external_id IS NOT NULL THEN 'x' || lower(hex(source || '|' || external_id)) "
@@ -163,6 +166,16 @@ ENTITIES: tuple[Entity, ...] = (
         sums=("practice_count",),
     ),
     Entity("shadow_attempts", ("client_uuid",), assign="client_uuid", refs={"clip_id": "shadow_clip"}),
+    # work one device asks another to do, and whole files between devices (docs/PEERS.md, phase F; app/sync/blobs.py,
+    # app/services/work_requests.py). Each claim is written by the one device it names, so claims never conflict.
+    Entity("device_abilities", ("device",)),
+    Entity("work_requests", ("content_item_id", "what"), refs={"content_item_id": "content_item"}),
+    Entity(
+        "work_claims", ("content_item_id", "what", "attempt", "device"), refs={"content_item_id": "content_item"},
+        local=("job_id",),
+    ),
+    Entity("content_files", ("content_item_id", "role"), refs={"content_item_id": "content_item"}),
+    Entity("manga_corrections", ("content_item_id", "page_index", "seq"), refs={"content_item_id": "content_item"}),
 )
 BY_TABLE = {e.table: e for e in ENTITIES}
 
@@ -170,11 +183,11 @@ BY_TABLE = {e.table: e for e in ENTITIES}
 # (test_changelog.py checks).
 NOT_SYNCED: dict[str, str] = {
     "lexemes": "a word's identity: recreated from its key (language, lemma, reading)",
-    "transcripts": "content body: travels as files",
-    "transcript_cues": "content body: travels as files",
+    "transcripts": "content body: travels as files (content_files)",
+    "transcript_cues": "content body: travels as files (content_files)",
     "content_fts": "search index over content_chunks",
     "manga_pages": "content body: travels as files",
-    "manga_text_blocks": "content body: travels as files",
+    "manga_text_blocks": "content body: travels as files; your corrections sync (manga_corrections)",
     "content_analysis": "computed from the content body",
     "content_lemmas": "computed from the content body",
     "content_scores": "recomputed on each device",
@@ -422,7 +435,55 @@ def start(conn: Connection, device_id: str) -> dict[str, Any]:
     baseline_at = conn.execute(text(f"SELECT baseline_at FROM {CLOCK_TABLE} WHERE id = 1")).scalar()
     recorded = 0 if baseline_at else _baseline(conn)
     conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 1 WHERE id = 1"))
-    return {"device": device_id, "baseline_rows": recorded, "moved": canonicalize(conn), "compacted": compact(conn)}
+    return {"device": device_id, "baseline_rows": recorded, "moved": canonicalize(conn), "compacted": compact(conn),
+            "caught_up": catch_up(conn)}
+
+
+def catch_up(conn: Connection) -> int:
+    """Entries for a table this device didn't know when they arrived (another device was updated first) were kept in
+    the log without being applied. Once this version knows the table, its rows are made from them. Only for tables with
+    no row yet: from then on every entry is applied as it arrives. Returns how many rows were made."""
+    made = 0
+    resolver = _Resolver(conn)
+    for e in ENTITIES:
+        if conn.execute(text(f"SELECT 1 FROM {e.table} LIMIT 1")).first():
+            continue
+        rows = conn.execute(
+            text(
+                f"SELECT l.hlc, l.entity_key, l.op, l.data_json FROM {LOG_TABLE} l JOIN (SELECT entity_key AS k, MAX(hlc) AS last "
+                f"FROM {LOG_TABLE} WHERE entity = :e GROUP BY entity_key) n ON l.entity = :e AND l.entity_key = n.k "
+                "AND l.hlc = n.last WHERE l.op <> 'delete' ORDER BY l.seq"
+            ),
+            {"e": e.table},
+        ).all()
+        if not rows:
+            continue
+        table = _Table(conn, e)
+        before = made
+        conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 0 WHERE id = 1"))
+        try:
+            for hlc, key, op, data in rows:
+                item = {"hlc": hlc, "key": json.loads(key), "op": op, "data": json.loads(data) if data else None}
+                try:
+                    made += _settle(conn, table, item, key, resolver, whole=True) == "applied"
+                except (ReplayError, KeyError, TypeError, ValueError):
+                    continue  # it was noted when it arrived
+        finally:
+            conn.execute(text(f"UPDATE {CLOCK_TABLE} SET capture = 1 WHERE id = 1"))
+        if made > before:
+            _forget_errors(conn, e.table)
+    return made
+
+
+def _forget_errors(conn: Connection, table: str) -> None:
+    """The changes to `table` noted as impossible to merge are in now."""
+    noted = merge_errors(conn)
+    left = [e for e in noted["recent"] if not re.match(rf"unknown entity or op '?{table}\b", str(e.get("error")))]
+    if len(left) == len(noted["recent"]):
+        return
+    clear_merge_errors(conn)
+    if left:
+        _note_errors(conn, [{k: v for k, v in e.items() if k != "at"} for e in left])
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -764,12 +825,13 @@ def _newest(conn: Connection, table: _Table, key_text: str, key: list[Any], hlc:
     return True
 
 
-def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str, resolver: _Resolver) -> str:
-    """Make the row what folding its entries gives, after `item` joined them. Returns applied or skipped."""
+def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str, resolver: _Resolver, whole: bool = False) -> str:
+    """Make the row what folding its entries gives, after `item` joined them (`whole`: from all of them, whichever is
+    last). Returns applied or skipped."""
     entity = table.entity
     located = _row_where(entity, item["key"], resolver)
     row = conn.execute(text(f"{table.select} WHERE {located[0]}"), located[1]).first() if located else None
-    if _newest(conn, table, key_text, item["key"], item["hlc"]):
+    if not whole and _newest(conn, table, key_text, item["key"], item["hlc"]):
         # the usual case: it comes after everything here, so it applies on top of the row as it is
         state = _merge(entity, json.loads(row[1]) if row else None, item["op"], item["data"])
     else:
@@ -804,6 +866,8 @@ def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str
                 text(f"INSERT INTO {entity.table} ({', '.join(names)}) VALUES ({', '.join(':' + n for n in names)})"), values
             )
         except IntegrityError as exc:
+            if _imported_here(conn, entity, values):
+                return "skipped"
             raise ReplayError(f"{entity.table}: {str(exc.orig)[:200]}") from exc
         return "applied"
     current = _local_values(table, json.loads(row[1]), resolver)
@@ -815,6 +879,14 @@ def _settle(conn: Connection, table: _Table, item: dict[str, Any], key_text: str
         except IntegrityError as exc:
             raise ReplayError(f"{entity.table}: {str(exc.orig)[:200]}") from exc
     return "applied"
+
+
+def _imported_here(conn: Connection, entity: Entity, values: dict[str, Any]) -> bool:
+    """A session of a history file that was imported on this device too, under the random name an older version gave it:
+    it's here already, and counted once."""
+    return entity.table == "activity_sessions" and values.get("tracking") == "import" and conn.execute(
+        text("SELECT 1 FROM activity_sessions WHERE tracking = 'import' AND external_ref = :r"), {"r": values.get("external_ref")}
+    ).first() is not None
 
 
 def _moved_away(conn: Connection, entity: Entity, rowid: int) -> None:

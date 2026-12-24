@@ -3,13 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { ApiError, api, usesLocalCopy } from "../api/client";
+import { ApiError, api } from "../api/client";
 import type { SearchProvider, SearchResult, SearchState } from "../api/types";
 import { displayTitle } from "../lib/nav";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { LevelChip, readingMinutes, videoThumb } from "./cards";
 import { ListFooter } from "./ListFooter";
-import { PlaylistPicture, SavePlaylistButton, playlistIdFrom } from "./Playlists";
+import { PlaylistPicture, SavePlaylistButton, isChannelLink, isChannelList, playlistIdFrom } from "./Playlists";
 import { GRID, Spinner } from "./Suggestions";
 import { Button, Skeleton, Thumb, cx } from "./ui";
 
@@ -71,8 +71,8 @@ export function useSearchShown(lang: string): boolean {
  * in the language you're learning. The places searched answer side by side and each one's results show the moment it answers, in the order
  * they came; each result's level is then checked in the background and filled in on its card. Nothing found is left
  * out: results that suit your level are marked, and "Best for you" puts them first. Scrolling on asks every place
- * for its next page (backend services/search.py; a phone out of its computer's reach searches itself, without the
- * playlists: local/web-search.ts).
+ * for its next page (backend services/search.py; a phone out of its computer's reach searches itself:
+ * local/web-search.ts).
  */
 export function ContentSearch({ lang, languageName, kind }: { lang: string; languageName: string; kind: "video" | "article" }) {
   const qc = useQueryClient();
@@ -103,6 +103,10 @@ export function ContentSearch({ lang, languageName, kind }: { lang: string; lang
     else if (expired && shown.q && !start.isPending) start.mutate(shown.q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expired, shown.stale]);
+  const openChannel = useMutation({
+    mutationFn: (link: string) => api.openList(lang, link),
+    onSuccess: ({ playlist_id }) => void navigate({ to: "/watch/playlist/$playlistId", params: { playlistId: playlist_id } }),
+  });
   const run = (q: string) => {
     const clean = q.trim().replace(/\s+/g, " ");
     if (!clean) return;
@@ -110,6 +114,10 @@ export function ContentSearch({ lang, languageName, kind }: { lang: string; lang
     const playlistId = kind === "video" && !/[?&]v=|youtu\.be\//.test(clean) ? playlistIdFrom(clean) : null;
     if (playlistId) {
       void navigate({ to: "/watch/playlist/$playlistId", params: { playlistId } });
+      return;
+    }
+    if (kind === "video" && isChannelLink(clean)) {
+      openChannel.mutate(clean);
       return;
     }
     setQuery(clean);
@@ -140,11 +148,11 @@ export function ContentSearch({ lang, languageName, kind }: { lang: string; lang
         onClear={() => (searchId ? clear() : setQuery(""))}
         recent={recent}
         onForget={forget}
-        busy={start.isPending}
+        busy={start.isPending || openChannel.isPending}
       />
-      {start.isError && (
+      {(start.error ?? openChannel.error) && (
         <p role="alert" className="text-sm text-red-200">
-          {start.error.message}
+          {(start.error ?? openChannel.error)?.message}
         </p>
       )}
       {start.isPending && <SkeletonGrid count={6} label="Searching" />}
@@ -294,7 +302,7 @@ function SearchBox({
           placeholder={
             phone
               ? kind === "video" ? "Search videos" : "Search news and Wikipedia"
-              : kind === "video" ? `Search YouTube videos${usesLocalCopy() ? "" : " and playlists"} in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
+              : kind === "video" ? `Search YouTube videos and playlists in ${languageName}…` : `Search the news and Wikipedia in ${languageName}…`
           }
           className="focus-in-frame min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
           enterKeyHint="search"
@@ -682,7 +690,7 @@ function PlaylistCardText({ result }: { result: SearchResult }) {
       <span className="line-clamp-2 text-[15px] leading-snug font-semibold">{displayTitle(result.title)}</span>
       <span className="truncate text-xs text-ink-3">{result.channel ?? ""}</span>
       <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs text-ink-2">
-        <span className="font-semibold text-ink-2">Playlist</span>
+        <span className="font-semibold text-ink-2">{isChannelList(result.playlist_id ?? "") ? "Channel" : "Playlist"}</span>
         {(result.lists ?? []).includes("later") && <span className="text-accent">in Watch later</span>}
         {(result.lists ?? []).includes("favourites") && <span className="text-rose-300">in Favourites</span>}
         <span className="text-ink-3">YouTube</span>

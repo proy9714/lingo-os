@@ -1,7 +1,7 @@
 // The phone's answers that use its light engine (docs/SYNC.md, phase 4): your overview, your level, your starting
 // point, and suggestions while the computer is out of reach. Each mirrors a handler of the computer's API
 // (backend/app/api/stats.py, level.py, languages.py, content.py) and gives the same answer from the same data.
-import { newUlid, WATCHED_SQL } from "./api.ts";
+import { newUlid } from "./api.ts";
 import type { LocalDb } from "./db.ts";
 import {
   examCatalogue, examResult, getProfile, levelGuess, rateDifficulty, resolveExam, scoreItems, SELF_LEVEL_WORDS, selfLevel, startingEstimate, syncLanguage,
@@ -235,43 +235,3 @@ route("PUT", /^\/api\/interests\/surprise$/, (db, _m, _q, body) => {
   setSurprise(db, String(body?.surprise ?? ""));
   return { surprise: String(body?.surprise) };
 });
-
-// ------------------------------------------------------------------------------------------------ saved playlists
-
-const PLAYLIST_LISTS = ["later", "favourites"];
-
-/** Your saved playlists with how far you've got (services/playlists.py saved_list), from this copy. */
-route("GET", /^\/api\/playlists$/, (db, _m, q) => {
-  const lang = requireLanguage(db, q.get("lang"));
-  const wanted = q.get("list");
-  const rows = db.all<{ title: string; creator: string | null; metadata_json: string | null }>(
-    "SELECT title, creator, metadata_json FROM collections WHERE language_code = ? AND kind = 'youtube_playlist' " +
-      "AND json_extract(metadata_json, '$.saved_at') IS NOT NULL ORDER BY json_extract(metadata_json, '$.saved_at') DESC, id DESC",
-    [lang],
-  );
-  const playlists = [];
-  for (const row of rows) {
-    const meta = JSON.parse(row.metadata_json ?? "{}") as Record<string, unknown>;
-    const id = String(meta.playlist_id ?? "");
-    if (!/^[\w-]+$/.test(id)) continue;
-    const on = (meta.lists as string[] | undefined) ?? ["later"];
-    const lists = PLAYLIST_LISTS.filter((name) => on.includes(name));
-    if (wanted && !lists.includes(wanted)) continue;
-    const path = `$.playlists."${id}"`;
-    const videos = db.all<{ id: number; title: string; external_id: string; progress: number | null; place: number; watched: number }>(
-      `SELECT ci.id, ci.title, ci.external_id, ci.progress, json_extract(ci.metadata_json, ?) AS place, ${WATCHED_SQL} AS watched ` +
-        "FROM content_items ci WHERE json_extract(ci.metadata_json, ?) IS NOT NULL ORDER BY place, ci.id",
-      [path, path],
-    );
-    const next = videos.find((v) => !v.watched);
-    playlists.push({
-      playlist_id: id, url: `https://www.youtube.com/playlist?list=${id}`, title: row.title, channel: row.creator, lists,
-      count: meta.count ?? null, thumbnail_video: meta.thumbnail_video ?? null, saved_at: meta.saved_at,
-      summary: {
-        videos: videos.length, watched: videos.filter((v) => v.watched).length, measured: 0, coverage: null, bands: {},
-        next: next ? { id: next.id, title: next.title, video_id: next.external_id, index: next.place, progress: next.progress ?? 0 } : null,
-      },
-    });
-  }
-  return { playlists };
-}, "offline");

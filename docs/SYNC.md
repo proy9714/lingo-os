@@ -348,13 +348,15 @@ read by Python, each kind refused on the other, an exact restore, then syncing t
   entries instead, under their own name.
 * **How well you remember a word** is worked out more simply on the phone (from how often and how lately you met it), so
   how much a text it analysed itself brings back your words can differ a little from the computer's answer.
-* **Text bodies.** The copy holds every item's details, but of the texts only those you added yourself. Out of the
-  computer's reach the phone fetches an article or a YouTube video's subtitles from the web itself as you open it; a
-  book, a manga volume or a file of your own needs the computer, or a copy saved offline.
-* **Words on the phone** are their written forms (no lemmatiser, no Japanese readings) until the computer analyses
-  the text; the phone keeps its own analysis of a text it added. A word you look up or save there is counted under the
-  dictionary's form when the dictionary knows it as an inflection of one word only ("Hause" → "Haus", "lief" →
-  "laufen"), as the computer's analysis would give it; the text's other words keep their written forms for colouring.
+* **Files between devices.** Books, manga volumes and transcripts travel as files named by their SHA-256, listed in
+  `content_files`, over Wi-Fi (`/sync/blobs/want|get|put`) or the shared folder (`<device>/files/`, sealed when there's a
+  passphrase; up to 300 MB a file there). A computer takes every book it lacks; a phone fetches one when you tap **Keep on
+  this phone**. An article's text isn't sent: each device reads it from its site. An app that isn't updated yet lists
+  changes to the new tables as "couldn't be merged"; they're applied once it is.
+* **A request a computer never finished** (it was switched off for good) stays "being done" until you cancel it and ask again.
+* **Words on the phone** come from a table of forms the app carries (docs/PEERS.md), not a language model: most are the
+  computer's, but a form with several readings ("meine") gets its usual one whatever the sentence, and a rare form not in
+  the table stays as written. There's no furigana on the phone's own Japanese texts.
 * **Sync folder size.** A shared folder only grows: every device's files stay there. Delete `lingo-sync` and sync
   each device again to start it afresh (each device then writes its whole log once).
-* **Corrected manga text** (`manga_text_blocks.user_corrected`) lives in the manga content body and isn't in the log yet.
+* **Imported sessions** are named `import:<entry_id>`, so a CSV imported on two devices counts once.

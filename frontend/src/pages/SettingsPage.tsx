@@ -17,8 +17,9 @@ import { BackupsPanel } from "../components/BackupsPanel";
 import { isNativeApp, remoteConfig, usedAlone } from "../sync/remote";
 import { PhoneSyncCard } from "../components/SyncRing";
 import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { Icon, type IconName } from "../components/Icon";
+import { type IconName } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
+import { RowBody } from "../components/RowList";
 import { usePhoneLayout } from "../lib/layout";
 import { PhonePanel } from "../components/PhonePanel";
 import { SourcesPanel } from "../components/SourcesPanel";
@@ -30,7 +31,7 @@ import { VoicesPanel } from "../components/VoicesPanel";
 import { WhisperPanel } from "../components/Whisper";
 
 export function SettingsPage() {
-  // a phone used on its own has no computer behind it: the computer's panels (tracker folder, AI keys, voices,
+  // a phone used on its own has no computer behind it: the computer's panels (tracker folder, voices,
   // transcription, system checks) could only fail there, so they come with pairing
   const alone = usedAlone();
   const phone = isNativeApp() || Boolean(remoteConfig()) || alone;
@@ -42,10 +43,10 @@ export function SettingsPage() {
     { id: "goals", icon: "target", label: "Daily goals", note: "Minutes a day for each language", panel: <GoalsPanel /> },
     { id: "content", icon: "sparkle", label: "New content", note: "Where videos and articles come from", panel: <SourcesSection /> },
     ...(phone ? [{ id: "dictionaries", icon: "book", label: "Dictionaries", note: "Kept on this phone for looking words up", panel: <DictionariesPanel /> } as Section] : []),
+    { id: "ai", icon: "chip", label: "AI explanations", note: "Which AI explains words and talks with you", panel: <AiPanel /> },
     ...(alone
       ? []
       : ([
-          { id: "ai", icon: "chip", label: "AI explanations", note: "Which AI explains words and sentences", panel: <AiPanel /> },
           { id: "voices", icon: "volume", label: "Voices", note: "How words and sentences sound", panel: <VoicesPanel /> },
           ...(isNativeApp() ? [] : [{ id: "whisper", icon: "mic", label: "Transcription", note: "Transcripts made on your computer", panel: <WhisperPanel /> }]),
           { id: "tracker", icon: "download", label: "Immersion Tracker", note: "Your earlier history", panel: <TrackerPanel /> },
@@ -62,7 +63,7 @@ export function SettingsPage() {
         title="Settings"
         intro={
           alone
-            ? "Your languages, dictionaries, goals, new content and backups on this phone."
+            ? "Your languages, dictionaries, goals, new content, AI explanations and backups on this phone."
             : "Your languages, goals, voices, your Immersion Tracker history, AI explanations, and what your computer can do."
         }
       />
@@ -109,14 +110,10 @@ function PhoneSettings({ sections }: { sections: Section[] }) {
     <>
       <PageHeader title="Settings" />
       <ul className="list-group">
-        {sections.map((section) => (
+        {sections.map((section, n) => (
           <li key={section.id}>
             <Link to="/settings" search={{ section: section.id } as never} className="press flex min-h-[72px] items-center gap-4 px-4">
-              <Icon name={section.icon} size={24} className="shrink-0 text-ink-2" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-base">{section.label}</span>
-                <span className="block truncate text-sm text-ink-3">{section.note}</span>
-              </span>
+              <RowBody icon={section.icon} label={section.label} note={section.note} index={n} />
             </Link>
           </li>
         ))}
@@ -313,7 +310,7 @@ function PairLaterPanel() {
         keep everything you did), or swap changes through a sync file or a shared folder.
       </p>
       <p className="mt-2 text-xs text-ink-3">
-        A paired computer also does what the phone can't yet: AI explanations, the tutor, shadowing and natural voices.
+        A paired computer can also write transcripts, read the text in manga pages and lend its natural voices.
       </p>
       <Link
         to="/connect"

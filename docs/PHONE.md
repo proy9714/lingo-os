@@ -57,8 +57,8 @@ switching to the release APK (and the other way round).
   the news and Wikipedia. "No internet
   connection" shows only when the phone itself has none. It ranks its suggestions itself, by your level, taste, interests
   and history, as a computer does.
-- **What a paired computer adds, while it's in reach**: AI explanations and the tutor, scoring your shadowing, adding
-  books, PDFs and manga, saving podcast episodes, importing a history CSV, reports. All optional.
+- **What a paired computer adds, while it's in reach**: transcripts for videos and episodes that have none,
+  reading the text in manga pages, natural voices, the books on its own shelf, reports. All optional.
 - **Save texts for offline**, for when you'll have no internet at all: on the phone, open the sync screen (Settings → **More: sync files, shared folder**, or `/connect`) and
   press **Save offline** next to books, articles or texts. A saved text carries its words, your word statuses and
   the dictionary entries it needs.
@@ -72,14 +72,14 @@ The app keeps its own copy of your data on the phone ([SYNC.md](SYNC.md), "The p
 full sync with the computer, your shelves, words, settings and time come from the phone itself, so they work
 with no connection at all, and changes made on either side meet up at the next sync (each side's later change wins,
 counts add up, reading progress never goes backwards). Texts and articles you add on the phone, and podcasts you
-follow there, work with no computer too, and reach the computer at the next sync. AI and the tutor still need the
-computer.
+follow there, work with no computer too, and reach the computer at the next sync. AI and the tutor
+use your own key, kept encrypted on the phone, or a paired computer's.
 
 ### On the phone alone
 
 No computer yet? The app's first screen has **Use on this phone alone**. Choose a language from the catalogue and
 use the app: the timer and manual logs, today's time against your goal, word statuses, your level, and texts you
-add yourself: paste a text, add an article from a link, or follow a podcast by its feed address. The phone splits
+add yourself: paste a text, add an article from a link, a book, a PDF or a manga volume, or follow a podcast. The phone splits
 texts into words itself, so you can read them with every word coloured and look words up. Pair a computer later
 (`/connect`) and both sets of data join up; the computer then installs the word splitter and dictionary for any
 language you added on the phone.
@@ -126,8 +126,9 @@ temporary test copy. A test copy can refuse phones altogether with `LINGO_PHONE_
   stores their page images on the phone too (it takes a moment per page, while in reach).
 - Speech recognition (the tutor's microphone, shadowing) uses Android's own recogniser; the
   first time, Android asks to allow the microphone.
-- AI explanations and the tutor go through the computer it's paired with: API keys stay there and are never
-  sent to the phone.
+- AI explanations and the tutor use the key you save on the phone (it never leaves it, except to the provider it's
+  for). Without one, a paired computer's AI answers; its keys are never sent to the phone.
+- Podcast episodes download while the app is open, and go on where they stopped the next time.
 - The words on the phone's own screens ("Connect to your Lingo OS") arrive with the next app release; until then an
   installed app may still say "laptop" where it means whichever Lingo OS it pairs with.
 

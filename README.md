@@ -137,9 +137,8 @@ Install [Obtainium](https://github.com/ImranR98/Obtainium) on your phone, tap **
 `https://github.com/proy9714/lingo-os`, then **Install**. Obtainium tells you when there's an update. (Or download the
 `.apk` from the [latest release](https://github.com/proy9714/lingo-os/releases/latest).)
 
-The phone works through your computer: turn on Settings → **Phone** on the computer, then scan the pairing code with
-the app. Both must be on the same Wi-Fi. Away from home, texts you saved for offline still work, and everything you
-do syncs when you're back. Details in [docs/PHONE.md](docs/PHONE.md).
+The phone works on its own: tap **Start on this phone** and choose a language. To share your study with a computer
+(optional), turn on Settings → **Phone** there and scan the pairing code with the app while both are on the same Wi-Fi. Details in [docs/PHONE.md](docs/PHONE.md).
 
 ## Optional extras
 
@@ -223,6 +222,8 @@ stopping Vite.
 
 ## License
 
+The word forms in `frontend/public/forms` come from [Wiktionary](https://www.wiktionary.org/), [Jitendex](https://jitendex.org/)
+and [Tatoeba](https://tatoeba.org/), and are CC BY-SA 4.0 (see the README there).
 The word frequency lists in `frontend/public/ranks` come from [wordfreq](https://github.com/rspeer/wordfreq) and are
 licensed CC BY-SA 4.0; see the README there. Everything else:
 

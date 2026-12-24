@@ -523,6 +523,25 @@ function interleave<T extends Labelled>(core: T[], reach: T[], scoreOf: (item: T
   return [...out, ...[...challenges, ...easy].sort(best(scoreOf))];
 }
 
+const isNews = (item: Labelled) => item.type === "article" && item.format === "news";
+/** News articles spread out: a few in any screenful while there's something else to read (variety.space_news). */
+export function spaceNews<T extends Labelled>(items: T[]): T[] {
+  const out: T[] = [];
+  const queue = [...items];
+  while (queue.length) {
+    let index = 0;
+    if (isNews(queue[0]) && out.slice(1 - V.news_window).filter(isNews).length >= V.news_cap) {
+      const others: number[] = [];
+      for (let n = 0; n < queue.length && others.length < V.reach_lookahead; n++) if (!isNews(queue[n])) others.push(n);
+      if (!others.length) return [...out, ...queue]; // only news is left: the cap gives way
+      const last = out.slice(1 - R.owner_window).map(ownerKey);
+      index = others.find((n) => !ownerKey(queue[n]) || last.filter((key) => key === ownerKey(queue[n])).length < R.owner_cap) ?? others[0];
+    }
+    out.push(queue.splice(index, 1)[0]);
+  }
+  return out;
+}
+
 type Composable = Placeable & { origin: string; _fill?: boolean };
 const inBand = (item: Composable) => item.band === null || L.in_band.includes(item.band ?? "") || item.origin !== "scraper";
 
@@ -537,7 +556,7 @@ export function compose<T extends Composable>(items: T[], scoreOf: (item: T) => 
     off = [...off, ...edge].sort(best(scoreOf));
   }
   if (near.length < L.min_in_band) for (const item of off) item._fill = true;
-  return interleave(place(near, scoreOf, vectors, shape, true), off, scoreOf);
+  return spaceNews(interleave(place(near, scoreOf, vectors, shape, true), off, scoreOf));
 }
 
 // ------------------------------------------------------------------------------------------------ the orders, kept while they hold
@@ -637,8 +656,11 @@ export function crowding(db: LocalDb, lang: string, shelf: string, ctx: Context)
 
 // ------------------------------------------------------------------------------------------------ as the app shows them
 
+/** An episode nothing is known of yet: the computer's score only gives it a place in the list, so no level is shown. */
+const guessed = (item: Item) => item.estimated && item.type === "podcast_episode" && !["channel1", "channel3", "label"].includes(item.level_basis ?? "");
+
 function reasonsOf(item: Item): string[] {
-  const reasons = item.coverage !== null
+  const reasons = item.coverage !== null && !guessed(item)
     ? [`≈ ${pyRound(item.coverage * 100)}% known`]
     : [item.type === "podcast_episode" ? "from a show you follow" : item.origin === "scraper" ? "found for you" : "you added it", "level not measured yet"];
   const parts = item._parts ?? {};
@@ -654,8 +676,9 @@ function reasonsOf(item: Item): string[] {
   else if (item.reach === "challenge") reasons.push("a challenge above your level: worth a try when you want to stretch");
   else if (item.reach === "easy") reasons.push("easy for you: relaxed practice");
   if (item.estimated) {
-    if (item.type === "podcast_episode") reasons.push(["channel1", "channel3"].includes(item.level_basis ?? "") ? "level estimated from the show's other episodes" : "level not measured yet (no transcript)");
-    else reasons.push(item.level_basis === "label" ? "level estimated from the channel's label" : item.level_basis === "language" ? "a learner channel, level not measured yet" : "level estimated from the channel");
+    if (item.type === "podcast_episode") {
+      if (!guessed(item)) reasons.push(item.level_basis === "label" ? "level estimated from what the show says it's for" : "level estimated from the show's other episodes");
+    } else reasons.push(item.level_basis === "label" ? "level estimated from the channel's label" : item.level_basis === "language" ? "a learner channel, level not measured yet" : "level estimated from the channel");
   }
   return reasons;
 }
@@ -665,6 +688,7 @@ function present(db: LocalDb, item: Item) {
   const [status, progress, later] = db.rows("SELECT status, progress, json_extract(metadata_json, '$.saved_at') IS NOT NULL FROM content_items WHERE id = ?", [item.id])[0] ?? [item.status, item.progress, 0];
   return {
     ...Object.fromEntries(Object.entries(item).filter(([key]) => !key.startsWith("_"))), id: item.id, status, progress, later: Boolean(later),
+    ...(guessed(item) ? { coverage: null, expected_unknown: null, band: null, estimated: false } : {}),
     score: pyRound(item._score, 4), reasons: reasonsOf(item),
     explain: {
       fit: pyRound(item.i1_score ?? 0, 3), confidence: confidence(item), taste: item._taste ?? 1, parts: item._parts ?? {}, weights: item._weights ?? {},
@@ -676,7 +700,7 @@ function present(db: LocalDb, item: Item) {
 /** One shelf's suggestions, a page at a time. */
 export function feed(db: LocalDb, lang: string, shelf: string, offset: number, limit: number, level: string | null, ctx: Context) {
   const items = ranking(db, lang, shelf, ctx).items;
-  const ordered = level && LEVEL_FILTER[level] ? items.filter((i) => LEVEL_FILTER[level].includes(i.band ?? "")) : items;
+  const ordered = level && LEVEL_FILTER[level] ? items.filter((i) => LEVEL_FILTER[level].includes(i.band ?? "") && !guessed(i)) : items;
   const page = ordered.slice(offset, offset + limit);
   const end = offset + page.length;
   return {

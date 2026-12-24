@@ -26,10 +26,10 @@ export function MiniPlayer() {
   return (
     <aside
       aria-label="Now playing"
-      className="above-bottom-nav anim-in fixed right-3 left-3 z-40 md:right-6 md:left-auto md:w-[380px]"
+      className="above-bottom-nav anim-in fixed right-2 left-2 z-40 md:right-6 md:left-auto md:w-[380px]"
     >
       <ListeningTime id={item.id} lang={item.lang} playing={playing} />
-      <div className="relative overflow-hidden rounded-[20px] border border-white/14 bg-[rgb(14_18_30/0.92)] shadow-2xl shadow-black/50 backdrop-blur-xl">
+      <div className="mini-player relative overflow-hidden rounded-[20px] border border-white/14 bg-[rgb(14_18_30/0.92)] shadow-2xl shadow-black/50 backdrop-blur-xl">
         {/* the artwork, blurred, tints the card */}
         {item.image && (
           <img src={item.image} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-20 blur-2xl" />
@@ -74,13 +74,13 @@ export function MiniPlayer() {
               aria-label={playing ? "Pause" : "Play"}
               className="flex size-11 items-center justify-center rounded-full bg-accent text-accent-ink shadow-lg shadow-accent/30 transition hover:scale-105"
             >
-              {playing ? "❚❚" : "▶"}
+              <Icon name={playing ? "pause" : "playSolid"} size={24} />
             </button>
             <button
               type="button"
               onClick={() => audioPlayer.skip(15_000)}
               aria-label="Forward 15 seconds"
-              className="hidden size-9 items-center justify-center rounded-full text-[11px] font-semibold text-ink-2 hover:bg-white/10 sm:flex"
+              className="press flex size-11 items-center justify-center rounded-full text-xs font-semibold text-ink-2 hover:bg-white/10"
             >
               +15
             </button>
@@ -88,9 +88,9 @@ export function MiniPlayer() {
               type="button"
               onClick={audioPlayer.close}
               aria-label="Close the player"
-              className="flex size-9 items-center justify-center rounded-full text-ink-3 hover:bg-white/10 hover:text-ink"
+              className="press flex size-11 items-center justify-center rounded-full text-ink-3 hover:bg-white/10 hover:text-ink"
             >
-              <Icon name="close" size={16} />
+              <Icon name="close" size={20} />
             </button>
           </div>
         </div>

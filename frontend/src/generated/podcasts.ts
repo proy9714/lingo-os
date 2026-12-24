@@ -7,6 +7,10 @@ export interface PodcastDirectory {
   search_url: string;
   learner_words: string[];
   english_words: string[];
+  level_words: Record<string, string[]>;
+  level_offsets: number[];
+  jlpt: Record<string, string>;
+  hsk: Record<string, string>;
 }
 
 export const PODCAST_DIRECTORY: PodcastDirectory = {
@@ -331,5 +335,144 @@ export const PODCAST_DIRECTORY: PodcastDirectory = {
   "words",
   "you",
   "your"
- ]
+ ],
+ "level_words": {
+  "absolute beginner": [
+   "A1"
+  ],
+  "superbeginner": [
+   "A1"
+  ],
+  "beginner": [
+   "A1",
+   "A2"
+  ],
+  "anfänger": [
+   "A1",
+   "A2"
+  ],
+  "principiante": [
+   "A1",
+   "A2"
+  ],
+  "débutant": [
+   "A1",
+   "A2"
+  ],
+  "iniciante": [
+   "A1",
+   "A2"
+  ],
+  "начинающ": [
+   "A1",
+   "A2"
+  ],
+  "începător": [
+   "A1",
+   "A2"
+  ],
+  "初級": [
+   "A1",
+   "A2"
+  ],
+  "初级": [
+   "A1",
+   "A2"
+  ],
+  "入門": [
+   "A1"
+  ],
+  "入门": [
+   "A1"
+  ],
+  "초급": [
+   "A1",
+   "A2"
+  ],
+  "intermediate": [
+   "B1",
+   "B2"
+  ],
+  "mittelstufe": [
+   "B1",
+   "B2"
+  ],
+  "intermedi": [
+   "B1",
+   "B2"
+  ],
+  "intermédiaire": [
+   "B1",
+   "B2"
+  ],
+  "intermediár": [
+   "B1",
+   "B2"
+  ],
+  "中級": [
+   "B1",
+   "B2"
+  ],
+  "中级": [
+   "B1",
+   "B2"
+  ],
+  "중급": [
+   "B1",
+   "B2"
+  ],
+  "advanced": [
+   "C1"
+  ],
+  "fortgeschritten": [
+   "B2",
+   "C1"
+  ],
+  "avanzad": [
+   "C1"
+  ],
+  "avanzat": [
+   "C1"
+  ],
+  "avancé": [
+   "C1"
+  ],
+  "avançad": [
+   "C1"
+  ],
+  "продвинут": [
+   "C1"
+  ],
+  "上級": [
+   "C1"
+  ],
+  "高级": [
+   "C1"
+  ],
+  "고급": [
+   "C1"
+  ]
+ },
+ "level_offsets": [
+  -0.16,
+  -0.06,
+  0.0,
+  0.055,
+  0.07
+ ],
+ "jlpt": {
+  "5": "A1",
+  "4": "A2",
+  "3": "B1",
+  "2": "B2",
+  "1": "C1"
+ },
+ "hsk": {
+  "1": "A1",
+  "2": "A1",
+  "3": "A2",
+  "4": "B1",
+  "5": "B2",
+  "6": "C1"
+ }
 };

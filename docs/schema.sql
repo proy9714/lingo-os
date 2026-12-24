@@ -946,3 +946,63 @@ CREATE TABLE sync_aliases (
   gid     TEXT NOT NULL,                                 -- the gid it has now
   PRIMARY KEY (entity, alias)
 );
+
+-- What each computer can do for the others (its name in the change log is `device`).
+CREATE TABLE device_abilities (
+  device          TEXT NOT NULL PRIMARY KEY,
+  machine         TEXT NOT NULL,                         -- stays when a restored backup gives the device a new name
+  name            TEXT NOT NULL,
+  abilities_json  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(abilities_json)),  -- {"transcribe": {"ready", "why"}}
+  updated_at      TEXT NOT NULL
+);
+
+-- One row per item and kind of work, however many devices ask. `what` has no CHECK: a newer app may ask for more.
+CREATE TABLE work_requests (
+  id               INTEGER PRIMARY KEY,
+  content_item_id  INTEGER NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+  what             TEXT NOT NULL,                        -- transcribe | manga-ocr
+  attempt          INTEGER NOT NULL DEFAULT 1,           -- asking again counts up; claims belong to one attempt
+  asked_by         TEXT NOT NULL,
+  asked_at         TEXT NOT NULL,
+  cancelled_at     TEXT,
+  UNIQUE (content_item_id, what)
+);
+
+-- Who took it and how it went. Each row is written by the device it names only; the earliest `claimed` wins.
+CREATE TABLE work_claims (
+  id               INTEGER PRIMARY KEY,
+  content_item_id  INTEGER NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+  what             TEXT NOT NULL,
+  attempt          INTEGER NOT NULL,
+  device           TEXT NOT NULL,
+  claimed          TEXT NOT NULL,                        -- change-log clock stamp
+  state            TEXT NOT NULL CHECK (state IN ('taken','done','failed','blocked','dropped')),
+  error            TEXT,
+  updated_at       TEXT NOT NULL,
+  job_id           INTEGER,                              -- this device's job (not synced)
+  UNIQUE (content_item_id, what, attempt, device)
+);
+
+-- The files that go with an item, named by what's in them (docs/SYNC.md); any device that has one can give it.
+CREATE TABLE content_files (
+  id               INTEGER PRIMARY KEY,
+  content_item_id  INTEGER NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+  role             TEXT NOT NULL,                        -- book | transcript | mokuro
+  sha256           TEXT NOT NULL,
+  bytes            INTEGER NOT NULL,
+  name             TEXT NOT NULL,                        -- to show and to tell its kind; never a path
+  listed_at        TEXT NOT NULL,
+  UNIQUE (content_item_id, role)
+);
+CREATE INDEX ix_content_files_sha ON content_files(sha256);
+
+-- Text you corrected in a manga page: the text itself is in the volume's file, this goes over it on every device.
+CREATE TABLE manga_corrections (
+  id               INTEGER PRIMARY KEY,
+  content_item_id  INTEGER NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+  page_index       INTEGER NOT NULL,
+  seq              INTEGER NOT NULL,
+  lines_json       TEXT NOT NULL CHECK (json_valid(lines_json)),
+  corrected_at     TEXT NOT NULL,
+  UNIQUE (content_item_id, page_index, seq)
+);

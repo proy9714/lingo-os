@@ -1,5 +1,6 @@
 import { BottomSheet } from "../components/BottomSheet";
 import { Icon, type IconName } from "../components/Icon";
+import { skip as skipAudio } from "../state/audio";
 import { usePhoneLayout } from "../lib/layout";
 import { usePageTitle } from "../state/page";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -10,6 +11,8 @@ import { api } from "../api/client";
 import { useContentItem, useContentMutation, useTranscript } from "../api/hooks";
 import type { TranscriptCue } from "../api/types";
 import { FuriganaToggle } from "../lib/furigana";
+import { AskComputer } from "../components/RequestsPanel";
+import { onPhone } from "../sync/remote";
 import { TranscribeButton } from "../components/Whisper";
 import { BANDS, LaterButton } from "../components/cards";
 import { CompletedButton } from "../components/CompletedButton";
@@ -23,6 +26,7 @@ import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
 import { useShadowTarget } from "../state/shadow";
 import { DownloadButton } from "../components/DownloadButton";
+import { keepsFiles } from "../sync/episode-files";
 import { UpNext } from "../components/UpNext";
 import { PlaylistNext } from "../components/Playlists";
 
@@ -233,6 +237,7 @@ export function PlayerPage() {
   const data = item.data;
   const startMs = data.position_ref?.startsWith("ms:") && data.progress < 0.9 ? Number(data.position_ref.slice(3)) : undefined;
   const summary = transcript.data?.summary;
+  const episode = data.type === "podcast_episode";
 
   const replay = () => {
     if (activeIndex >= 0) seekTo(cues[activeIndex].start_ms);
@@ -261,7 +266,7 @@ export function PlayerPage() {
               {data.speech_wpm && <Chip>{Math.round(data.speech_wpm)} words/min</Chip>}
             </>
           )}
-          {(transcript.data?.cues.length ?? 0) > 0 && <DownloadButton item={data} compact />}
+          {((transcript.data?.cues.length ?? 0) > 0 || (data.type === "podcast_episode" && keepsFiles())) && <DownloadButton item={data} compact />}
           {(transcript.data?.cues.length ?? 0) > 0 && (
             <button
               type="button"
@@ -273,7 +278,7 @@ export function PlayerPage() {
               title="Repeat it after the speaker, line by line, and compare"
               className="min-h-10 rounded-xl border border-white/14 px-3 text-sm font-semibold text-ink-2 transition hover:bg-white/8 hover:text-ink"
             >
-              🎙 Shadow this
+              <Icon name="mic" size={18} className="mr-1.5 inline" />Shadow this
             </button>
           )}
           <LaterButton
@@ -382,17 +387,22 @@ export function PlayerPage() {
             <div className={cx("-mx-4 -mt-2", data.type !== "podcast_episode" && "phone-video")}>
               {media}
               <div role="toolbar" aria-label="Player controls" className="flex items-center justify-around px-2 pt-1">
-                <PlayerIcon icon="prev" label="Previous line" onClick={() => jump(-1)} />
-                <PlayerIcon icon="replay" label="Replay this line" onClick={replay} />
+                {cues.length > 0 && <PlayerIcon icon="prev" label="Previous line" onClick={() => jump(-1)} />}
+                {episode ? (
+                  <PlayerIcon icon="back15" label="Back 15 seconds" onClick={() => skipAudio(-15_000)} />
+                ) : (
+                  cues.length > 0 && <PlayerIcon icon="replay" label="Replay this line" onClick={replay} />
+                )}
                 <button
                   type="button"
                   aria-label={playing ? "Pause" : "Play"}
                   onClick={() => (playing ? controls.current?.pause() : controls.current?.play())}
-                  className="press grid size-14 place-items-center rounded-full bg-accent text-accent-ink"
+                  className="press grid size-16 place-items-center rounded-full bg-accent text-accent-ink"
                 >
-                  <Icon name={playing ? "pause" : "playSolid"} size={26} />
+                  <Icon name={playing ? "pause" : "playSolid"} size={30} />
                 </button>
-                <PlayerIcon icon="next" label="Next line" onClick={() => jump(1)} />
+                {episode && <PlayerIcon icon="ahead15" label="Forward 15 seconds" onClick={() => skipAudio(15_000)} />}
+                {cues.length > 0 && <PlayerIcon icon="next" label="Next line" onClick={() => jump(1)} />}
                 <PlayerIcon icon="settings" label="Speed, loop and more" onClick={() => setMore(true)} on={rate !== 1 || pauseEachLine || Boolean(loop) || showTranslation} />
               </div>
               <BottomSheet open={more} onClose={() => setMore(false)} label="Player options" title="Player options">
@@ -467,7 +477,7 @@ export function PlayerPage() {
                 </Button>
               )}
               {fetchCaptions.isError && <p className="text-red-200">{fetchCaptions.error.message}</p>}
-              <TranscribeButton itemId={id} />
+              {onPhone() ? <AskComputer itemId={id} what="transcribe" /> : <TranscribeButton itemId={id} />}
             </div>
           ) : (
             <ol ref={listRef} className="flex-1 overflow-y-auto p-2">

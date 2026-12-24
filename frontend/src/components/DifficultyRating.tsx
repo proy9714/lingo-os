@@ -50,7 +50,7 @@ export function DifficultyRating({
   return (
     <div className={cx("flex flex-wrap items-center", compact ? "gap-1" : "gap-2")}>
       {!compact && <span className="mr-1 text-sm font-semibold text-ink-2">How hard was this {kind}?</span>}
-      <div role="radiogroup" aria-label={`How hard was this ${kind}?`} className="flex flex-wrap gap-1">
+      <div role="radiogroup" aria-label={`How hard was this ${kind}?`} className="flex flex-wrap gap-1 phone:grid phone:w-full phone:grid-cols-5 phone:[&>button]:px-0.5 phone:[&>button]:text-xs">
         {LEVELS.map((level) => {
           const on = current === level.value;
           return (
@@ -60,6 +60,7 @@ export function DifficultyRating({
               role="radio"
               aria-checked={on}
               title={level.label}
+              aria-label={level.label}
               disabled={rate.isPending}
               onClick={() => choose(level.value)}
               className={cx(
@@ -68,7 +69,14 @@ export function DifficultyRating({
                 on ? level.on : "border-white/12 text-ink-3 hover:bg-white/8 hover:text-ink",
               )}
             >
-              {compact ? level.short : level.label}
+              {compact ? (
+                level.short
+              ) : (
+                <>
+                  <span className="phone:hidden">{level.label}</span>
+                  <span className="hidden phone:inline">{level.short}</span>
+                </>
+              )}
             </button>
           );
         })}

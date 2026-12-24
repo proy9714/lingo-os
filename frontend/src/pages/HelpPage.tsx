@@ -1106,9 +1106,10 @@ const TOPICS: Topic[] = [
             "Opening suggested articles and YouTube videos straight from the web, with the video's subtitles, whether or not your computer is on. Nothing has to be downloaded first; downloads are for when you have no internet.",
             "Finding new videos (YouTube searches at your level) and articles (news and learner sites) by itself, in the background on Wi-Fi, or when you press Find more now. Choose the sites under Settings → New content.",
             "Searching YouTube, the news, Wikipedia and your library from Watch and Read, with the level of the first results worked out.",
-            "Working out how much of a text or video you know, with word frequency lists that come with the app (from wordfreq by Robyn Speer, CC BY-SA 4.0).",
+            "Working out how much of a text or video you know, with word lists that come with the app: how common each word is (from wordfreq by Robyn Speer) and which forms belong to it, so geht, ging and gegangen count as one word (from Wiktionary, Jitendex and Tatoeba). All CC BY-SA 4.0.",
             "Adding YouTube videos from their links.",
             "Finding podcasts: the podcast directory searched from the phone, shows for learners and for native speakers in turn.",
+            "Books, PDFs, manga, episodes to keep, AI with your own key, the tutor and shadowing (all below).",
             "Looking words up in the language's full dictionary, with the dictionary form of what you clicked (ging → gehen) and the parts of German compounds.",
             "Your words and their statuses, the timer and logging time, goals, your level (a range, never exact), backups.",
           ]}
@@ -1133,20 +1134,52 @@ const TOPICS: Topic[] = [
               shared folder instead (the sync screen: the link under Settings → <em>Sync with your computer</em>).
             </>,
             <>
-              Paired or not, the phone answers its own screens from its own copy. While the computer is in reach it also asks it for what the phone
-              can't do yet (below).
+              Paired or not, the phone answers its own screens from its own copy. While the computer is in reach it also asks it for the few
+              things a phone can't do (below).
             </>,
           ]}
         </Steps>
 
-        <H3>Not on the phone yet (being built)</H3>
+        <H3>Books, PDFs and manga</H3>
         <Bullets>
           {[
-            "Going through whole YouTube channels, searching for playlists, and working out a podcast episode's level: a paired computer does those.",
-            "Saving podcast episodes to listen offline: a computer saves them for now.",
-            "AI explanations and the tutor: they use the AI set up on a computer.",
-            "Shadowing: your recordings are kept and scored on a computer for now.",
-            "Adding books, PDFs and manga: a computer adds them. Videos, texts, web articles, .txt files and podcasts the phone adds itself.",
+            "Add books (.epub), PDFs and text files under Read → +. They stay on this phone and open offline. Copy-protected books and scanned PDFs can't be read.",
+            "Manga: choose a .zip or .cbz with its .mokuro file inside, or the pictures and the .mokuro file together. Reading text from pictures needs a computer.",
+            "Search your shelf to find words inside your texts, or tap Search in an open book.",
+            "Deleting a book removes it from your shelf on all your devices. Your words and reading time stay. Backups hold your data, not the book files.",
+          ]}
+        </Bullets>
+
+        <H3>Podcasts</H3>
+        <Bullets>
+          {[
+            "Episodes with a publisher's transcript are measured. ≈ means estimated from the show's other episodes or the level it names. No level means nobody knows yet.",
+            "Shows to try suggests a few new podcasts at your level every few days. Press × if one isn't for you.",
+            "Press Download on an episode to hear it offline. Set the storage limit and mobile data under Downloads. When space runs out, finished episodes are removed first. Downloads run while the app is open, and go on where they stopped.",
+          ]}
+        </Bullets>
+
+        <H3>YouTube playlists and channels, and your history</H3>
+        <Bullets>
+          {[
+            "Watch → +: paste a playlist or channel link to open its videos, and save it to keep it. Searching finds playlists and channels too.",
+            "Settings → Your level: import Immersion Tracker CSVs (or any list with date, title and minutes) right on the phone. Importing the same file again, or on your computer too, counts nothing twice.",
+          ]}
+        </Bullets>
+
+        <H3>AI, the tutor and shadowing</H3>
+        <Bullets>
+          {[
+            "Add your own key under Settings → AI explanations. It is encrypted on this phone, never synced or backed up. The word and sentence, or your tutor conversation, go straight to the provider you chose, which may charge you.",
+            "Shadowing: recordings stay on this phone; scores sync. Record yourself first, then use Check my words. Android may send that audio to Google.",
+          ]}
+        </Bullets>
+
+        <H3>What a paired computer can do for you</H3>
+        <Bullets>
+          {[
+            "No transcript? Tap Ask your computer for a transcript. You can ask offline: your computer does it after the next sync, and the text comes back by itself. The same goes for the text of manga pages.",
+            "A book that's only on your computer? Open it and tap Keep on this phone. Books you add on the phone reach the computer by themselves.",
           ]}
         </Bullets>
 
@@ -1154,11 +1187,10 @@ const TOPICS: Topic[] = [
         <p>Too heavy for a phone, or with no library there. A phone shows what a computer made with them, once synced:</p>
         <Bullets>
           {[
-            "Whisper transcription of videos without subtitles.",
-            "Manga text recognition (mokuro). Manga that already has its text reads on the phone.",
+            "Whisper transcription of videos and episodes without subtitles (you can ask a paired computer for it).",
+            "Manga text recognition (mokuro), which you can ask a paired computer for too. Manga that already has its text reads on the phone.",
             "Downloading videos; the phone plays YouTube in its player.",
             "The computer's natural neural voices; the phone uses Android's voices.",
-            "Searching inside whole books; the phone searches titles.",
             "The lingo command line and the /lingo modes for AI terminals.",
           ]}
         </Bullets>

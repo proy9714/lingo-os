@@ -83,7 +83,8 @@ function hue(seed: string): number {
 /** A cover for things without a picture: the site or author's name on a colour of its own. */
 export function GeneratedCover({ pick, className }: { pick: UpNextPick; className?: string }) {
   const name = pick.site || pick.creator || TYPE_LABELS[pick.type] || "Text";
-  const h = hue(name);
+  const unnamed = !pick.site && !pick.creator; // your own text: its title is right below, so a sign instead of a name
+  const h = hue(unnamed ? pick.title : name);
   return (
     <div
       aria-hidden="true"
@@ -91,7 +92,12 @@ export function GeneratedCover({ pick, className }: { pick: UpNextPick; classNam
       style={{ background: `linear-gradient(135deg, hsl(${h} 45% 30%), hsl(${(h + 50) % 360} 55% 16%))` }}
     >
       <span className="text-[10px] font-bold tracking-[0.14em] text-white/70 uppercase">{TYPE_LABELS[pick.type] ?? pick.type}</span>
-      <span className="line-clamp-2 font-serif text-xl leading-tight font-semibold text-white/90">{name}</span>
+      {unnamed ? (
+        <Icon name={pick.kind === "podcast" ? "headphones" : pick.kind === "video" ? "play" : "book"} size={44} className="self-center text-white/80" />
+      ) : (
+        <span className="line-clamp-2 font-serif text-xl leading-tight font-semibold text-white/90">{name}</span>
+      )}
+      {unnamed && <span />}
     </div>
   );
 }
@@ -408,7 +414,7 @@ function DeskFeatured({ pick }: { pick: UpNextPick }) {
             params={{ itemId: String(pick.id) }}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-bold text-accent-ink transition hover:brightness-110"
           >
-            {(pick.kind === "video" || pick.kind === "podcast") && <span aria-hidden="true">▶</span>} {verb}
+            {(pick.kind === "video" || pick.kind === "podcast") && <Icon name="playSolid" size={18} className="inline" />} {verb}
           </Link>
           <LaterButton id={pick.id} title={pick.title} later={Boolean(pick.later)} kind={pick.kind} variant="labelled" />
           {pick.kind !== "manga" && <WatchedButton pick={pick} labelled />}

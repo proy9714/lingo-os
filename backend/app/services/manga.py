@@ -176,6 +176,7 @@ def fill_volume(conn: Connection, cfg: AppConfig, item_id: int, lang: str, dest:
         conn.execute(text("UPDATE content_items SET analysis_status = 'no_text' WHERE id = :id"), {"id": item_id})
         return False
     conn.execute(text("INSERT INTO content_chunks (content_item_id, seq, locator, text) VALUES (:id, :seq, :loc, :text)"), chunk_rows)
+    apply_corrections(conn, item_id)  # yours, made here or on another device, go over the file's text
     if chars <= INLINE_ANALYSIS_CHARS:
         analyze_item(conn, item_id)
         return True
@@ -192,12 +193,12 @@ def _language_for(cfg: AppConfig, root: Path, path: Path) -> str:
     return first if first in cfg.language_codes else "ja"
 
 
-def _import_found(conn: Connection, cfg: AppConfig, lang: str, path: Path) -> dict[str, Any]:
+def _import_found(conn: Connection, cfg: AppConfig, lang: str, path: Path, top: Path | None = None) -> dict[str, Any]:
     if path.suffix == ".mokuro":
-        volume = read_mokuro(path)
+        volume = read_mokuro(path, top)
         images_dir, mokuro_file = path.with_suffix(""), path
     else:
-        volume = read_image_folder(path)
+        volume = read_image_folder(path, top=top)
         images_dir, mokuro_file = path, None
     existing = _existing(conn, volume.uid)
     if existing:
@@ -248,30 +249,62 @@ def scan_inbox(conn: Connection, cfg: AppConfig) -> dict[str, Any]:
     return {"folder": str(root), "results": results, "imported": sum(1 for r in results if r["status"].startswith("imported"))}
 
 
+def _unpack(archive: Path, tmp_path: Path, limit: int | None = None) -> list[Path]:
+    """The volumes in a zip, unpacked into `tmp_path`. `limit`: refuse one that unpacks to more bytes."""
+    with zipfile.ZipFile(archive) as zf:
+        if limit is not None and sum(member.file_size for member in zf.infolist()) > limit:
+            raise MangaError(f"{archive.name} is too large once unpacked")
+        for member in zf.infolist():
+            target = (tmp_path / member.filename).resolve()
+            if not target.is_relative_to(tmp_path.resolve()):
+                raise MangaError(f"{archive.name} contains an unsafe path")
+        zf.extractall(tmp_path)
+    found = find_volumes(tmp_path)
+    if not found and any(p.is_file() for p in tmp_path.iterdir()):
+        # a flat CBZ: images at the top level
+        folder = tmp_path / archive.stem
+        folder.mkdir()
+        for p in list(tmp_path.iterdir()):
+            if p.is_file():
+                shutil.move(str(p), str(folder / p.name))
+        found = [folder]
+    return found
+
+
+def install_archive(conn: Connection, cfg: AppConfig, item_id: int, archive: Path, limit: int) -> None:
+    """A volume's file from another device, for the library item that came with sync (app/sync/blobs.py): its pages and
+    text join that item, whatever name the file gives the volume."""
+    item = get_item(conn, item_id)
+    staging = library_root(cfg) / "_staging"
+    staging.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=staging) as tmp:
+        found = [p for p in _unpack(archive, Path(tmp), limit) if p.suffix.lower() not in {".zip", ".cbz"}]
+        if not found:
+            raise MangaError(f"no manga pages found in {archive.name}")
+        path = found[0]
+        mokuro = path if path.suffix == ".mokuro" else None
+        volume = read_mokuro(path) if mokuro else read_image_folder(path)
+        volume.uid = str(item["external_id"] or volume.uid)
+        volume.series = str((item["metadata"] or {}).get("series") or volume.series)
+        volume.title = str((item["metadata"] or {}).get("volume") or item["title"])
+        dest = _place(cfg, item["language"], volume, path.with_suffix("") if mokuro else path, mokuro)
+    rel = dest.relative_to(cfg.data_dir).as_posix()
+    conn.execute(
+        text("UPDATE content_items SET local_path = :p, cover_path = :c WHERE id = :i"),
+        {"p": rel, "c": f"{rel}/volume/{volume.pages[0].image.name}", "i": item_id},
+    )
+    fill_volume(conn, cfg, item_id, item["language"], dest)
+
+
 def _import_archive(conn: Connection, cfg: AppConfig, lang: str, archive: Path) -> list[dict[str, Any]]:
     staging = library_root(cfg) / "_staging"
     staging.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=staging) as tmp:
-        tmp_path = Path(tmp)
-        with zipfile.ZipFile(archive) as zf:
-            for member in zf.infolist():
-                target = (tmp_path / member.filename).resolve()
-                if not target.is_relative_to(tmp_path.resolve()):
-                    raise MangaError(f"{archive.name} contains an unsafe path")
-            zf.extractall(tmp_path)
-        found = find_volumes(tmp_path)
-        if not found and any(p.is_file() for p in tmp_path.iterdir()):
-            # a flat CBZ: images at the top level
-            folder = tmp_path / archive.stem
-            folder.mkdir()
-            for p in list(tmp_path.iterdir()):
-                if p.is_file():
-                    shutil.move(str(p), str(folder / p.name))
-            found = [folder]
+        found = _unpack(archive, Path(tmp))
         results = []
         for path in found:
             if path.exists() and path.suffix.lower() not in {".zip", ".cbz"}:
-                results.append(_import_found(conn, cfg, lang, path))
+                results.append(_import_found(conn, cfg, lang, path, Path(tmp)))
         if not results:
             raise MangaError(f"no manga pages found in {archive.name}")
         return results
@@ -329,7 +362,7 @@ def page(conn: Connection, item_id: int, number: int, *, touch: bool = True) -> 
     for r in rows:
         lines = [line["text"] for line in json.loads(r[8])]
         starts, cursor = [], 0
-        separator = 0 if item["language"] == "ja" else 1
+        separator = len(block_text(["a", "b"], item["language"])) - 2  # as the lines were joined
         for line in lines:
             starts.append(cursor)
             cursor += len(line.strip()) + separator
@@ -410,6 +443,13 @@ def correct_block(conn: Connection, block_id: int, lines: list[str]) -> dict[str
     if not row:
         raise ContentError("no such text block")
     page_id, seq, old_json, item_id, page_index, lang = row
+    joined = _set_lines(conn, block_id, item_id, page_index, seq, lang, old_json, lines)
+    analyze_item(conn, item_id)
+    return {"id": block_id, "text": joined}
+
+
+def _set_lines(conn: Connection, block_id: int, item_id: int, page_index: int, seq: int, lang: str, old_json: str, lines: list[str]) -> str:
+    """A block's text as you corrected it. (A trigger keeps the correction for your other devices: migration 0018.)"""
     old = json.loads(old_json)
     clean = [line.strip() for line in lines if line.strip()]
     if not clean:
@@ -424,8 +464,30 @@ def correct_block(conn: Connection, block_id: int, lines: list[str]) -> dict[str
         text("UPDATE content_chunks SET text = :t WHERE content_item_id = :i AND locator = :loc"),
         {"t": joined, "i": item_id, "loc": f"manga:p{page_index + 1}:b{seq}"},
     )
-    analyze_item(conn, item_id)
-    return {"id": block_id, "text": joined}
+    return joined
+
+
+def apply_corrections(conn: Connection, item_id: int | None = None) -> list[int]:
+    """Put your corrections (manga_corrections, from any device) over the text of the volumes here. Returns the
+    volumes whose text changed; the caller has them analysed again."""
+    rows = conn.execute(
+        text(
+            "SELECT b.id, p.content_item_id, p.page_index, b.seq, ci.language_code, b.lines_json, c.lines_json FROM manga_corrections c "
+            "JOIN manga_pages p ON p.content_item_id = c.content_item_id AND p.page_index = c.page_index "
+            "JOIN manga_text_blocks b ON b.page_id = p.id AND b.seq = c.seq JOIN content_items ci ON ci.id = c.content_item_id "
+            "WHERE :i IS NULL OR c.content_item_id = :i"
+        ),
+        {"i": item_id},
+    ).all()
+    changed: list[int] = []
+    for block_id, volume, page_index, seq, lang, now, corrected in rows:
+        lines = json.loads(corrected)
+        if not isinstance(lines, list) or not any(str(line).strip() for line in lines) or [x["text"] for x in json.loads(now)] == lines:
+            continue
+        _set_lines(conn, block_id, volume, page_index, seq, lang, now, [str(line) for line in lines])
+        if volume not in changed:
+            changed.append(volume)
+    return changed
 
 
 # ------------------------------------------------------------------ optional OCR
@@ -448,5 +510,7 @@ def run_ocr(conn: Connection, cfg: AppConfig, item_id: int) -> dict[str, Any]:
     subprocess.run([exe, str(images), "--disable_confirmation=true"], check=True, timeout=6 * 3600)
     fresh = read_mokuro(dest / "volume.mokuro")  # mokuro writes <folder>.mokuro next to the folder
     _write_mokuro(dest, fresh)
+    # read anew, the blocks are other ones: corrections to the old text would land on the wrong ones
+    conn.execute(text("DELETE FROM manga_corrections WHERE content_item_id = :i"), {"i": item_id})
     fill_volume(conn, cfg, item_id, item["language"], dest)
     return {"item_id": item_id, "pages": len(fresh.pages), "has_text": fresh.has_text}

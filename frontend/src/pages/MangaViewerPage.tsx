@@ -1,6 +1,7 @@
+import { Icon } from "../components/Icon";
 import { usePageTitle } from "../state/page";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { BackLink } from "../lib/nav";
@@ -14,7 +15,13 @@ import { useEngagement } from "../lib/useEngagement";
 import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
 import { useMediaUrl } from "../sync/useSync";
+import { BottomSheet } from "../components/BottomSheet";
 import { DownloadButton } from "../components/DownloadButton";
+import { DeleteText } from "../components/OwnFiles";
+import { AskComputer, FileFromComputer } from "../components/RequestsPanel";
+import { SearchInBook } from "../components/TextSearch";
+import { usePhoneLayout } from "../lib/layout";
+import { onPhone, usedAlone } from "../sync/remote";
 
 function stored(key: string, fallback: boolean): boolean {
   try {
@@ -46,11 +53,25 @@ export function MangaViewerPage() {
   const closeLookup = useLookupStore((s) => s.close);
   const lookupOpen = useLookupStore((s) => s.selection !== null);
 
+  const phone = usePhoneLayout();
+  const [bubble, setBubble] = useState<{ block: MangaBlock; page: number } | null>(null); // the one shown large, on a phone
+  const [searching, setSearching] = useState<string | null>(null);
+  // a place found by a search (?page=3): the volume opens there
+  const asked = useSearch({ strict: false }) as { page?: unknown; at?: unknown; find?: unknown };
+  const navigate = useNavigate();
   useEffect(() => {
-    if (page !== null || !item.data) return;
+    if (asked.page === undefined && asked.find === undefined) return;
+    if (Number(asked.page) >= 1) setPage(Math.trunc(Number(asked.page)));
+    if (asked.find !== undefined) setSearching(String(asked.find));
+    void navigate({ to: ".", search: ((prev: Record<string, unknown>) => ({ ...prev, page: undefined, at: undefined, find: undefined })) as never, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked.page, asked.find]);
+
+  useEffect(() => {
+    if (page !== null || !item.data || asked.page !== undefined) return;
     const match = /^page:(\d+)$/.exec(item.data.position_ref ?? "");
     setPage(match ? Number(match[1]) : 1);
-  }, [item.data, page]);
+  }, [item.data, page, asked.page]);
 
   const current = page ?? 1;
   const first = useMangaPage(id, current);
@@ -66,6 +87,7 @@ export function MangaViewerPage() {
     if (next === current) return;
     if (next > current) void saveProgress(id, Math.min(total, current + step - 1), total).catch(() => undefined);
     closeLookup();
+    setBubble(null);
     setPage(next);
   };
   const finish = () => void saveProgress(id, total, total).catch(() => undefined);
@@ -126,12 +148,12 @@ export function MangaViewerPage() {
   usePageTitle("Manga");
   return (
     <div className="flex flex-col gap-3">
-      <header className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1 phone:px-0">
         <div className="min-w-0">
           <BackLink to="/manga" label="Volumes" className="text-xs font-medium text-ink-3 hover:text-ink" />
           <h1 className="truncate text-xl font-bold tracking-tight">{item.data?.title ?? " "}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Viewer options">
+        <div className="chip-row flex flex-wrap items-center gap-1.5 phone:max-w-[100vw]" role="toolbar" aria-label="Viewer options">
           {item.data && <DownloadButton item={item.data} compact />}
           <ToggleButton pressed={spread} onClick={() => toggle("lingo.manga.spread", !spread, setSpread)}>
             Two pages
@@ -145,6 +167,10 @@ export function MangaViewerPage() {
           <ToggleButton pressed={vocabOpen} onClick={() => setVocabOpen((v) => !v)}>
             Volume words
           </ToggleButton>
+          <ToggleButton pressed={searching !== null} onClick={() => setSearching((v) => (v === null ? "" : null))}>
+            Search
+          </ToggleButton>
+          {item.data && <DeleteText item={item.data} back="/manga" />}
         </div>
       </header>
 
@@ -157,16 +183,38 @@ export function MangaViewerPage() {
           {editMode && <span className="text-xs text-ink-3">{tapOrClick(true)} a bubble to correct its text.</span>}
         </div>
       )}
+      <FileFromComputer itemId={id} />
       {noText && <NoTextNotice id={id} />}
+      <SearchInBook
+        itemId={id}
+        lang={lang}
+        open={searching !== null}
+        start={searching ?? ""}
+        onClose={() => setSearching(null)}
+        onPick={(hit) => {
+          setSearching(null);
+          go(hit.page);
+        }}
+      />
 
       <div className={cx("grid gap-3", vocabOpen && "lg:grid-cols-[minmax(0,1fr)_300px]")}>
-        <Stage pages={ordered} itemId={id} lang={lang} showText={showText} editMode={editMode} onEdit={setEditing} loading={!first.data} />
+        <Stage
+          pages={ordered}
+          itemId={id}
+          lang={lang}
+          showText={showText}
+          editMode={editMode}
+          onEdit={setEditing}
+          onOpen={phone ? (block, n) => (closeLookup(), setBubble({ block, page: n })) : undefined}
+          onSwipe={(right) => (right === rtl ? forward() : back())}
+          loading={!first.data}
+        />
         {vocabOpen && <VocabPanel id={id} lang={lang} onJump={(n) => go(n)} />}
       </div>
 
       <nav aria-label="Pages" className={cx("flex items-center justify-between gap-3 pb-4", rtl && "flex-row-reverse")}>
         <Button disabled={current <= 1} onClick={back}>
-          {rtl ? "Previous →" : "← Previous"}
+          {rtl ? <>Previous <Icon name="forward" size={18} className="inline" /></> : <><Icon name="back" size={18} className="inline" /> Previous</>}
         </Button>
         <span className="text-sm text-ink-2">
           {showSecond ? `Pages ${current}–${current + 1}` : `Page ${current}`} of {total}
@@ -177,12 +225,28 @@ export function MangaViewerPage() {
           </Button>
         ) : (
           <Button variant="primary" onClick={forward}>
-            {rtl ? "← Next" : "Next →"}
+            {rtl ? <><Icon name="back" size={18} className="inline" /> Next</> : <>Next <Icon name="forward" size={18} className="inline" /></>}
           </Button>
         )}
       </nav>
 
       {editing && <BlockEditor block={editing} onClose={() => setEditing(null)} />}
+      {/* a bubble's own letters are too small to tap on a phone: its text, large, with every word to look up */}
+      <BottomSheet open={bubble !== null} onClose={() => setBubble(null)} label="Text of the bubble" modal={false}>
+        {bubble && (
+          <div className="px-5 pb-2 text-[26px] leading-[2] text-ink">
+            <TokenLine
+              theme="dark"
+              lang={lang}
+              text={bubble.block.text}
+              tokens={bubble.block.tokens}
+              sentence={bubble.block.text}
+              locator={`manga:p${bubble.page}:b${bubble.block.seq}`}
+              contentItemId={id}
+            />
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 }
@@ -194,7 +258,7 @@ function ToggleButton({ pressed, onClick, children }: { pressed: boolean; onClic
       aria-pressed={pressed}
       onClick={onClick}
       className={cx(
-        "min-h-10 rounded-xl px-3 text-[13px] font-semibold transition",
+        "min-h-10 rounded-xl px-3 text-[13px] font-semibold transition phone:min-h-12",
         pressed ? "bg-accent/20 text-accent" : "text-ink-2 hover:bg-white/8 hover:text-ink",
       )}
     >
@@ -211,8 +275,12 @@ function Stage(props: {
   showText: boolean;
   editMode: boolean;
   onEdit: (block: MangaBlock) => void;
+  /** on a phone, tapping a bubble shows its text large */
+  onOpen?: (block: MangaBlock, page: number) => void;
+  onSwipe: (right: boolean) => void;
   loading: boolean;
 }) {
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [space, setSpace] = useState({ w: 800, h: 600 });
   useLayoutEffect(() => {
@@ -236,10 +304,22 @@ function Stage(props: {
 
   const count = Math.max(1, props.pages.length);
   return (
-    <div ref={box} className="flex min-h-[320px] items-start justify-center gap-1 rounded-[20px] bg-black/30 p-2">
+    <div
+      ref={box}
+      className="flex min-h-[320px] items-start justify-center gap-1 rounded-[20px] bg-black/30 p-2 phone:p-0"
+      onTouchStart={(e) => (touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null)}
+      onTouchEnd={(e) => {
+        const from = touch.current;
+        touch.current = null;
+        // (zoomed in, a finger moves the page about)
+        if (!from || (window.visualViewport?.scale ?? 1) > 1.05) return;
+        const [x, y] = [e.changedTouches[0].clientX - from.x, e.changedTouches[0].clientY - from.y];
+        if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) props.onSwipe(x > 0);
+      }}
+    >
       {props.loading && <div className="h-[60vh] w-full animate-pulse rounded-xl bg-white/5" />}
       {props.pages.map((data) => {
-        const scale = Math.min((space.w - 16 - (count - 1) * 4) / count / data.width, space.h / data.height);
+        const scale = Math.min((space.w - (space.w < 600 ? 0 : 16) - (count - 1) * 4) / count / data.width, space.h / data.height);
         return <PageView key={data.page} data={data} scale={scale} {...props} />;
       })}
     </div>
@@ -254,6 +334,7 @@ function PageView({
   showText,
   editMode,
   onEdit,
+  onOpen,
 }: {
   data: MangaPageData;
   scale: number;
@@ -262,6 +343,7 @@ function PageView({
   showText: boolean;
   editMode: boolean;
   onEdit: (block: MangaBlock) => void;
+  onOpen?: (block: MangaBlock, page: number) => void;
 }) {
   const image = useMediaUrl(mangaImage(itemId, data.page));
   return (
@@ -283,6 +365,7 @@ function PageView({
           showText={showText}
           editMode={editMode}
           onEdit={onEdit}
+          onOpen={onOpen}
         />
       ))}
     </div>
@@ -310,6 +393,7 @@ function BlockView({
   showText,
   editMode,
   onEdit,
+  onOpen,
 }: {
   block: MangaBlock;
   scale: number;
@@ -319,6 +403,7 @@ function BlockView({
   showText: boolean;
   editMode: boolean;
   onEdit: (block: MangaBlock) => void;
+  onOpen?: (block: MangaBlock, page: number) => void;
 }) {
   const locator = `manga:p${page}:b${block.seq}`;
   const selected = useLookupStore((s) => s.selection?.contentItemId === itemId && s.selection.locator === locator);
@@ -357,6 +442,25 @@ function BlockView({
     );
   }
 
+  if (onOpen) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpen(block, page)}
+        style={style}
+        lang={lang}
+        className={cx("absolute z-10 rounded-sm p-0.5 text-left font-sans text-black", showText || selected ? "bg-white shadow-md" : "text-transparent active:bg-accent/25")}
+        aria-label={`Show the text: ${block.text}`}
+      >
+        {lines.map((line, i) => (
+          <span key={i} className="block whitespace-nowrap">
+            {line.text}
+          </span>
+        ))}
+      </button>
+    );
+  }
+
   return (
     <div
       style={style}
@@ -386,10 +490,17 @@ function NoTextNotice({ id }: { id: number }) {
   const ocr = useContentMutation(() => api.mangaOcr(id));
   return (
     <div className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm text-ink-2">
-      <span>This page has no text layer yet, so its words can't be looked up.</span>
-      <Button disabled={ocr.isPending || ocr.isSuccess} onClick={() => ocr.mutate(undefined)}>
-        {ocr.isSuccess ? "OCR queued" : "Run OCR"}
-      </Button>
+      <span>
+        This page has no text layer yet, so its words can't be looked up.
+        {usedAlone() && " Reading text out of pictures needs a computer: choose a volume that comes with its .mokuro file."}
+      </span>
+      {onPhone() ? (
+        <AskComputer itemId={id} what="manga-ocr" />
+      ) : (
+        <Button disabled={ocr.isPending || ocr.isSuccess} onClick={() => ocr.mutate(undefined)}>
+          {ocr.isSuccess ? "OCR queued" : "Run OCR"}
+        </Button>
+      )}
       {ocr.isError && <span className="text-xs text-ink-3">{ocr.error.message}</span>}
     </div>
   );

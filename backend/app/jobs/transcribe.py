@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import shutil
 import threading
-from pathlib import Path
 from typing import Any
 
 from app.db import settings_store
@@ -25,6 +24,11 @@ def transcribe(ctx: JobContext) -> dict[str, Any]:
         raise whisper.WhisperError(whisper.NOT_DOWNLOADED)
     model = whisper.model_dir(ctx.cfg, size)
 
+    def listening(fraction: float) -> None:
+        if ctx.cancelled():  # taken back on the device that asked (services/work_requests.py)
+            raise whisper.WhisperError("This transcription was cancelled.")
+        ctx.progress(0.15 + 0.8 * fraction, "listening")
+
     work = ctx.cfg.data_dir / "cache" / "audio" / str(item_id)
     try:
         if item["source"] == "youtube" and item["external_id"]:
@@ -36,13 +40,13 @@ def transcribe(ctx: JobContext) -> dict[str, Any]:
             ctx.progress(0.05, "fetching the episode")
             with ctx.engine.connect() as conn:
                 audio = podcasts.ensure_local_audio(conn, ctx.cfg, item_id)  # kept: offline downloads use it too
-        elif item["local_path"] and Path(item["local_path"]).exists():
-            audio = Path(item["local_path"])
+        elif item["source"] == "local" and item["local_path"]:
+            audio = content.media_path(ctx.cfg, item)  # only a file in the media folder
         else:
             raise whisper.WhisperError("There's no audio to transcribe for this item.")
         ctx.progress(0.15, "listening")
         result = whisper.transcribe(
-            model, audio, item["language"], on_progress=lambda f: ctx.progress(0.15 + 0.8 * f, "listening"),
+            model, audio, item["language"], on_progress=listening,
             duration=item["duration_sec"],
         )
     finally:
@@ -54,6 +58,10 @@ def transcribe(ctx: JobContext) -> dict[str, Any]:
         content.save_transcript(conn, item_id, item["language"], "whisper", "whisper", result.cues)
         content.set_metadata(conn, item_id, captions="whisper", whisper_model=size)
         content.analyze_item(conn, item_id)
+        if item["type"] == "podcast_episode" and item.get("collection_id"):
+            from app.services import podcasts
+
+            podcasts.estimate_show(conn, item["language"], item["collection_id"])  # the others are estimated from it
     return {"item_id": item_id, "lines": len(result.cues), "model": size}
 
 

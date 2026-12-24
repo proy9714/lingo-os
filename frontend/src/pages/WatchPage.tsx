@@ -1,6 +1,7 @@
 import { BottomSheet } from "../components/BottomSheet";
 import { usePhoneLayout } from "../lib/layout";
 import { PageHeader } from "../components/PageHeader";
+import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
@@ -10,7 +11,7 @@ import type { ContentItem } from "../api/types";
 import { DifficultyRating } from "../components/DifficultyRating";
 import { ContentSearch, useSearchShown } from "../components/ContentSearch";
 import { LaterList } from "../components/Later";
-import { FavouritePlaylists, playlistIdFrom } from "../components/Playlists";
+import { FavouritePlaylists, isChannelLink, playlistIdFrom } from "../components/Playlists";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
 import { Button, Chip, Panel, PanelTitle, ProgressBar, Skeleton, Tabs, Thumb, tapOrClick } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
@@ -96,17 +97,22 @@ function AddVideoPanel({ lang }: { lang: string }) {
   const playlistId = playlistIdFrom(url);
   const navigate = useNavigate();
   const add = useContentMutation((link: string) => api.addYouTube(lang, link));
+  const openChannel = useMutation({
+    mutationFn: (link: string) => api.openList(lang, link),
+    onSuccess: ({ playlist_id }) => void navigate({ to: "/watch/playlist/$playlistId", params: { playlistId: playlist_id } }),
+  });
   const scan = useContentMutation(() => api.scanMedia());
   return (
     <Panel aria-labelledby="t-add" className={onPhone() ? undefined : "grid gap-6 md:grid-cols-2"}>
       <div>
-        <PanelTitle id="t-add">Add a YouTube video or playlist</PanelTitle>
+        <PanelTitle id="t-add">Add a YouTube video, playlist or channel</PanelTitle>
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             // a playlist link (without a video in it) opens the playlist: watch it in order, or save all of it
             if (playlistId && !/[?&]v=|youtu\.be\//.test(url)) void navigate({ to: "/watch/playlist/$playlistId", params: { playlistId } });
+            else if (isChannelLink(url)) openChannel.mutate(url.trim());
             else if (url.trim()) add.mutate(url.trim(), { onSuccess: () => setUrl("") });
           }}
         >
@@ -118,11 +124,11 @@ function AddVideoPanel({ lang }: { lang: string }) {
               id="yt-url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="A video or playlist link: https://www.youtube.com/…"
+              placeholder="A video, playlist or channel link"
               className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/14 bg-surface px-3 text-sm text-ink placeholder:text-ink-3"
             />
-            <Button type="submit" variant="primary" disabled={add.isPending || !url.trim()}>
-              {add.isPending ? "Adding…" : "Add"}
+            <Button type="submit" variant="primary" disabled={add.isPending || openChannel.isPending || !url.trim()}>
+              {add.isPending ? "Adding…" : openChannel.isPending ? "Opening…" : "Add"}
             </Button>
           </div>
           {playlistId && /[?&]v=|youtu\.be\//.test(url) && (
@@ -134,6 +140,7 @@ function AddVideoPanel({ lang }: { lang: string }) {
             </p>
           )}
           {add.isError && <p role="alert" className="text-sm text-red-200">{add.error.message}</p>}
+          {openChannel.isError && <p role="alert" className="text-sm text-red-200">{openChannel.error.message}</p>}
           {add.data && (
             <p className="text-sm text-good">
               Added “{add.data.title}”{add.data.transcript_kind ? " with its transcript. " : " (no captions in this language). "}

@@ -45,6 +45,8 @@ export interface Pack {
   // media packs (version 2): the interactive transcript, and where the recording itself can be downloaded from
   transcript?: TranscriptData;
   media?: MediaSource;
+  /** the recording's own file, when it's kept as one (Android app: sync/episode-files.ts) */
+  file?: string;
   dictionary: Record<string, { term: string; reading: string; pos: string[]; glosses: string[] }[]>;
   saved_at?: string;
 }

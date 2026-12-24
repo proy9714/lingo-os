@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
@@ -15,7 +15,7 @@ from app.ingest import documents
 from app.ingest.youtube import YouTubeError, fetch_captions, fetch_info, parse_video_id
 from app.jobs import analysis, history, transcribe  # noqa: F401 - registers the job handlers
 from app.jobs.runner import ASKED, enqueue, get_job, latest_job
-from app.services import calibration, content, feedback, preferences, reading, taste
+from app.services import calibration, content, feedback, preferences, reading, taste, text_search
 from app.services import recommend as ranking
 from app.services.recommend import feed, up_next
 
@@ -210,6 +210,17 @@ def scan(conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)
     return content.scan_media(conn, cfg)
 
 
+@router.get("/content/search")
+def search_texts(lang: str = Query(..., min_length=2, max_length=8), q: str = Query(..., min_length=1, max_length=100),
+                 conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Inside every text on your shelves: books, PDFs, articles, saved texts and manga."""
+    require_language(conn, lang)
+    try:
+        return text_search.search(conn, q, lang=lang)
+    except content.ContentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/content/evidence")
 def evidence(
     lang: str = Query(..., min_length=2, max_length=8), conn: Connection = Depends(get_conn)
@@ -394,6 +405,35 @@ def translation(request: Request, item_id: int, to: str = Query("en", pattern="^
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(_json.dumps(body, ensure_ascii=False), encoding="utf-8")
     return body
+
+
+@router.get("/content/{item_id}/search")
+def search_inside(item_id: int, q: str = Query(..., min_length=1, max_length=100), limit: int = Query(30, ge=1, le=100),
+                  offset: int = Query(0, ge=0, le=100_000), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The places in one book, text or manga volume that say this."""
+    try:
+        content.get_item(conn, item_id)
+    except content.ContentError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        return text_search.search(conn, q, item_id=item_id, limit=limit, offset=offset)
+    except content.ContentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/content/{item_id}/cover")
+def cover(item_id: int, conn: Connection = Depends(get_conn), cfg: AppConfig = Depends(get_cfg)) -> Response:
+    """An e-book's cover picture, out of its file."""
+    try:
+        item = content.get_item(conn, item_id)
+    except content.ContentError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    root = reading.books_root(cfg).resolve()
+    path = (cfg.data_dir / str(item["local_path"] or "")).resolve()
+    found = documents.epub_cover(path) if item["type"] == "epub" and path.is_relative_to(root) and path.is_file() else None
+    if not found:
+        raise HTTPException(status_code=404, detail="this book has no cover picture")
+    return Response(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=604800"})
 
 
 @router.get("/content/{item_id}/pages")

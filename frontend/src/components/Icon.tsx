@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist" | "thumbUp" | "thumbDown" | "back" | "forward" | "more" | "dots" | "hide" | "chart" | "language" | "target" | "sparkle" | "volume" | "cloud" | "chip" | "prev" | "next" | "replay" | "pause" | "playSolid";
+export type IconName = "home" | "play" | "book" | "manga" | "mic" | "words" | "gauge" | "settings" | "plus" | "close" | "sync" | "help" | "grammar" | "check" | "download" | "headphones" | "bookmark" | "heart" | "playlist" | "thumbUp" | "thumbDown" | "back" | "forward" | "more" | "dots" | "hide" | "chart" | "language" | "target" | "sparkle" | "volume" | "cloud" | "chip" | "prev" | "next" | "replay" | "pause" | "playSolid" | "stop" | "send" | "star" | "starSolid" | "back15" | "ahead15";
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M20 12H4.5M11 5.5 4.5 12l6.5 6.5" />,
@@ -18,6 +18,22 @@ const PATHS: Record<IconName, ReactNode> = {
   replay: <path d="M5 12a7 7 0 1 0 2.300-5.200L5 9M5 4.500V9h4.500" />,
   pause: <path d="M8.500 5.500v13M15.500 5.500v13" strokeWidth={3.500} />,
   playSolid: <path d="M8 5.500v13l10.500-6.500z" fill="currentColor" />,
+  back15: (
+    <>
+      <path d="M5 12.500a7.250 7.250 0 1 0 2.400-5.400L5 9M5 4.500V9h4.500" />
+      <text x="12.300" y="15.600" textAnchor="middle" fontSize="7.500" fontWeight="700" fill="currentColor" stroke="none">15</text>
+    </>
+  ),
+  ahead15: (
+    <>
+      <path d="M19 12.500a7.250 7.250 0 1 1-2.400-5.400L19 9M19 4.500V9h-4.500" />
+      <text x="11.700" y="15.600" textAnchor="middle" fontSize="7.500" fontWeight="700" fill="currentColor" stroke="none">15</text>
+    </>
+  ),
+  stop: <rect x="6.500" y="6.500" width="11" height="11" rx="2" fill="currentColor" stroke="none" />,
+  send: <path d="M12 19V5.500M5.500 12 12 5.500l6.500 6.500" />,
+  star: <path d="m12 4 2.450 5 5.500.800-4 3.900.950 5.500L12 16.600l-4.900 2.600.950-5.500-4-3.900 5.500-.800z" />,
+  starSolid: <path d="m12 4 2.450 5 5.500.800-4 3.900.950 5.500L12 16.600l-4.900 2.600.950-5.500-4-3.900 5.500-.800z" fill="currentColor" />,
   dots: <path d="M12 5.5v.01M12 12v.01M12 18.5v.01" strokeWidth={3} />,
   hide: (
     <>

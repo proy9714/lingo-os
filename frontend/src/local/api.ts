@@ -19,6 +19,15 @@ import "./content-routes.ts";
 import { dismiss, restore } from "./preferences.ts";
 import "./discover.ts";
 import "./web-search.ts";
+import "./podcast-extras.ts";
+import "./youtube-lists.ts";
+import "./tracker.ts";
+import "./books.ts";
+import "./book-search.ts";
+import "./ai.ts";
+import "./tutor.ts";
+import "./shadowing.ts";
+import "./work-requests.ts";
 
 export { answer, handles, hours, localDay, LocalApiError, NotHere, putSetting, pyJson, pyRound, toIso, type Context, type Where };
 
@@ -156,15 +165,9 @@ route("GET", /^\/api\/languages\/catalog$/, async (db, _m, _q, _b, ctx) => {
   }));
 }, "offline");
 
-/** AI explanations come from a computer for now (docs/PEERS.md): on the phone alone they're off, said calmly. */
 // what merging other devices' changes couldn't apply here: each device keeps its own (changelog.mergeErrors)
 route("GET", /^\/api\/sync\/problems$/, (db) => mergeErrors(db));
 route("DELETE", /^\/api\/sync\/problems$/, (db) => (clearMergeErrors(db), mergeErrors(db)));
-
-route("GET", /^\/api\/ai\/status$/, () => {
-  const off = { enabled: false, reason: "not on the phone on its own yet", local_only: false };
-  return { context: off, grammar: off };
-}, "alone");
 
 // ------------------------------------------------------------------------------------------------ time spent
 

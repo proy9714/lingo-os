@@ -1,3 +1,4 @@
+import { EmptyMark } from "../components/EmptyMark";
 import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState } from "react";
 
@@ -63,8 +64,8 @@ export function WordsPage() {
           through what you read and watch.</>} />
       <AutoMoves lang={code} />
 
-      <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-2.5">
-        <div role="group" aria-label="Filter words" className="flex flex-wrap gap-1.5">
+      <div className="glass phone-plain flex flex-wrap items-center gap-2 rounded-2xl p-2.5 phone:flex-col-reverse phone:items-stretch phone:gap-3">
+        <div role="group" aria-label="Filter words" className="chip-row flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
             <button
               key={f.key}
@@ -81,7 +82,7 @@ export function WordsPage() {
             </button>
           ))}
         </div>
-        <label className="ml-auto flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/25 px-3 sm:flex-none">
+        <label className="ml-auto flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/25 px-3 sm:flex-none phone:ml-0 phone:min-h-14 phone:rounded-full phone:border-0 phone:bg-surface phone:px-5">
           <span className="sr-only">Search words</span>
           <input
             type="search"
@@ -98,8 +99,9 @@ export function WordsPage() {
       ) : words.isError ? (
         <Panel role="alert">Could not load words: {words.error.message}</Panel>
       ) : words.data.items.length === 0 ? (
-        <Panel>
-          <p className="text-sm text-ink-2">
+        <Panel className="phone-plain phone:py-14 phone:text-center">
+          <EmptyMark icon="words" />
+          <p className="text-sm text-ink-2 phone:mx-auto phone:max-w-72 phone:text-base">
             {filter === "saved"
               ? "No saved words yet. Open Read, paste a text, click a word and press “Save to my words”."
               : "Nothing here yet."}

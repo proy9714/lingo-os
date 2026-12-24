@@ -46,7 +46,7 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
       </PanelTitle>
       <p className="text-sm leading-relaxed text-ink-2">
         {byPhone ? (
-          "This phone finds videos (YouTube searches at your level) and articles (the sites below) by itself. Those near your level come first on Today, Watch and Read."
+          "This phone finds videos (the channels you watch and YouTube searches at your level) and articles (the sites below) by itself. Those near your level come first on Today, Watch and Read."
         ) : (
           <>
             Finds videos (YouTube channels from the Comprehensible Input Wiki and searches at your level) and articles (RSS feeds
@@ -108,7 +108,7 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
           )}
         </div>
       )}
-      {byPhone ? (
+      {byPhone && (
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-semibold text-ink-2">
             Sites with articles ({sites.filter((s) => s.enabled).length} on)
@@ -131,7 +131,8 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
             ))}
           </ul>
         </details>
-      ) : (
+      )}
+      {(!byPhone || youtube.length > 0) && (
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-semibold text-ink-2">
           YouTube channels {youtube.length > 0 && `(${youtube.filter((s) => s.enabled).length} on)`}
@@ -143,7 +144,7 @@ export function SourcesPanel({ lang, languageName }: { lang: string; languageNam
         ) : (
           <ul className="mt-2 flex max-h-72 flex-col gap-1 overflow-y-auto">
             {youtube.map((s) => (
-              <li key={s.id} className="flex items-center gap-2 text-sm">
+              <li key={s.id} className="flex min-h-10 items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={s.enabled}

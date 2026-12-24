@@ -10,13 +10,17 @@ import { cleanTitle, type Doc, DocumentError, extractArticle, fetchText, parsePo
 import { scoreItems } from "./engine.ts";
 import { ensureLexeme } from "./changelog.ts";
 import { getItem } from "./api.ts";
-import { bestRank, rankOf } from "./packs.ts";
+import { formsOf } from "./forms.ts";
+import { bestRank, pack, rankOf, reapplyScores, type Suggestions } from "./packs.ts";
+import { estimateShow, measureEpisodes, publisherLines, rememberTranscripts, shownLevel } from "./podcast-extras.ts";
+import { inOrder } from "./podcast-transcripts.ts";
 import { dayOrdinal, searchPodcasts } from "./podcasts.ts";
 import { int, LocalApiError, NotHere, nowOf, pyJson, pyRound, requireLanguage, route, type Context } from "./router.ts";
-import { analyze, annotate, annotateSegments } from "./words.ts";
+import { onDisk, type Chunk } from "./textstore.ts";
+import { analyze, annotate, annotateSegments, readWord } from "./words.ts";
 import { chooseTrack, fetchCues, fetchVideo, parseVideoId, YouTubeError, type Cue, type Track, type Video } from "./youtube.ts";
 
-export const PHONE_ANALYZER = "phone-1";
+export const PHONE_ANALYZER = "phone-2"; // 1 counted every form as a word of its own
 const PAGE_CHARS = 2400;
 const IMAGE_MARK = "@img:";
 
@@ -29,23 +33,74 @@ export function analyseItem(db: LocalDb, itemId: number, text?: string[]): void 
   const lang = String(item.language);
   const segments = text ?? db.rows("SELECT text FROM content_chunks WHERE content_item_id = ? ORDER BY seq", [itemId]).map((r) => String(r[0]));
   if (!segments.some((s) => s.trim())) return;
-  const { tokens } = analyze(lang, segments.join("\n"));
-  const counts = new Map<string, { lemma: string; count: number; rank: number | null }>();
+  const counts = new Map<string, WordCount>();
+  const words = countWords(db, lang, segments.join("\n"), counts);
+  keepAnalysis(db, itemId, { language: lang, type: item.type }, [...counts.values()], words, segments.length);
+}
+
+/** Add a text's words to `counts`; how many running words it has. */
+function countWords(db: LocalDb, lang: string, text: string, counts: Map<string, WordCount>): number {
+  const { tokens } = analyze(lang, text);
   for (const token of tokens) {
     if (!token.learnable) continue;
-    const known = counts.get(token.lemma);
+    const key = `${token.lemma}|${token.reading}`;
+    const known = counts.get(key);
     if (known) known.count += 1;
-    else counts.set(token.lemma, { lemma: token.lemma, count: 1, rank: bestRank(db, lang, token.lemma, token.forms) });
+    else counts.set(key, { lemma: token.lemma, reading: token.reading, pos: token.pos, count: 1, rank: bestRank(db, lang, token.lemma, token.forms) });
   }
-  const words = tokens.filter((t) => t.is_word).length;
-  const ranks = [...counts.values()].flatMap((c) => Array<number>(c.count).fill(c.rank ?? 100_000)).sort((a, b) => a - b);
+  return tokens.filter((t) => t.is_word).length;
+}
+
+const rest = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const TURN_MS = 12; // work this long at a time, then let the screen draw
+const STEP_CHARS = 4000;
+
+/** The same for a long text (a book, a manga volume), a little at a time so the app stays usable meanwhile. False when
+ * it was stopped because the copy isn't the one in use any more. */
+export async function analyseInSteps(
+  db: LocalDb, itemId: number, segments: string[], live: () => boolean = () => true, progress: (done: number) => void = () => undefined,
+): Promise<boolean> {
+  const item = getItem(db, itemId);
+  const lang = String(item.language);
+  const counts = new Map<string, WordCount>();
+  let words = 0;
+  let since = Date.now();
+  const turn = async (done: number) => {
+    if (Date.now() - since < TURN_MS) return true;
+    progress(done);
+    await rest();
+    since = Date.now();
+    return live();
+  };
+  for (let i = 0; i < segments.length; ) {
+    const from = i;
+    for (let chars = 0; i < segments.length && (i === from || chars + segments[i].length <= STEP_CHARS); i++) chars += segments[i].length;
+    words += countWords(db, lang, segments.slice(from, i).join("\n"), counts);
+    if (!(await turn((0.9 * i) / segments.length))) return false;
+  }
+  if (!words) return true;
+  let n = 0;
+  for (const count of counts.values()) {
+    count.lexeme = ensureLexeme(db, lang, count.lemma, count.reading, count.pos, count.rank);
+    if (!(await turn(0.9 + (0.1 * ++n) / counts.size))) return false;
+  }
+  if (db.value("SELECT 1 FROM content_items WHERE id = ?", [itemId]) === null) return false;
+  keepAnalysis(db, itemId, { language: lang, type: item.type }, [...counts.values()], words, segments.length);
+  return true;
+}
+
+interface WordCount { lemma: string; reading: string; pos: string; count: number; rank: number | null; lexeme?: number }
+
+function keepAnalysis(db: LocalDb, itemId: number, item: { language: unknown; type: unknown }, counts: WordCount[], words: number, segments: number): void {
+  const lang = String(item.language);
+  const ranks = [...counts].flatMap((c) => Array<number>(c.count).fill(c.rank ?? 100_000)).sort((a, b) => a - b);
   const pct = (q: number) => (ranks.length ? ranks[Math.min(ranks.length - 1, Math.floor(q * ranks.length))] : null);
   db.tx(() => {
     db.run("DELETE FROM content_lemmas WHERE content_item_id = ?", [itemId]);
-    for (const c of counts.values()) {
-      const lexemeId = ensureLexeme(db, lang, c.lemma, "", "", c.rank);
-      db.run("INSERT INTO content_lemmas (content_item_id, lexeme_id, count) VALUES (?, ?, ?)", [itemId, lexemeId, c.count]);
-    }
+    db.insertMany(
+      "INSERT INTO content_lemmas (content_item_id, lexeme_id, count) VALUES (?, ?, ?)",
+      counts.map((c) => [itemId, c.lexeme ?? ensureLexeme(db, lang, c.lemma, c.reading, c.pos, c.rank), c.count]),
+    );
     db.run(
       "INSERT INTO content_analysis (content_item_id, text_source, analyzer_version, token_count, unique_lemmas, sample_ratio, " +
         "avg_sentence_len, rank_p50, rank_p90, rank_p95) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?) ON CONFLICT(content_item_id) DO UPDATE SET " +
@@ -53,12 +108,56 @@ export function analyseItem(db: LocalDb, itemId: number, text?: string[]): void 
         "unique_lemmas = excluded.unique_lemmas, sample_ratio = 1, avg_sentence_len = excluded.avg_sentence_len, " +
         "rank_p50 = excluded.rank_p50, rank_p90 = excluded.rank_p90, rank_p95 = excluded.rank_p95, " +
         "analyzed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-      [itemId, item.type, PHONE_ANALYZER, ranks.length, counts.size, pyRound(words / Math.max(1, segments.length), 1), pct(0.5), pct(0.9), pct(0.95)],
+      [itemId, item.type, PHONE_ANALYZER, ranks.length, counts.length, pyRound(words / Math.max(1, segments), 1), pct(0.5), pct(0.9), pct(0.95)],
     );
     // the word count travels to the computer; the analysis itself stays here (the computer makes its own)
     db.run("UPDATE content_items SET word_count = ? WHERE id = ?", [words, itemId]);
     scoreItems(db, lang, [itemId]);
   });
+}
+
+/** What earlier versions of the app counted on this phone, form by form, counted again word by word ("ging" and "geht"
+ * are gehen). A little at a time, so the app stays usable; `live` says whether the copy is still the one in use. */
+export async function recount(db: LocalDb, lang: string, live: () => boolean = () => true): Promise<number> {
+  const forms = formsOf(lang);
+  if (!forms) return 0;
+  const old = db.rows(
+    "SELECT ca.content_item_id, ca.avg_sentence_len FROM content_analysis ca JOIN content_items ci ON ci.id = ca.content_item_id " +
+      "WHERE ci.language_code = ? AND ca.analyzer_version LIKE 'phone-%' AND ca.analyzer_version <> ?",
+    [lang, PHONE_ANALYZER],
+  ).map((r) => ({ id: Number(r[0]), sentence: Number(r[1]) || 1 }));
+  if (!old.length) return 0;
+  applyRanks(db, lang); // (words the list writes another way had no rank)
+  // where the computer has measured the same item, its level stands
+  const measured = new Set((pack<Suggestions>(db, "suggestions", lang)?.scores ?? []).map((row) => String(row[0])));
+  const again: number[] = [];
+  for (const [n, { id, sentence }] of old.entries()) {
+    if (n % 5 === 4) await new Promise((resolve) => setTimeout(resolve, 0));
+    if (!live()) return n;
+    const item = db.get<{ type: string; gid: string; words: number }>("SELECT type, gid, COALESCE(word_count, 0) AS words FROM content_items WHERE id = ?", [id]);
+    if (!item) continue;
+    const book = await onDisk.book(db, id);
+    if (book) {
+      if (!(await analyseInSteps(db, id, book.map((c) => c.text), live))) return n;
+    } else if (db.value("SELECT 1 FROM content_chunks WHERE content_item_id = ? LIMIT 1", [id]) !== null) analyseItem(db, id);
+    else if (!forms.pieces) {
+      // its text wasn't kept (a video's subtitles): the forms counted then are read again
+      const counts = new Map<string, WordCount>();
+      for (const [lemma, count] of db.rows("SELECT l.lemma, cl.count FROM content_lemmas cl JOIN lexemes l ON l.id = cl.lexeme_id WHERE cl.content_item_id = ?", [id])) {
+        const word = readWord(lang, String(lemma));
+        if (!word.learnable) continue;
+        const known = counts.get(word.lemma);
+        if (known) known.count += Number(count);
+        else counts.set(word.lemma, { lemma: word.lemma, reading: "", pos: word.pos, count: Number(count), rank: bestRank(db, lang, word.lemma, [String(lemma)]) });
+      }
+      if (counts.size) keepAnalysis(db, id, { language: lang, type: item.type }, [...counts.values()], item.words, Math.max(1, pyRound(item.words / sentence)));
+    }
+    db.run("UPDATE content_analysis SET analyzer_version = ? WHERE content_item_id = ?", [PHONE_ANALYZER, id]);
+    if (!measured.has(item.gid)) again.push(id);
+  }
+  if (measured.size) reapplyScores(db, lang);
+  scoreItems(db, lang, again); // once more, now that every text's words are counted alike
+  return old.length;
 }
 
 /** The frequency list arrived: words met before it get their rank, and what couldn't be measured without it is scored. */
@@ -83,7 +182,7 @@ export interface Found {
   meta: Record<string, unknown>;
 }
 
-const mergeMeta = (db: LocalDb, itemId: number, meta: Record<string, unknown>) =>
+export const mergeMeta = (db: LocalDb, itemId: number, meta: Record<string, unknown>) =>
   db.run("UPDATE content_items SET metadata_json = json_patch(metadata_json, ?) WHERE id = ?", [pyJson(meta, false), itemId]);
 
 /** Store a document as a library item and its paragraphs (services/reading.py import_document). */
@@ -161,22 +260,24 @@ route("POST", /^\/api\/nlp\/tokenize$/, (db, _m, _q, body) => {
 
 // ------------------------------------------------------------------------------------------------ reading
 
+export const chunksOf = (db: LocalDb, itemId: number) =>
+  db.all<Chunk & Record<string, never>>("SELECT seq, locator, text FROM content_chunks WHERE content_item_id = ? ORDER BY seq", [itemId]);
+
 /** Page boundaries: a new page at each section start or every ~2,400 characters (services/reading.py). */
-function pages(db: LocalDb, itemId: number) {
+export function pages(chunks: Chunk[]) {
   const out: { n: number; start: number; end: number; chars: number; title: string | null }[] = [];
   let current: (typeof out)[number] | null = null;
   let section: string | null = null;
-  for (const [seq, locator, text] of db.rows("SELECT seq, locator, text FROM content_chunks WHERE content_item_id = ? ORDER BY seq", [itemId])) {
-    const loc = String(locator);
-    const thisSection = loc.split(":", 1)[0];
-    const title = loc.includes("|") ? loc.slice(loc.indexOf("|") + 1) : null;
+  for (const { seq, locator, text } of chunks) {
+    const thisSection = locator.split(":", 1)[0];
+    const title = locator.includes("|") ? locator.slice(locator.indexOf("|") + 1) : null;
     const newSection = thisSection !== section;
-    if (current === null || newSection || current.chars + String(text).length > PAGE_CHARS) {
-      current = { n: out.length + 1, start: Number(seq), end: Number(seq), chars: 0, title: newSection ? title : null };
+    if (current === null || newSection || current.chars + text.length > PAGE_CHARS) {
+      current = { n: out.length + 1, start: seq, end: seq, chars: 0, title: newSection ? title : null };
       out.push(current);
     }
-    current.end = Number(seq);
-    current.chars += String(text).length;
+    current.end = seq;
+    current.chars += text.length;
     section = thisSection;
   }
   return out;
@@ -217,23 +318,26 @@ async function needText(db: LocalDb, itemId: number, ctx: Context): Promise<void
 
 route("GET", /^\/api\/content\/(\d+)\/pages$/, async (db, m, _q, _b, ctx) => {
   const id = Number(m[1]);
-  await needText(db, id, ctx);
+  const book = await onDisk.book(db, id, ctx);
+  if (!book) await needText(db, id, ctx);
   mine(db, id, ctx);
-  const all = pages(db, id);
+  const all = pages(book ?? chunksOf(db, id));
   return { total: all.length, pages: all.map((p) => ({ n: p.n, title: p.title })) };
 });
 
 route("GET", /^\/api\/content\/(\d+)\/page\/(\d+)$/, async (db, m, q, _b, ctx) => {
   const id = Number(m[1]);
-  await needText(db, id, ctx);
+  const book = await onDisk.book(db, id, ctx);
+  if (!book) await needText(db, id, ctx);
   mine(db, id, ctx);
   const item = getItem(db, id);
-  const all = pages(db, id);
+  const chunks = book ?? chunksOf(db, id);
+  const all = pages(chunks);
   const number = Math.max(1, Math.min(Number(m[2]), all.length));
   const bounds = all[number - 1];
-  const paragraphs: Record<string, unknown>[] = db
-    .rows("SELECT seq, locator, text FROM content_chunks WHERE content_item_id = ? AND seq BETWEEN ? AND ? ORDER BY seq", [id, bounds.start, bounds.end])
-    .map(([seq, locator, text]) => ({ seq, locator, text }));
+  const paragraphs: Record<string, unknown>[] = chunks
+    .filter((c) => c.seq >= bounds.start && c.seq <= bounds.end)
+    .map(({ seq, locator, text }) => ({ seq, locator, text }));
   const { tokens, summary } = annotateSegments(db, String(item.language), paragraphs.map((p) => String(p.text)));
   paragraphs.forEach((paragraph, i) => {
     paragraph.tokens = tokens[i];
@@ -248,7 +352,7 @@ route("GET", /^\/api\/content\/(\d+)\/page\/(\d+)$/, async (db, m, q, _b, ctx) =
 
 // ------------------------------------------------------------------------------------------------ YouTube videos
 
-const cuesOf = (db: LocalDb, itemId: number) =>
+export const cuesOf = (db: LocalDb, itemId: number) =>
   db.all<Cue & { id: number; seq: number }>(
     "SELECT tc.id, tc.seq, tc.start_ms, tc.end_ms, tc.text FROM transcript_cues tc JOIN transcripts t ON t.id = tc.transcript_id " +
       "WHERE t.content_item_id = ? AND t.is_primary = 1 ORDER BY tc.seq",
@@ -256,14 +360,14 @@ const cuesOf = (db: LocalDb, itemId: number) =>
   );
 
 /** Replace the item's transcript with these lines (services/content.py save_transcript). Stays on this phone. */
-function saveTranscript(db: LocalDb, itemId: number, lang: string, track: Track, cues: Cue[]): void {
+export function saveTranscript(db: LocalDb, itemId: number, lang: string, track: Pick<Track, "auto">, cues: Cue[], format = "json3"): void {
   db.tx(() => {
     db.run("DELETE FROM transcript_cues WHERE transcript_id IN (SELECT id FROM transcripts WHERE content_item_id = ?)", [itemId]);
     db.run("DELETE FROM transcripts WHERE content_item_id = ?", [itemId]);
     db.run("DELETE FROM content_chunks WHERE content_item_id = ?", [itemId]);
     const transcriptId = db.run(
-      "INSERT INTO transcripts (content_item_id, language_code, kind, source_format, is_primary) VALUES (?, ?, ?, 'json3', 1)",
-      [itemId, lang, track.auto ? "auto_caption" : "manual"],
+      "INSERT INTO transcripts (content_item_id, language_code, kind, source_format, is_primary) VALUES (?, ?, ?, ?, 1)",
+      [itemId, lang, track.auto ? "auto_caption" : "manual", format],
     ).lastId;
     cues.forEach((c, i) => {
       db.run("INSERT INTO transcript_cues (transcript_id, seq, start_ms, end_ms, text) VALUES (?, ?, ?, ?, ?)", [
@@ -294,7 +398,7 @@ async function fetchTranscript(db: LocalDb, itemId: number, lang: string, video:
 }
 
 /** The video's row, added when it isn't here yet (services/content.py upsert_youtube). */
-function upsertVideo(db: LocalDb, lang: string, video: Video, origin: "user_added" | "scraper"): number {
+export function upsertVideo(db: LocalDb, lang: string, video: Video, origin: "user_added" | "scraper" | "csv_import", finished: string | null = null): number {
   return db.tx(() => {
     let channel: number | null = null;
     if (video.channel) {
@@ -304,9 +408,9 @@ function upsertVideo(db: LocalDb, lang: string, video: Video, origin: "user_adde
     }
     db.run(
       "INSERT OR IGNORE INTO content_items (language_code, type, title, creator, collection_id, origin, source, source_url, external_id, " +
-        "duration_sec, status) VALUES (?, 'youtube', ?, ?, ?, ?, 'youtube', ?, ?, ?, ?)",
+        "duration_sec, status, finished_at) VALUES (?, 'youtube', ?, ?, ?, ?, 'youtube', ?, ?, ?, ?, ?)",
       [lang, video.title, video.channel, channel, origin, `https://www.youtube.com/watch?v=${video.id}`, video.id, video.duration,
-        origin === "scraper" ? "candidate" : "library"],
+        origin === "scraper" ? "candidate" : finished ? "finished" : "library", finished],
     );
     return Number(db.value("SELECT id FROM content_items WHERE source = 'youtube' AND external_id = ?", [video.id]));
   });
@@ -345,9 +449,9 @@ route("POST", /^\/api\/content\/(\d+)\/captions$/, async (db, m) => {
   return getItem(db, id);
 }, "offline");
 
-route("GET", /^\/api\/content\/(\d+)\/transcript$/, (db, m) => {
+route("GET", /^\/api\/content\/(\d+)\/transcript$/, async (db, m, _q, _b, ctx) => {
   const id = Number(m[1]);
-  const cues = cuesOf(db, id);
+  const cues = await publisherLines(db, id, ctx); // a podcast's own transcript is fetched when it has one
   if (!cues.length) throw new NotHere();
   const item = getItem(db, id);
   const { tokens, summary } = annotateSegments(db, String(item.language), cues.map((c) => c.text));
@@ -414,7 +518,7 @@ function episodeKey(db: LocalDb, collectionId: number, guid: string): string | n
   return scoped === key || db.value("SELECT 1 FROM content_items WHERE source = 'podcast' AND external_id = ?", [scoped]) !== null ? null : scoped;
 }
 
-function storeEpisodes(db: LocalDb, lang: string, collectionId: number, show: Podcast, origin: string): number {
+export function storeEpisodes(db: LocalDb, lang: string, collectionId: number, show: Podcast, origin: string): number {
   let added = 0;
   db.tx(() => {
     for (const ep of show.episodes) {
@@ -423,7 +527,7 @@ function storeEpisodes(db: LocalDb, lang: string, collectionId: number, show: Po
       if (key === null) continue;
       const meta = {
         enclosure_url: ep.audio_url, enclosure_type: ep.audio_type, enclosure_bytes: ep.audio_bytes, image: ep.image,
-        description: ep.description, link: ep.link, transcript_urls: [],
+        description: ep.description, link: ep.link, transcript_urls: inOrder(ep.transcripts),
       };
       const result = db.run(
         "INSERT OR IGNORE INTO content_items (language_code, type, title, creator, collection_id, collection_index, origin, source, " +
@@ -441,7 +545,7 @@ function storeEpisodes(db: LocalDb, lang: string, collectionId: number, show: Po
 const markFetched = (db: LocalDb, collectionId: number, now: Date) =>
   db.run("UPDATE collections SET metadata_json = json_set(metadata_json, '$.fetched_at', ?) WHERE id = ?", [now.toISOString(), collectionId]);
 
-async function readShow(url: string): Promise<Podcast> {
+export async function readShow(url: string): Promise<Podcast> {
   try {
     return parsePodcast(await fetchText(url));
   } catch (error) {
@@ -475,7 +579,7 @@ route("GET", /^\/api\/podcasts\/(\d+)\/episodes$/, (db, m, q) => {
     [id, limit, offset],
   );
   const total = Number(db.value("SELECT COUNT(*) FROM content_items WHERE collection_id = ?", [id]) ?? 0);
-  const items = rows.map((r) => getItem(db, Number(r[0])));
+  const items = rows.map((r) => shownLevel(getItem(db, Number(r[0]))));
   return { show, total, items, next_offset: offset + items.length < total ? offset + items.length : null };
 });
 
@@ -497,6 +601,8 @@ route("POST", /^\/api\/podcasts\/subscribe$/, async (db, _m, _q, body, ctx) => {
     ).lastId;
   });
   const added = storeEpisodes(db, lang, id, show, "user_added");
+  rememberTranscripts(db, id, url, show);
+  estimateShow(db, lang, id); // its transcripts are read by the refresh that follows
   markFetched(db, id, nowOf(ctx));
   return { ...showOf(db, id), collection_id: id, added };
 }, "offline");
@@ -520,18 +626,24 @@ route("POST", /^\/api\/podcasts\/refresh$/, async (db, _m, _q, body, ctx) => {
       continue;
     }
     added += storeEpisodes(db, lang, Number(id), show, "scraper");
+    rememberTranscripts(db, Number(id), String(url), show);
     markFetched(db, Number(id), now);
   }
-  return { added, errors };
+  const measured = await measureEpisodes(db, lang, ctx, Boolean(body?.force || body?.followed));
+  return { added, errors, measured };
 }, "offline");
 
-route("DELETE", /^\/api\/podcasts\/(\d+)$/, (db, m) => {
+route("DELETE", /^\/api\/podcasts\/(\d+)$/, async (db, m, _q, _b, ctx) => {
   const id = Number(m[1]);
+  // an episode downloaded to this phone stays, so what's under Downloads still opens
+  const downloaded: number[] = [];
+  for (const [item] of db.rows("SELECT id FROM content_items WHERE collection_id = ?", [id])) if (await ctx.saved?.(Number(item))) downloaded.push(Number(item));
   return db.tx(() => {
     const found = db.run("UPDATE collections SET subscribed = 0 WHERE id = ? AND kind = 'podcast'", [id]).changes;
     db.run(
       "DELETE FROM content_items WHERE collection_id = ? AND type = 'podcast_episode' AND last_opened_at IS NULL " +
-        "AND json_extract(metadata_json, '$.saved_at') IS NULL AND NOT EXISTS (SELECT 1 FROM activity_sessions s WHERE s.content_item_id = content_items.id)",
+        "AND json_extract(metadata_json, '$.saved_at') IS NULL AND NOT EXISTS (SELECT 1 FROM activity_sessions s WHERE s.content_item_id = content_items.id)" +
+        (downloaded.length ? ` AND id NOT IN (${downloaded.join(", ")})` : ""),
       [id],
     );
     if (!found) throw new LocalApiError(404, "no such show");

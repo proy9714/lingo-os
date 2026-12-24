@@ -128,7 +128,7 @@ function LaterRow({ item }: { item: ContentItem }) {
             current ? "bg-accent text-accent-ink" : "bg-white/8 hover:bg-accent hover:text-accent-ink",
           )}
         >
-          {playing ? "❚❚" : "▶"}
+          <Icon name={playing ? "pause" : "playSolid"} size={20} />
         </button>
       )}
       <LaterButton id={item.id} title={item.title} later kind={kind} className="size-9 rounded-full bg-white/6 opacity-100! text-accent" />

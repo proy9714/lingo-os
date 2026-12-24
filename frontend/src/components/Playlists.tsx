@@ -20,6 +20,13 @@ export function playlistIdFrom(text: string): string | null {
   return PLAYLIST_ID.test(id) ? id : null;
 }
 
+/** A link to a YouTube channel (youtube.com/@name, /channel/UC…, /c/…, /user/…), or just @name. */
+export const isChannelLink = (text: string) =>
+  /^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(?:channel\/UC[\w-]{22}|@[^/?#\s]+|(?:c|user)\/[^/?#\s]+)|^@[\p{L}\p{N}._-]{2,60}$/iu.test(text.trim());
+
+/** The playlist YouTube keeps of a channel's videos: that channel, opened as a list. */
+export const isChannelList = (playlistId: string) => /^UU(LF)?[\w-]{22}$/.test(playlistId);
+
 export const playlistThumb = (videoId: string | null, size: "mq" | "hq" = "mq") =>
   videoId ? `https://i.ytimg.com/vi/${videoId}/${size}default.jpg` : null;
 
@@ -260,7 +267,7 @@ function SavedPlaylistRow({ lang, playlist }: { lang: string; playlist: SavedPla
             title={`#${summary.next.index}: ${summary.next.title}`}
             className="flex min-h-10 items-center gap-1.5 rounded-xl bg-white/8 px-3 text-sm font-semibold transition hover:bg-accent hover:text-accent-ink"
           >
-            ▶ {summary.watched > 0 || summary.next.progress > 0.02 ? "Continue" : "Play"}
+            <Icon name="playSolid" size={18} className="inline" /> {summary.watched > 0 || summary.next.progress > 0.02 ? "Continue" : "Play"}
           </Link>
         )}
         {done && <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-good">All watched</span>}

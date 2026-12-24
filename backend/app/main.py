@@ -21,6 +21,7 @@ from app.api import offline_media, podcasts as podcasts_api
 from app.api import playlists as playlists_api
 from app.api import languages as languages_api
 from app.api import search as search_api
+from app.api import work_requests as work_requests_api
 from app.jobs import languages as _language_jobs  # noqa: F401 - registers install_language
 from app.jobs.runner import start_runners
 from app.config import AppConfig, load_config
@@ -89,6 +90,9 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
             from app.services.backup import watch as watch_backups  # automatic backups (docs/SYNC.md, phase 7)
 
             threading.Thread(target=watch_backups, args=(cfg, engine, pacing.STOPPING), name="lingo-backups", daemon=True).start()
+            from app.services.work_requests import watch as watch_requests  # work the phone asks for (docs/PEERS.md, F)
+
+            threading.Thread(target=watch_requests, args=(cfg, engine, pacing.STOPPING), name="lingo-requests", daemon=True).start()
         yield
         if runners:  # background work in flight gives up what hasn't started (tests run without runners, so never set it)
             pacing.STOPPING.set()
@@ -107,7 +111,7 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
     app.state.ai = Gateway(load_ai_config(cfg.root), engine)
     app.state.sync_listener = Listener()
 
-    for module in (system, settings, stats, activity, imports, nlp, vocab, level, content, ai, manga, tutor, shadowing, automation, devices, tts, languages_api, search_api, playlists_api, data, offline_media, podcasts_api):
+    for module in (system, settings, stats, activity, imports, nlp, vocab, level, content, ai, manga, tutor, shadowing, automation, devices, tts, languages_api, search_api, playlists_api, data, offline_media, podcasts_api, work_requests_api):
         app.include_router(module.router)
 
     @app.exception_handler(Exception)
@@ -171,6 +175,13 @@ def _warm_up(engine: Engine, cfg: AppConfig) -> None:
         with engine.begin() as conn:
             sync_baselines(conn, cfg)
 
+    def word_ranks() -> None:
+        from app.services.content import fill_ranks
+
+        for code in cfg.language_codes:
+            with engine.begin() as conn:
+                fill_ranks(conn, code)
+
     def search() -> None:
         with engine.begin() as conn:
             topup.maybe_top_up(conn, lang)  # starts the background search at once if suggestions are low and it's due
@@ -183,6 +194,7 @@ def _warm_up(engine: Engine, cfg: AppConfig) -> None:
     threading.Thread(target=step, args=("search providers", _ready_to_search), name="lingo-search-ready", daemon=True).start()
     step("suggestions", suggestions)
     step("profiles", profiles)
+    step("word ranks", word_ranks)
     step("search", search)
     step("evidence", evidence)
     step("word list", top_words, lang)

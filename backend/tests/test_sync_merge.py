@@ -458,3 +458,20 @@ def test_two_shows_numbering_episodes_alike_stay_apart_across_devices(devices: l
             ).scalar()
         assert wrong == 0, device.name
     assert_same(devices[:2], tmp_path)
+
+
+def test_a_history_file_imported_on_two_devices_counts_once(devices: list[Device], tmp_path: Path) -> None:
+    from app.ingest.immersion_tracker import import_tracker_file
+    from conftest import FIXTURES
+
+    csv = FIXTURES / "tracker" / "immersion_log_de.csv"
+    for n, device in enumerate(devices[:2]):
+        with device.tx() as conn:
+            assert import_tracker_file(conn, tmp_path / str(n), csv, "de").imported == 6
+    with devices[1].tx() as conn:  # one row came from an older version, which named sessions at random
+        assert conn.execute(text("SELECT client_uuid FROM activity_sessions WHERE external_ref = 'a2'")).scalar() == "import:a2"
+        conn.execute(text("UPDATE activity_sessions SET client_uuid = 'old-random-name' WHERE external_ref = 'a4'"))
+    sync_all(devices[:2])
+    for device in devices[:2]:
+        with device.tx() as conn:
+            assert conn.execute(text("SELECT COUNT(*), SUM(active_seconds) FROM activity_sessions")).one() == (6, 36000 + 600 * 2 + 1200 + 957 + 1800)

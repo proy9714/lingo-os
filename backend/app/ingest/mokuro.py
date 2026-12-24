@@ -116,8 +116,8 @@ def images_in(folder: Path) -> list[Path]:
     return sorted((p for p in folder.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES), key=lambda p: natural_key(p.name))
 
 
-def read_mokuro(path: Path) -> Volume:
-    """A `.mokuro` file plus its image folder."""
+def read_mokuro(path: Path, top: Path | None = None) -> Volume:
+    """A `.mokuro` file plus its image folder. `top`: the folder a zip was unpacked to, whose name means nothing."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -137,12 +137,12 @@ def read_mokuro(path: Path) -> Volume:
     if not pages:
         raise MangaError(f"no page images found for {path.name}")
     title = str(data.get("volume") or path.stem)
-    series = str(data.get("title") or folder.parent.name or title)
+    series = str(data.get("title") or (folder.parent.name if folder.parent != top else "") or title)
     uid = str(data.get("volume_uuid") or f"{series}/{title}")
     return Volume(series=series, title=title, uid=uid, pages=pages)
 
 
-def read_image_folder(folder: Path, series: str | None = None) -> Volume:
+def read_image_folder(folder: Path, series: str | None = None, top: Path | None = None) -> Volume:
     """A folder of page images. Uses mokuro's older `_ocr/<volume>/<page>.json` files if they sit next to it."""
     images = images_in(folder)
     if not images:
@@ -161,7 +161,7 @@ def read_image_folder(folder: Path, series: str | None = None) -> Volume:
         if not width or not height:
             width, height = image_size(image)
         pages.append(Page(image, int(width), int(height), blocks))
-    series_name = series or (folder.parent.name if folder.parent.name not in {"manga", "inbox"} else folder.name)
+    series_name = series or (folder.parent.name if folder.parent.name not in {"manga", "inbox"} and folder.parent != top else folder.name)
     return Volume(series=series_name, title=folder.name, uid=f"{series_name}/{folder.name}", pages=pages)
 
 

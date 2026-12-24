@@ -39,7 +39,7 @@ export function PhoneShell({ children, notice }: { children: ReactNode; notice?:
       <PhoneBar main={main} />
       {notice}
       <main id="main" className={cx("phone-page min-w-0", main ? "with-nav" : "", playing && "with-player")}>
-        <div key={pathname} className="anim-page">
+        <div key={pathname} className={main ? "anim-page" : "anim-push"}>
           {children}
         </div>
       </main>
@@ -55,16 +55,16 @@ function PhoneBar({ main }: { main: boolean }) {
   const syncing = useSyncProgress((s) => s.state !== "idle");
   const [raised, setRaised] = useState(false);
   useEffect(() => {
-    const onScroll = () => setRaised(window.scrollY > 4);
+    const onScroll = () => setRaised(window.scrollY > (main ? 12 : 4));
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [main]);
   return (
     <header className={cx("phone-bar sticky top-0 z-30 transition-colors duration-200", raised && "raised")}>
-      <div className={cx("flex h-16 items-center gap-1", main ? "pr-2 pl-4" : "px-1")}>
+      <div className={cx("flex items-center gap-1", (!main || raised) && "h-16", "transition-[height] duration-200", main ? "pr-2 pl-4" : "px-1", main && !raised && "h-[76px]")}>
         {!main && <BackButton />}
-        <p aria-hidden="true" lang={lang} className={cx("min-w-0 flex-1 truncate", main ? "text-[22px] font-semibold tracking-tight" : "text-lg font-medium")}>
+        <p aria-hidden="true" lang={lang} className={cx("min-w-0 flex-1 truncate", main ? cx("bar-title text-[30px] font-semibold tracking-tight", raised && "small") : "text-xl font-medium")}>
           {title}
         </p>
         {pool?.searching && (
@@ -216,7 +216,7 @@ function PhoneNav() {
             }}
             className="group flex flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-ink-2 data-[status=active]:font-semibold data-[status=active]:text-ink"
           >
-            <span className="grid h-8 w-16 place-items-center rounded-full transition-colors group-active:bg-white/10 group-data-[status=active]:bg-[var(--indicator)] group-data-[status=active]:text-accent">
+            <span className="nav-pill">
               <Icon name={item.icon} size={24} />
             </span>
             <span>{item.label}</span>

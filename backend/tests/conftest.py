@@ -44,6 +44,17 @@ def _change_log_replays(request: pytest.FixtureRequest, tmp_path_factory: pytest
     assert result["identical"], json.dumps(result, ensure_ascii=False, indent=1)[:4000]
 
 
+@pytest.fixture(autouse=True)
+def _nothing_remembered():
+    """Each test has its own database, whose item ids start again at 1: what was worked out for another one's is wrong."""
+    from app.services import recommend, taste
+
+    recommend._RANKED.clear()  # noqa: SLF001
+    taste._CACHE.clear()  # noqa: SLF001
+    taste._VECTORS.clear()  # noqa: SLF001
+    taste._IDF.clear()  # noqa: SLF001
+
+
 @pytest.fixture
 def client(cfg: AppConfig):
     with TestClient(create_app(cfg, run_jobs=False)) as test_client:

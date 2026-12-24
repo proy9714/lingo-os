@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import type { PlayerControls } from "../components/MediaPlayer";
-import { getMedia } from "../sync/packs";
+import { savedRecording } from "../sync/episode-files";
 
 /**
  * The one audio player of the app, for podcast episodes. It lives outside any page, so an episode keeps playing while
@@ -40,7 +40,7 @@ export interface PlayableEpisode {
 }
 
 let element: HTMLAudioElement | null = null;
-let objectUrl: string | null = null;
+let playingSaved: { url: string; done: () => void } | null = null; // the copy saved on this device
 let loading = 0;
 
 function audio(): HTMLAudioElement {
@@ -96,11 +96,11 @@ export async function load(episode: PlayableEpisode, { autoplay = false, startMs
     lang: episode.language,
   };
   useAudio.setState({ item, playing: false, time: startMs ?? 0, duration: 0, error: null });
-  const blob = await getMedia(episode.id).catch(() => null);
-  if (token !== loading) return; // another episode was picked meanwhile
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
-  objectUrl = blob ? URL.createObjectURL(blob) : null;
-  el.src = objectUrl ?? meta.enclosure_url ?? `/api/content/${episode.id}/media`;
+  const saved = await savedRecording(episode.id).catch(() => null);
+  if (token !== loading) return saved?.done(); // another episode was picked meanwhile
+  playingSaved?.done();
+  playingSaved = saved;
+  el.src = saved?.url ?? meta.enclosure_url ?? `/api/content/${episode.id}/media`;
   if (startMs) {
     el.addEventListener("loadedmetadata", () => (el.currentTime = startMs / 1000), { once: true });
   }
@@ -142,8 +142,8 @@ export function close() {
   el.pause();
   el.removeAttribute("src");
   el.load();
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
-  objectUrl = null;
+  playingSaved?.done();
+  playingSaved = null;
   loading++;
   useAudio.setState({ item: null, playing: false, time: 0, duration: 0, error: null });
 }

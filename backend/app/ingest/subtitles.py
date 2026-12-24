@@ -125,6 +125,30 @@ def parse_srt(raw: str) -> list[Cue]:
     return parse_vtt(raw)  # same block structure; the index line is ignored
 
 
+def parse_podcast_json(raw: str) -> list[Cue]:
+    """A podcast's own transcript as JSON (Podcasting 2.0): segments with startTime, endTime (seconds) and body, which
+    are whole lines from some hosts and single words from others. Words are joined into sentences."""
+    try:
+        data = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        return []
+    segments = data.get("segments") if isinstance(data, dict) else data
+    words: list[Word] = []
+    for seg in segments if isinstance(segments, list) else []:
+        body = _clean(str(seg.get("body") or seg.get("text") or "")) if isinstance(seg, dict) else ""
+        if not body:
+            continue
+        try:
+            start = int(float(seg.get("startTime", seg.get("start", 0)) or 0) * 1000)
+            end = int(float(seg.get("endTime", seg.get("end", 0)) or 0) * 1000)
+        except (TypeError, ValueError):
+            continue
+        words.append(Word(start, max(end, start + 120), body))
+    if words and sum(len(w.text.split()) for w in words) < 2.5 * len(words) and any(len(w.text) < 12 for w in words):
+        return segment_words(words)
+    return [Cue(w.start_ms, w.end_ms, w.text) for w in words if not NOISE.match(w.text)]
+
+
 def _dedupe_rolling(cues: list[Cue]) -> list[Cue]:
     """Rolling captions repeat the previous line; drop exact repeats."""
     out: list[Cue] = []

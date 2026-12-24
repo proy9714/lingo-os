@@ -20,6 +20,18 @@ export interface Doc {
   site: string | null;
 }
 
+/** A chapter of a book, or a page of a PDF. */
+export interface Section {
+  title: string | null;
+  paragraphs: string[];
+}
+
+export interface Book {
+  title: string;
+  author: string | null;
+  sections: Section[];
+}
+
 const MAX_PARAGRAPH = 1200;
 
 /** A long paragraph cut at sentence ends into pieces of up to 1,200 characters. */
@@ -48,13 +60,24 @@ export function parseText(title: string, text: string): Doc {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", laquo: "«", raquo: "»", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
 
+// the accented letters and signs of Latin-1, in order from character 160: books write "&eacute;" for é
+const LATIN = ("nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot " +
+  "cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute " +
+  "Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml " +
+  "aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute " +
+  "ucirc uuml yacute thorn yuml").split(" ");
+const NAMED = new Map(LATIN.map((name, i) => [name, String.fromCharCode(160 + i)]));
+for (const [name, char] of [["OElig", "Œ"], ["oelig", "œ"], ["Scaron", "Š"], ["scaron", "š"], ["Yuml", "Ÿ"], ["sbquo", "‚"], ["bdquo", "„"], ["lsaquo", "‹"],
+  ["rsaquo", "›"], ["euro", "€"], ["bull", "•"], ["dagger", "†"], ["Dagger", "‡"], ["ensp", " "], ["emsp", " "], ["thinsp", " "], ["zwnj", "\u200c"],
+  ["zwj", "\u200d"], ["lrm", "\u200e"], ["rlm", "\u200f"]] as const) NAMED.set(name, char);
+
 export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (whole, name: string) => {
     if (name[0] === "#") {
       const code = name[1].toLowerCase() === "x" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
       return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
     }
-    return ENTITIES[name.toLowerCase()] ?? whole;
+    return NAMED.get(name) ?? ENTITIES[name.toLowerCase()] ?? whole;
   });
 }
 
@@ -105,6 +128,85 @@ export function extractArticle(html: string, url: string): Doc {
   };
 }
 
+const BLOCKS = new Set("p div h1 h2 h3 h4 h5 h6 li blockquote br tr section article dd dt".split(" "));
+const SKIPPED = new Set("rt rp script style head title nav".split(" "));
+
+/** Where a tag ends: the ">" that isn't inside a quoted value. */
+function tagEnd(markup: string, from: number): number {
+  let quote = "";
+  for (let i = from; i < markup.length; i++) {
+    const c = markup[i];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === ">") return i;
+  }
+  return markup.indexOf(">", from); // a quote that's never closed
+}
+
+/** A chapter's page as plain text (documents.py html_to_section): its paragraphs, and its first heading as the title.
+ * Only text comes out, never markup: a book is someone else's file. */
+export function htmlSection(markup: string): Section {
+  const out: Section = { title: null, paragraphs: [] };
+  let buffer: string[] = [];
+  let skip = 0;
+  let heading = false;
+  const flush = () => {
+    const text = buffer.join("").split(/\s+/).filter(Boolean).join(" ");
+    buffer = [];
+    if (text) {
+      if (heading && out.title === null) out.title = text;
+      out.paragraphs.push(...splitLong(text));
+    }
+    heading = false;
+  };
+  const open = (tag: string) => {
+    if (SKIPPED.has(tag)) skip += 1;
+    else if (BLOCKS.has(tag)) {
+      flush();
+      heading = tag === "h1" || tag === "h2" || tag === "h3";
+    }
+  };
+  const close = (tag: string) => {
+    if (SKIPPED.has(tag)) skip = Math.max(0, skip - 1);
+    else if (BLOCKS.has(tag)) flush();
+  };
+  let at = 0;
+  while (at < markup.length) {
+    const lt = markup.indexOf("<", at);
+    const text = markup.slice(at, lt < 0 ? undefined : lt);
+    if (text && !skip) buffer.push(decodeEntities(text));
+    if (lt < 0) break;
+    if (/[!?]/.test(markup[lt + 1] ?? "")) {
+      const [ending, length] = markup.startsWith("<!--", lt) ? ["-->", 3] : markup.startsWith("<![CDATA[", lt) ? ["]]>", 3] : [">", 1];
+      const end = markup.indexOf(ending as string, lt);
+      at = end < 0 ? markup.length : end + (length as number);
+      continue;
+    }
+    if (!/[a-z/]/i.test(markup[lt + 1] ?? "")) {
+      if (!skip) buffer.push("<");
+      at = lt + 1;
+      continue;
+    }
+    const end = tagEnd(markup, lt);
+    if (end < 0) break;
+    const [, closing, name] = /^<(\/?)\s*([^\s/>]*)/.exec(markup.slice(lt, Math.min(end, lt + 80)))!;
+    const tag = name.toLowerCase();
+    at = end + 1;
+    if (closing) close(tag);
+    else {
+      open(tag);
+      if (markup[end - 1] === "/") close(tag);
+      else if (tag === "script" || tag === "style") {
+        const last = markup.toLowerCase().indexOf(`</${tag}`, at); // what's inside isn't markup
+        at = last < 0 ? markup.length : last;
+      }
+    }
+  }
+  flush();
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------------ podcast feeds
 
 export interface Episode {
@@ -119,6 +221,8 @@ export interface Episode {
   number: number | null;
   description: string;
   link: string | null;
+  /** the publisher's own transcripts (Podcasting 2.0 <podcast:transcript>): address and type */
+  transcripts: [string, string][];
 }
 
 export interface Podcast {
@@ -196,6 +300,9 @@ export function parsePodcast(xml: string): Podcast {
       number: /^\d+(\.\d+)?$/.test(number) ? Number(number) : null,
       description: description.slice(0, 2000),
       link: plain(item, "link") || null,
+      transcripts: [...item.matchAll(/<(?:[\w.-]+:)?transcript\b([^>]*?)\/?>/gi)]
+        .map((m): [string, string] => [attr(m[1], "url"), attr(m[1], "type").toLowerCase()])
+        .filter(([address]) => /^https?:\/\//.test(address)),
     });
   }
   return {

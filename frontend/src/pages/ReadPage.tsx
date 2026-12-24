@@ -1,12 +1,13 @@
+import { EmptyMark } from "../components/EmptyMark";
 import { BottomSheet } from "../components/BottomSheet";
 import { usePhoneLayout } from "../lib/layout";
 import { PageHeader } from "../components/PageHeader";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { useTabParam } from "../lib/nav";
 import { LaterList } from "../components/Later";
-import { api } from "../api/client";
+import { api, bookCover, usesLocalCopy } from "../api/client";
 import { useActiveLanguage, useContentMutation, useFeed, useLibrary, usePool } from "../api/hooks";
 import type { ContentItem } from "../api/types";
 import { ContentSearch, useSearchShown } from "../components/ContentSearch";
@@ -15,7 +16,10 @@ import { Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx } from "../componen
 import { formatDay, localDayOf } from "../lib/format";
 import { useInfiniteList } from "../lib/useInfiniteList";
 import { ListFooter } from "../components/ListFooter";
-import { usedAlone } from "../sync/remote";
+import { AddingProgress } from "../components/OwnFiles";
+import { ShelfTextResults, useTyped } from "../components/TextSearch";
+import { useCounting } from "../local/import-progress";
+import { useMediaUrl } from "../sync/useSync";
 
 type AddMode = "file" | "article" | "text";
 
@@ -90,11 +94,7 @@ export function ReadPage() {
 
 function ShelfTab({ lang }: { lang: string }) {
   const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(query.trim()), 250);
-    return () => window.clearTimeout(timer);
-  }, [query]);
+  const debounced = useTyped(query);
   const list = useLibrary(lang, "read", "mine", debounced);
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const more = useInfiniteList(list, items.length);
@@ -103,14 +103,16 @@ function ShelfTab({ lang }: { lang: string }) {
     <section aria-label="Your shelf" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <p className="text-sm text-ink-3">What you've added or opened, most recent first.</p>
-        <label className="flex min-w-[240px] items-center rounded-xl border border-white/10 bg-black/25 px-3">
-          <span className="sr-only">Search the shelf</span>
+        <label className="flex min-w-[280px] items-center rounded-xl border border-white/10 bg-black/25 px-3 phone:w-full phone:rounded-[28px] phone:border-transparent phone:bg-surface phone:px-4">
+          <span className="sr-only">Search your shelf, and inside the texts on it</span>
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search titles, authors…"
-            className="min-h-10 w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
+            placeholder="Search titles and inside texts"
+            maxLength={100}
+            enterKeyHint="search"
+            className="min-h-10 w-full phone:min-h-12 phone:text-base bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
           />
         </label>
       </div>
@@ -119,10 +121,11 @@ function ShelfTab({ lang }: { lang: string }) {
       ) : list.isError && !list.data ? (
         <Panel role="alert">Could not load your shelf: {list.error.message}</Panel>
       ) : items.length === 0 ? (
-        <Panel>
-          <p className="text-sm text-ink-2">
+        <Panel className="phone-plain phone:py-10 phone:text-center">
+          <EmptyMark icon="book" />
+          <p className="text-sm text-ink-2 phone:mx-auto phone:max-w-72 phone:text-base">
             {debounced
-              ? "Nothing on your shelf matches that."
+              ? "No title or author matches that."
               : "Nothing here yet. Open an article from For you, or add a book, a PDF, an article link or a pasted text."}
           </p>
         </Panel>
@@ -136,6 +139,7 @@ function ShelfTab({ lang }: { lang: string }) {
       <div ref={more.sentinel} aria-hidden="true" />
       <ListFooter failed={more.failed} error={list.error?.message} onRetry={more.retry} />
       {list.isFetchingNextPage && <Skeleton className="h-32 rounded-[20px]" />}
+      <ShelfTextResults lang={lang} q={debounced} />
     </section>
   );
 }
@@ -148,9 +152,8 @@ function AddPanel({ lang }: { lang: string }) {
   const [body, setBody] = useState("");
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
-  // on a phone used on its own, a plain text file is read here; books and PDFs are taken apart on a computer for now
-  const alone = usedAlone();
+  // this phone reads the file itself, and keeps it
+  const here = usesLocalCopy();
 
   const open = (item: ContentItem) => void navigate({ to: "/read/$itemId", params: { itemId: String(item.id) } });
   const upload = useContentMutation((file: File) => api.uploadDocument(lang, file));
@@ -160,21 +163,11 @@ function AddPanel({ lang }: { lang: string }) {
   const error = upload.error ?? article.error ?? pasted.error;
 
   const sendFile = (file: File | undefined) => {
-    setFileError(null);
-    if (!file) return;
-    if (!alone) return upload.mutate(file, { onSuccess: open });
-    if (!/\.txt$/i.test(file.name) && file.type !== "text/plain") {
-      return setFileError("The phone reads .txt files on its own; books (.epub) and PDFs need a computer for now.");
-    }
-    void file.text().then((text) => {
-      if (text.length > 200_000) return setFileError("That file is too long: up to 200,000 characters.");
-      if (!text.trim()) return setFileError("That file is empty.");
-      pasted.mutate({ title: file.name.replace(/\.txt$/i, "").slice(0, 200) || "Text", text }, { onSuccess: open });
-    });
+    if (file) upload.mutate(file, { onSuccess: open });
   };
 
   const tabs: [AddMode, string][] = [
-    ["file", alone ? "Text file" : "Book or PDF"],
+    ["file", "Book or PDF"],
     ["article", "Web article"],
     ["text", "Paste text"],
   ];
@@ -218,15 +211,16 @@ function AddPanel({ lang }: { lang: string }) {
           )}
         >
           <p className="text-sm text-ink-2">
-            {alone ? "Drop a .txt file here, or" : "Drop an .epub, .pdf or .txt file here (up to 80 MB), or"}
+            {here ? "An e-book (.epub), a PDF or a text file, up to 80 MB" : "Drop an .epub, .pdf or .txt file here (up to 80 MB), or"}
           </p>
           <Button variant="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
-            {upload.isPending || (alone && pasted.isPending) ? "Importing…" : "Choose a file"}
+            {upload.isPending ? "Adding…" : "Choose a file"}
           </Button>
+          {upload.isPending && <AddingProgress />}
           <input
             ref={fileInput}
             type="file"
-            accept={alone ? ".txt,text/plain" : ".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"}
+            accept={`.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain${here ? ",application/octet-stream" : ""}`}
             className="sr-only"
             tabIndex={-1}
             onChange={(e) => {
@@ -235,9 +229,7 @@ function AddPanel({ lang }: { lang: string }) {
             }}
           />
           <p className="text-xs text-ink-3">
-            {alone
-              ? "Books (.epub) and PDFs are added on a computer for now: a computer you pair (optional, under Settings) adds them, and they sync here."
-              : "Scanned PDFs without a text layer can't be read yet. DRM-protected books can't be opened."}
+            Scanned PDFs without a text layer can't be read yet. Copy-protected (DRM) books can't be opened.
           </p>
         </div>
       )}
@@ -317,9 +309,9 @@ function AddPanel({ lang }: { lang: string }) {
         </form>
       )}
 
-      {(fileError ?? error) && (
+      {error && (
         <p role="alert" className="mt-3 text-sm text-red-200">
-          {fileError ?? error?.message}
+          {error.message}
         </p>
       )}
     </Panel>
@@ -327,7 +319,8 @@ function AddPanel({ lang }: { lang: string }) {
 }
 
 function ShelfCard({ item }: { item: ContentItem }) {
-  const analysing = item.analysis_status === "queued" || item.analysis_status === "running";
+  const counted = useCounting().get(item.id); // on this phone, a little at a time
+  const analysing = counted !== undefined || item.analysis_status === "queued" || item.analysis_status === "running";
   return (
     <li>
       <Link
@@ -338,9 +331,10 @@ function ShelfCard({ item }: { item: ContentItem }) {
         <div className="flex items-start gap-3">
           <div
             aria-hidden="true"
-            className="flex h-16 w-12 shrink-0 items-center justify-center rounded-md bg-[#f6f2ea] text-[10px] font-bold tracking-wider text-[#1f1d1a] uppercase shadow-md"
+            className="relative flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#f6f2ea] text-[10px] font-bold tracking-wider text-[#1f1d1a] uppercase shadow-md"
           >
             {TYPE_LABELS[item.type] ?? item.type}
+            {item.type === "epub" && <Cover id={item.id} />}
           </div>
           <div className="min-w-0">
             <div className="line-clamp-2 text-sm leading-snug font-semibold">{item.title}</div>
@@ -353,7 +347,7 @@ function ShelfCard({ item }: { item: ContentItem }) {
         </div>
         <div className="mt-auto flex flex-wrap gap-1.5">
           {analysing ? (
-            <Chip className="px-2 py-0.5 text-[11px]">analysing…</Chip>
+            <Chip className="px-2 py-0.5 text-[11px]">{counted ? `counting words ${Math.round(counted * 100)}%` : "analysing…"}</Chip>
           ) : item.coverage !== null ? (
             <Chip tone="accent" className="px-2 py-0.5 text-[11px]">
               ≈ {Math.round(item.coverage * 100)}% known
@@ -376,4 +370,11 @@ function ShelfCard({ item }: { item: ContentItem }) {
       </Link>
     </li>
   );
+}
+
+/** The book's own cover, over the plain one that says what it is; it stays plain when the book has none. */
+function Cover({ id }: { id: number }) {
+  const src = useMediaUrl(bookCover(id));
+  const [failed, setFailed] = useState(false);
+  return src && !failed ? <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="absolute inset-0 h-full w-full object-cover" /> : null;
 }

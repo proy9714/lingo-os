@@ -19,6 +19,7 @@ import { DownloadButton } from "../components/DownloadButton";
 import { Icon } from "../components/Icon";
 import { BANDS, LaterButton } from "../components/cards";
 import { LaterList } from "../components/Later";
+import { ShowsToTry, useFollowShow } from "../components/ShowsToTry";
 import { GRID, SuggestionGrid } from "../components/Suggestions";
 import { LoadError, Button, Chip, Panel, PanelTitle, Skeleton, Tabs, cx, tapOrClick } from "../components/ui";
 import { formatDay, localDayOf } from "../lib/format";
@@ -58,6 +59,8 @@ export function PodcastPage() {
       <div key={tab} className="anim-fade">
         {tab === "for-you" ? (
           following === 0 && shows ? (
+            <div className="flex flex-col gap-6">
+            <ShowsToTry lang={code} />
             <Panel>
               <p className="text-sm text-ink-2">
                 Follow a show or two first: pick from podcasts for learners of {language?.name ?? "your language"} below, or search
@@ -67,8 +70,12 @@ export function PodcastPage() {
                 <FindShows lang={code} />
               </div>
             </Panel>
+            </div>
           ) : (
-            <SuggestionGrid key={code} lang={code} shelf="listen" />
+            <div className="flex flex-col gap-6">
+              <ShowsToTry lang={code} />
+              <SuggestionGrid key={code} lang={code} shelf="listen" />
+            </div>
           )
         ) : tab === "later" ? (
           <LaterList lang={code} shelf="listen" />
@@ -130,6 +137,7 @@ function ShowsTab({ lang, shows, failed }: { lang: string; shows: PodcastShow[] 
           ))}
         </ul>
       ) : null}
+      <ShowsToTry lang={lang} />
       <Panel>
         <PanelTitle>Find shows</PanelTitle>
         <FindShows lang={lang} />
@@ -173,7 +181,7 @@ export function PodcastShowPage() {
   const { code } = useActiveLanguage();
   const navigate = useNavigate();
   const unfollow = usePodcastMutation((showId: number) => api.podcastUnsubscribe(showId));
-  const follow = usePodcastMutation((url: string) => api.podcastSubscribe(code, url));
+  const follow = useFollowShow(code);
   const [more, setMore] = useState(false);
   const show = episodes.data?.pages[0]?.show;
   const items = useMemo(() => episodes.data?.pages.flatMap((p) => p.items) ?? [], [episodes.data]);
@@ -221,7 +229,7 @@ export function PodcastShowPage() {
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 {items[0] && (
                   <Button variant="primary" onClick={() => void audioPlayer.load(items[0], { autoplay: true })}>
-                    ▶ Play the latest
+                    <Icon name="playSolid" size={18} className="inline" /> Play the latest
                   </Button>
                 )}
                 {show.subscribed ? (
@@ -284,7 +292,9 @@ function EpisodeRow({ item }: { item: ContentItem }) {
   const minutes = item.duration_sec ? `${Math.round(item.duration_sec / 60)} min` : null;
   const current = useAudio((s) => s.item?.id === item.id);
   const playing = useAudio((s) => s.item?.id === item.id && s.playing);
-  const band = item.band ? BANDS[item.band] : null;
+  // the computer guesses a place in the list for an episode it knows nothing of: that isn't a level
+  const known = !item.estimated || ["show", "label"].includes(String(item.metadata?.level_from));
+  const band = item.band && known ? BANDS[item.band] : null;
   return (
     <li className={cx("flex items-center gap-3 rounded-xl px-2 py-2.5", current && "bg-accent/[0.07]")}>
       <button
@@ -296,7 +306,7 @@ function EpisodeRow({ item }: { item: ContentItem }) {
           current ? "bg-accent text-accent-ink" : "bg-white/8 text-ink hover:bg-accent hover:text-accent-ink",
         )}
       >
-        {playing ? "❚❚" : "▶"}
+        <Icon name={playing ? "pause" : "playSolid"} size={20} />
       </button>
       <Link to="/listen/$itemId" params={{ itemId: String(item.id) }} className="min-w-0 flex-1 hover:text-accent" title="Open with the transcript">
         <p className="truncate text-sm font-semibold">{displayTitle(item.title)}</p>
@@ -304,11 +314,15 @@ function EpisodeRow({ item }: { item: ContentItem }) {
           {[item.published_at ? formatDay(localDayOf(item.published_at)) : null, minutes, item.transcript_kind ? "transcript" : null]
             .filter(Boolean)
             .join(" · ")}
+          {band && <span className="font-semibold text-ink sm:hidden"> · {item.estimated ? "≈ " : ""}{band.label}</span>}
         </p>
       </Link>
       {band && (
-        <span className={cx("hidden rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline", band.tone)} title={band.hint}>
-          {band.label}
+        <span
+          className={cx("hidden rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline", band.tone)}
+          title={item.estimated ? `${band.hint} Estimated: this episode has no transcript yet.` : band.hint}
+        >
+          {item.estimated ? "≈ " : ""}{band.label}
         </span>
       )}
       {item.status === "finished" && <Chip tone="good">heard</Chip>}
@@ -329,7 +343,7 @@ function FindShows({ lang }: { lang: string }) {
   const [submitted, setSubmitted] = useState("");
   const [feed, setFeed] = useState("");
   const results = usePodcastSearch(lang, submitted, true);
-  const follow = usePodcastMutation((url: string) => api.podcastSubscribe(lang, url));
+  const follow = useFollowShow(lang);
   const isUrl = /^https?:\/\//.test(query.trim());
   return (
     <div className="flex flex-col gap-4">

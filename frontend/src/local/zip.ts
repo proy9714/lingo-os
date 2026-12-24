@@ -95,52 +95,117 @@ export async function zip(files: Record<string, Uint8Array>, when = new Date()):
 export interface ZipEntry {
   name: string;
   size: number;
-  read(): Promise<Uint8Array>;
+  read(): Promise<Uint8Array<ArrayBuffer>>;
+}
+
+interface Listed {
+  name: string;
+  method: number;
+  locked: boolean;
+  crc: number;
+  packedSize: number;
+  size: number;
+  localAt: number;
+}
+
+const DEFLATE_MOST = 1032; // deflate can't pack better than this: an entry claiming more is damaged, or a zip bomb
+
+// names in the old DOS alphabet, as Python's zipfile reads the ones that aren't marked as UTF-8
+const CP437 =
+  "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
+
+function nameOf(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes); // most zips, marked as UTF-8 or not
+  } catch {
+    return Array.from(bytes, (b) => (b < 128 ? String.fromCharCode(b) : CP437[b - 128])).join("");
+  }
+}
+
+/** Where the list of files is, from the zip's last bytes. */
+function ending(tail: Uint8Array): { count: number; size: number; at: number } {
+  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  for (let i = tail.length - 22; i >= 0; i--) {
+    if (view.getUint32(i, true) !== 0x06054b50) continue;
+    const at = view.getUint32(i + 16, true);
+    if (at === 0xffffffff) throw new ZipError("this zip file is too big to open here");
+    return { count: view.getUint16(i + 10, true), size: view.getUint32(i + 12, true), at };
+  }
+  throw new ZipError("not a zip file");
+}
+const TAIL = 22 + 0xffff;
+
+function listed(central: Uint8Array, count: number): Listed[] {
+  const view = new DataView(central.buffer, central.byteOffset, central.byteLength);
+  const out: Listed[] = [];
+  let at = 0;
+  for (let n = 0; n < count; n++) {
+    if (at + 46 > central.length || view.getUint32(at, true) !== 0x02014b50) throw new ZipError("damaged zip file");
+    const nameLength = view.getUint16(at + 28, true);
+    const name = nameOf(central.subarray(at + 46, at + 46 + nameLength));
+    if (!name.endsWith("/")) {
+      out.push({
+        name, locked: Boolean(view.getUint16(at + 8, true) & 1), method: view.getUint16(at + 10, true), crc: view.getUint32(at + 16, true),
+        packedSize: view.getUint32(at + 20, true), size: view.getUint32(at + 24, true), localAt: view.getUint32(at + 42, true),
+      });
+    }
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return out;
+}
+
+/** Unpack to exactly the size the zip states: one that turns out bigger stops at once, before it fills the memory. */
+async function inflate(packed: Blob, file: Listed): Promise<Uint8Array<ArrayBuffer>> {
+  const damaged = new ZipError(`${file.name} is damaged`);
+  if (file.size > file.packedSize * DEFLATE_MOST + 1024) throw damaged;
+  const out = new Uint8Array(file.size);
+  let at = 0;
+  const reader = packed.stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (at + value.length > out.length) throw damaged;
+      out.set(value, at);
+      at += value.length;
+    }
+  } catch {
+    void reader.cancel().catch(() => undefined);
+    throw damaged;
+  }
+  if (at !== out.length) throw damaged;
+  return out;
+}
+
+async function unpack(file: Listed, part: (from: number, to: number) => Promise<Blob>): Promise<Uint8Array<ArrayBuffer>> {
+  if (file.locked) throw new ZipError("this zip file is locked with a password");
+  const head = new DataView(await (await part(file.localAt, file.localAt + 30)).arrayBuffer());
+  if (head.byteLength < 30 || head.getUint32(0, true) !== 0x04034b50) throw new ZipError("damaged zip file");
+  const start = file.localAt + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+  const packed = await part(start, start + file.packedSize);
+  if (file.method !== 0 && file.method !== 8) throw new ZipError(`unsupported compression in ${file.name}`);
+  const body = file.method === 0 ? new Uint8Array(await packed.arrayBuffer()) : await inflate(packed, file);
+  if (body.length !== file.size || crc32(body) !== file.crc) throw new ZipError(`${file.name} is damaged`);
+  return body;
 }
 
 /** The files in a zip, each unpacked only when it's read. Stored and deflated entries; anything else is refused. */
 export function entries(data: Uint8Array): ZipEntry[] {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  let end = -1;
-  for (let i = data.length - 22; i >= Math.max(0, data.length - 22 - 0xffff); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
-      end = i;
-      break;
-    }
-  }
-  if (end < 0) throw new ZipError("not a zip file");
-  const count = view.getUint16(end + 10, true);
-  let at = view.getUint32(end + 16, true);
-  const decoder = new TextDecoder();
-  const out: ZipEntry[] = [];
-  for (let n = 0; n < count; n++) {
-    if (at + 46 > data.length || view.getUint32(at, true) !== 0x02014b50) throw new ZipError("damaged zip file");
-    const method = view.getUint16(at + 10, true);
-    const crc = view.getUint32(at + 16, true);
-    const packedSize = view.getUint32(at + 20, true);
-    const size = view.getUint32(at + 24, true);
-    const nameLength = view.getUint16(at + 28, true);
-    const extraLength = view.getUint16(at + 30, true);
-    const commentLength = view.getUint16(at + 32, true);
-    const localAt = view.getUint32(at + 42, true);
-    const name = decoder.decode(data.subarray(at + 46, at + 46 + nameLength));
-    at += 46 + nameLength + extraLength + commentLength;
-    if (name.endsWith("/")) continue;
-    out.push({
-      name,
-      size,
-      read: async () => {
-        if (localAt + 30 > data.length || view.getUint32(localAt, true) !== 0x04034b50) throw new ZipError("damaged zip file");
-        const start = localAt + 30 + view.getUint16(localAt + 26, true) + view.getUint16(localAt + 28, true);
-        const packed = data.subarray(start, start + packedSize);
-        const body = method === 0 ? packed.slice() : method === 8 ? await through(packed, new DecompressionStream("deflate-raw")) : null;
-        if (!body) throw new ZipError(`unsupported compression in ${name}`);
-        if (body.length !== size || crc32(body) !== crc) throw new ZipError(`${name} is damaged`);
-        return body;
-      },
-    });
-  }
-  return out;
+  const { count, at } = ending(data.subarray(Math.max(0, data.length - TAIL)));
+  const part = async (from: number, to: number) => new Blob([data.subarray(from, to) as Uint8Array<ArrayBuffer>]);
+  return listed(data.subarray(at), count).map((file) => ({ name: file.name, size: file.size, read: () => unpack(file, part) }));
+}
+
+/** The same for a zip that stays on the disk: only its list, and the file being read, come into memory. A zip that
+ * unpacks to more than `most` bytes in all, or that holds too many files, is refused before anything is unpacked. */
+export async function fileEntries(blob: Blob, most: number, mostFiles = 20_000): Promise<ZipEntry[]> {
+  const bytes = async (from: number, to: number) => new Uint8Array(await blob.slice(from, to).arrayBuffer());
+  const { count, size, at } = ending(await bytes(Math.max(0, blob.size - TAIL), blob.size));
+  if (count > mostFiles || size > 64 * 1024 * 1024) throw new ZipError("this zip file holds too many files");
+  const files = listed(await bytes(at, at + size), count);
+  if (files.reduce((n, f) => n + f.size, 0) > most) throw new ZipError("this file is too big once unpacked");
+  const part = async (from: number, to: number) => blob.slice(from, to);
+  return files.map((file) => ({ name: file.name, size: file.size, read: () => unpack(file, part) }));
 }
 
 /** The files in a zip (name → bytes). */
@@ -148,4 +213,47 @@ export async function unzip(data: Uint8Array): Promise<Record<string, Uint8Array
   const out: Record<string, Uint8Array> = {};
   for (const entry of entries(data)) out[entry.name] = await entry.read();
   return out;
+}
+
+const JAN_1980 = 0x21;
+
+/** A zip of files that are packed already (page images), put together without reading them into memory at once: the
+ * same files give the same bytes every time, as the computer's do (backend/app/sync/blobs.py _zip_parts). */
+export async function storedZip(files: [name: string, data: Blob][]): Promise<Blob> {
+  const parts: BlobPart[] = [];
+  const centrals: Uint8Array<ArrayBuffer>[] = [];
+  let offset = 0;
+  for (const [name, data] of files) {
+    const nameBytes = new TextEncoder().encode(name);
+    const crc = crc32(new Uint8Array(await data.arrayBuffer()));
+    const head = (at: number, size: number, signature: number) => {
+      const out = new Uint8Array(size + nameBytes.length);
+      const view = new DataView(out.buffer);
+      view.setUint32(0, signature, true);
+      view.setUint16(at, 20, true);
+      view.setUint16(at + 2, 0x0800, true); // names in UTF-8
+      view.setUint16(at + 8, JAN_1980, true);
+      view.setUint32(at + 10, crc, true);
+      view.setUint32(at + 14, data.size, true);
+      view.setUint32(at + 18, data.size, true);
+      view.setUint16(at + 22, nameBytes.length, true);
+      out.set(nameBytes, size);
+      return out;
+    };
+    const local = head(4, 30, 0x04034b50);
+    const central = head(6, 46, 0x02014b50);
+    new DataView(central.buffer).setUint16(4, 20, true);
+    new DataView(central.buffer).setUint32(42, offset, true);
+    parts.push(local, data);
+    centrals.push(central);
+    offset += local.length + data.size;
+  }
+  const size = centrals.reduce((n, c) => n + c.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, centrals.length, true);
+  end.setUint16(10, centrals.length, true);
+  end.setUint32(12, size, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...parts, ...centrals, end.buffer]);
 }

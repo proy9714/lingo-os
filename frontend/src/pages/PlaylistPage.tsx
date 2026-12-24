@@ -7,7 +7,7 @@ import type { PlaylistEntry } from "../api/types";
 import { LevelChip } from "../components/cards";
 import { Icon } from "../components/Icon";
 import { ListFooter } from "../components/ListFooter";
-import { PlaylistLevel, PlaylistPicture, SavePlaylistButton, playlistThumb, useOpenVideo } from "../components/Playlists";
+import { PlaylistLevel, PlaylistPicture, SavePlaylistButton, isChannelList, playlistThumb, useOpenVideo } from "../components/Playlists";
 import { Spinner } from "../components/Suggestions";
 import { Panel, Skeleton, cx } from "../components/ui";
 import { displayTitle } from "../lib/nav";
@@ -36,7 +36,8 @@ export function PlaylistPage() {
     return new Set(ahead.filter((e) => e.item && !e.item.transcript_kind && !e.item.captions).map((e) => e.video_id));
   }, [entries, head?.measuring]);
 
-  usePageTitle("Playlist");
+  const channel = isChannelList(playlistId);
+  usePageTitle(channel ? "Channel" : "Playlist");
   if (list.isPending) {
     return (
       <div className="flex flex-col gap-4">
@@ -48,7 +49,7 @@ export function PlaylistPage() {
   if (list.isError && !head) {
     return (
       <Panel role="alert" className="flex flex-col gap-3">
-        <p className="text-sm">Couldn't open this playlist: {list.error.message}</p>
+        <p className="text-sm">Couldn't open this {channel ? "channel" : "playlist"}: {list.error.message}</p>
         <Link to="/watch" className="text-sm font-semibold text-accent">
           ← Back to Watch
         </Link>
@@ -73,11 +74,11 @@ export function PlaylistPage() {
         <div className="flex min-w-0 flex-col gap-3">
           <div>
             <p className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-ink-3 uppercase">
-              <Icon name="playlist" size={14} /> Playlist
+              <Icon name="playlist" size={14} /> {channel ? "Channel, newest videos first" : "Playlist"}
             </p>
             <h1 className="mt-1 text-[24px] leading-tight font-bold tracking-tight">{displayTitle(head.title)}</h1>
             <p className="mt-1 text-sm text-ink-2">
-              {[head.channel, count ? `${count} videos` : null, summary ? `${summary.watched} watched` : null].filter(Boolean).join(" · ")}
+              {[channel ? null : head.channel, count ? `${count} videos` : null, summary ? `${summary.watched} watched` : null].filter(Boolean).join(" · ")}
             </p>
           </div>
           {summary && (
@@ -103,7 +104,7 @@ export function PlaylistPage() {
                 onClick={() => open.mutate({ itemId: target.item?.id ?? null, videoId: target.video_id })}
                 className="flex min-h-11 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm font-semibold transition hover:bg-white/16 disabled:opacity-60"
               >
-                {open.isPending && open.variables?.videoId === target.video_id ? <Spinner /> : "▶"}{" "}
+                {open.isPending && open.variables?.videoId === target.video_id ? <Spinner /> : <Icon name="playSolid" size={18} className="inline" />}{" "}
                 {started ? `Continue: #${target.index}` : "Play from the start"}
               </button>
             )}
@@ -126,8 +127,9 @@ export function PlaylistPage() {
           </div>
           {!head.saved && (
             <p className="text-xs text-ink-3">
-              Saving puts every video in Watch later or Favourites, in this order, as one playlist; the next ones' levels are
-              checked for you.
+              {channel
+                ? "Saving keeps the channel's newest videos in Watch later or Favourites as one list, and more of its videos are suggested to you."
+                : "Saving puts every video in Watch later or Favourites, in this order, as one playlist; the next ones' levels are checked for you."}
             </p>
           )}
           {open.isError && (
@@ -202,7 +204,7 @@ function PlaylistRow({
         )}
       >
         <span className={cx("w-8 shrink-0 text-center text-xs tabular-nums", current ? "font-bold text-accent" : "text-ink-3")}>
-          {current ? "▶" : entry.index}
+          {current ? <Icon name="playSolid" size={18} className="inline" /> : entry.index}
         </span>
         <span className="relative aspect-video w-[136px] shrink-0 overflow-hidden rounded-xl bg-black/40">
           <img

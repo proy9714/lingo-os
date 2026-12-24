@@ -6,7 +6,6 @@ import { useAiStatus, useLanguageCatalog, useSetStatus, useWordProgress } from "
 import type { GrammarBreakdown, LookupResult, WordStatus } from "../api/types";
 import { canSpeak, speak } from "../lib/speech";
 import { useLookupStore } from "../state/lookup";
-import { usedAlone } from "../sync/remote";
 import { usePhoneLayout } from "../lib/layout";
 import { BottomSheet } from "./BottomSheet";
 import { Icon } from "./Icon";
@@ -134,7 +133,7 @@ export function LookupPanel() {
 
         {token.learnable && (
           <>
-            <div role="group" aria-label="Word status" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Word status" className="flex flex-wrap gap-1.5 phone:grid phone:grid-cols-5 phone:[&>button]:px-0">
               {STATUS_BUTTONS.map(({ status, label }) => (
                 <button
                   key={status}
@@ -356,7 +355,7 @@ function SentenceHelp({ lang, sentence, surface, lemma, pos, reading, onFittingS
             className="rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-white/8 hover:text-ink"
             aria-label="Play the sentence"
           >
-            ▶ Play
+            <Icon name="playSolid" size={16} className="mr-1 inline" />Play
           </button>
         )}
       </div>
@@ -366,9 +365,7 @@ function SentenceHelp({ lang, sentence, surface, lemma, pos, reading, onFittingS
 
       {!status ? null : offReason ? (
         <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-          {usedAlone()
-            ? "AI explanations aren't on the phone on its own yet: a computer you pair (optional, under Settings) brings them here."
-            : `AI explanations are off (${offReason}). Settings shows how to turn them on.`}
+          AI explanations are off ({offReason}). To turn them on, add your own key under Settings, AI explanations.
         </p>
       ) : (
         <div className="mt-3 flex flex-col gap-2.5">

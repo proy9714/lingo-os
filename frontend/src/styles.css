@@ -485,7 +485,15 @@ h3[lang="ar"] {
   }
 
   .hero-tint {
-    background: color-mix(in oklab, var(--accent) 20%, #171b22);
+    background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 17%, #1b1f28), color-mix(in oklab, var(--accent) 5%, #1b1f28) 75%);
+  }
+  /* a main page's name: large at the top of the page, smaller once you scroll */
+  .bar-title {
+    transform-origin: left center;
+    transition: transform 0.2s var(--ease-out);
+  }
+  .bar-title.small {
+    transform: scale(0.74);
   }
   .list-group {
     overflow: hidden;
@@ -600,5 +608,169 @@ h3[lang="ar"] {
     background: none;
     padding-top: 0.25rem;
     border-radius: 0;
+  }
+
+  /* ---- lists: each row a tile of its own, rounded where the group ends ---- */
+  .list-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    background: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .list-group > li {
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--color-surface);
+  }
+  .list-group > li + li {
+    border-top: 0;
+  }
+  .list-group > li:first-child {
+    border-top-left-radius: 24px;
+    border-top-right-radius: 24px;
+  }
+  .list-group > li:last-child {
+    border-bottom-left-radius: 24px;
+    border-bottom-right-radius: 24px;
+  }
+  .row-tile {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--tile) 20%, var(--color-surface));
+    color: var(--tile);
+  }
+
+  /* ---- where you are in an episode: a bar thick enough for a thumb ---- */
+  .seek {
+    height: 2.75rem;
+    appearance: none;
+    background: none;
+  }
+  .seek::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--accent) var(--at, 0%), rgb(255 255 255 / 0.16) var(--at, 0%));
+  }
+  .seek::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    appearance: none;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* ---- filter chips: one line that slides, a tick on the one that's on ---- */
+  .chip-row {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chip-row::-webkit-scrollbar {
+    display: none;
+  }
+  .chip-row > button {
+    display: inline-flex;
+    min-height: 2.5rem;
+    flex-shrink: 0;
+    align-items: center;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 12px;
+    padding-inline: 1rem;
+    font-size: 14px;
+    font-weight: 500;
+    background: none;
+    color: var(--color-ink-2);
+    transition: border-radius 0.2s var(--ease-out), background-color 0.2s;
+  }
+  .chip-row > button[aria-pressed="true"] {
+    border-color: transparent;
+    border-radius: 999px;
+    background: var(--indicator);
+    color: var(--color-ink);
+  }
+  .chip-row > button[aria-pressed="true"]::before {
+    content: "";
+    width: 6px;
+    height: 11px;
+    margin: -4px 10px 0 2px;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  /* ---- navigation: the mark under a tab's icon opens out from the middle ---- */
+  .nav-pill {
+    position: relative;
+    display: grid;
+    width: 4rem;
+    height: 2rem;
+    place-items: center;
+    isolation: isolate;
+  }
+  .nav-pill::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 999px;
+    background: var(--indicator);
+    opacity: 0;
+    transform: scaleX(0.4);
+    transition: transform 0.28s var(--ease-out), opacity 0.12s;
+  }
+  .phone-nav a[data-status="active"] .nav-pill {
+    color: var(--accent);
+  }
+  .phone-nav a[data-status="active"] .nav-pill::before,
+  .phone-nav a:active .nav-pill::before {
+    opacity: 1;
+    transform: none;
+  }
+  .phone-nav a[data-status="active"] svg {
+    fill: color-mix(in oklab, var(--accent) 28%, transparent);
+  }
+
+  .mini-player {
+    border: 0;
+    border-radius: 24px;
+    background: var(--surface-3);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+  }
+  .phone-plain {
+    background: none;
+    padding-inline: 0;
+    border-radius: 0;
+  }
+
+  /* a page opened from another comes in from the side; the main pages are simply there */
+  .anim-push {
+    animation: push-in 0.22s var(--ease-out) backwards;
+  }
+  .sheet-scrim {
+    animation: fade-in 0.2s ease-out;
+  }
+  .sheet-scrim-out {
+    animation: fade-in 0.2s ease-in reverse forwards;
+  }
+  .sheet-out {
+    animation: sheet-in 0.2s cubic-bezier(0.4, 0, 1, 1) reverse forwards;
+  }
+}
+@keyframes push-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
   }
 }

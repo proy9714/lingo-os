@@ -10,6 +10,8 @@ const config: CapacitorConfig = {
   android: {
     // Lets the WebView start the camera (QR pairing) and microphone (shadowing, tutor) after Android's own prompt.
     allowMixedContent: false,
+    // Capacitor would write every plugin call with its contents to a debug build's log: your AI key among them.
+    loggingBehavior: "none",
   },
   plugins: {
     CapacitorHttp: { enabled: true },

@@ -237,13 +237,42 @@ def playlist(playlist_id: str, limit: int = 50, start: int = 1, lang: str | None
             videos.append((start + offset, listing))
     head = Playlist(
         playlist_id=playlist_id,
-        title=info.get("title") or playlist_id,
+        # a channel's own list is called just "Videos": named after the channel instead
+        title=(CHANNEL_LIST.match(playlist_id) and info.get("channel")) or info.get("title") or playlist_id,
         channel=info.get("channel") or info.get("uploader"),
         channel_url=info.get("channel_url") or info.get("uploader_url"),
         thumbnail_video=_thumbnail_video(info) or (videos[0][1].video_id if videos else None),
         count=int(info["playlist_count"]) if info.get("playlist_count") is not None else None,
     )
     return head, videos[:limit]
+
+
+# a channel's link: youtube.com/@name, /channel/UC…, /c/…, /user/…; or just @name
+CHANNEL_LINK = re.compile(
+    r"^(?:https?://)?(?:www\.|m\.)?youtube\.com/(channel/UC[\w-]{22}|@[^/?#\s]+|(?:c|user)/[^/?#\s]+)|^(@[\w.-]{2,60})$", re.IGNORECASE
+)
+# the playlists YouTube keeps itself of a channel's videos, newest first: UULF… without its Shorts, UU… with them
+CHANNEL_LIST = re.compile(r"^UU(?:LF)?[\w-]{22}$")
+
+
+def channel_playlist(link: str) -> str:
+    """The playlist of the videos of the channel a link points to."""
+    match = CHANNEL_LINK.match(link.strip())
+    if not match:
+        raise YouTubeError("That doesn't look like a link to a YouTube playlist or channel.")
+    path = match.group(1) or match.group(2)
+    if path.lower().startswith("channel/"):
+        channel_id = path.split("/")[1]
+    else:
+        channel_id = _flat_info(f"https://www.youtube.com/{path}/videos", 1, 1).get("channel_id") or ""
+    if not channel_id.startswith("UC"):
+        raise YouTubeError("There's no such channel on YouTube.")
+    try:
+        if playlist(f"UULF{channel_id[2:]}", 1)[1]:
+            return f"UULF{channel_id[2:]}"
+    except YouTubeError:
+        pass  # one with nothing but Shorts has no list without them
+    return f"UU{channel_id[2:]}"
 
 
 def fetch_info(video_id: str) -> VideoInfo:

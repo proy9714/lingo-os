@@ -11,6 +11,9 @@ answers only encrypted requests from paired phones:
   POST /sync/pull    word statuses changed since the phone's last sync
   POST /sync/log/pull  change-log entries the phone lacks (docs/SYNC.md): it sends what it has, per device
   POST /sync/log/push  the phone's own change-log entries, merged in here
+  POST /sync/blobs/want  which files this computer lacks and how much of each it has (docs/PEERS.md, phase F)
+  POST /sync/blobs/get   bytes of a file the log names, by its hash
+  POST /sync/blobs/put   the next bytes of a file this computer wants
   POST /sync/log/done  the phone finished a sync (or gave up): the computer stops showing its progress
 
 Sync requests carry the phone's own progress ({"progress": {...}}), kept in app/sync/activity.py for the computer's UI.
@@ -41,7 +44,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import AppConfig
 from app.db import settings_store
 from app.sync import apply as sync_apply
-from app.sync import activity
+from app.sync import activity, blobs
 from app.sync import changelog
 from app.sync import hub, item_ids
 from app.sync.crypto import EnvelopeError, hash_token, open_envelope, seal
@@ -257,6 +260,34 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
             return fail(403, str(exc))
         return seal(key, device, result)
 
+    def _blobs_want(_message: dict[str, Any]) -> dict[str, Any]:
+        return {"files": blobs.wanted(cfg, engine)[:200], "chunk": blobs.CHUNK}
+
+    def _blobs_get(message: dict[str, Any]) -> dict[str, Any]:
+        data, size = blobs.read_chunk(cfg, engine, str(message.get("sha256") or ""), int(message.get("offset") or 0))
+        return {"bytes": size, "b64": base64.b64encode(data).decode()}
+
+    def _blobs_put(message: dict[str, Any]) -> dict[str, Any]:
+        data = base64.b64decode(str(message.get("b64") or ""), validate=True)
+        return blobs.take_chunk(cfg, engine, str(message.get("sha256") or ""), int(message.get("offset") or 0), data)
+
+    def blob_endpoint(name: str, answer: Any) -> None:
+        @app.post(f"{base}/blobs/{name}")
+        async def endpoint(request: Request):
+            try:
+                device, key, message = await unwrap_async(request)
+                activity.report(device, message.get("progress"))
+            except (EnvelopeError, SyncAuthError, ValueError) as exc:
+                return fail(403, str(exc))
+            try:
+                result = await run_in_threadpool(answer, message)
+            except (ValueError, TypeError, OSError) as exc:  # about this file only: the phone goes on with the others
+                result = {"error": str(exc) if isinstance(exc, blobs.BlobError) else "that file can't be read just now"}
+            return seal(key, device, result)
+
+    for name, answer in (("want", _blobs_want), ("get", _blobs_get), ("put", _blobs_put)):
+        blob_endpoint(name, answer)
+
     @app.post(f"{base}/log/done")
     async def log_done(request: Request):
         try:
@@ -277,7 +308,7 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
 
     @app.post(f"{base}/hello")
     async def hello() -> dict[str, Any]:
-        return {"app": "lingo-os", "sync": 1, "log": 1, "packs": 1}
+        return {"app": "lingo-os", "sync": 1, "log": 1, "packs": 1, "blobs": 1}
 
     @app.post(f"{base}/pair")
     async def pair(request: Request):

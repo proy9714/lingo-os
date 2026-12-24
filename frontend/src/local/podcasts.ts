@@ -5,6 +5,7 @@
 //
 // Apple's directory lets web pages ask it directly; in the Android app the request goes through the phone's own network
 // code anyway. Only the words you search for are sent.
+import { DISCOVERY } from "../generated/discovery.ts";
 import { PODCAST_DIRECTORY as D } from "../generated/podcasts.ts";
 
 export interface FoundShow {
@@ -83,6 +84,49 @@ export function audienceOf(title: string, creator: string | null): "learner" | "
   return LEARNER.search(words) || englishTitle(title) ? "learner" : "native";
 }
 
+// ------------------------------------------------------------------------------------------------ the level a show names
+
+export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const LEVEL_WORDS = Object.entries(D.level_words).map(([word, levels]) => ({ word: new Words([word]), levels }));
+const CEFR = /(?<![a-z0-9])([abc][12])(?![a-z0-9])/g;
+const JLPT = /(?<![a-z0-9])n([1-5])(?![a-z0-9])/g;
+const HSK = /(?<![a-z0-9])hsk ?([1-6])(?![0-9])/g;
+
+function levelsIn(lang: string, words: string): string[] {
+  const low = casefold(words);
+  let found = [...low.matchAll(CEFR)].map((m) => m[1].toUpperCase());
+  if (!found.length && lang === "ja") found = [...low.matchAll(JLPT)].map((m) => D.jlpt[m[1]]);
+  if (!found.length && lang === "zh") found = [...low.matchAll(HSK)].map((m) => D.hsk[m[1]]);
+  if (!found.length) found = LEVEL_WORDS.flatMap(({ word, levels }) => (word.search(low) ? levels : []));
+  const places = found.map((level) => LEVELS.indexOf(level));
+  const [from, to] = [Math.min(...places), Math.max(...places)];
+  return !places.length || to - from > 2 ? [] : LEVELS.slice(from, to + 1); // "A1 to C1": for everyone, which says nothing
+}
+
+/** The level a show made for learners says it's for, as a range: named in the episode's title, the show's, or its
+ * description (services/podcasts.py named_level). Empty when none is named: it isn't guessed. */
+export function namedLevel(lang: string, title: string, author: string | null, description: string | null, episode = ""): string[] {
+  const about = [...(description ?? "")].slice(0, 600).join("");
+  const learning = LEARNER.search(casefold(`${title} ${author ?? ""} ${about} `).replace(CEFR, " "));
+  if (!learning && !(DISCOVERY.language_words[lang] ?? []).some((w) => title.toLowerCase().includes(w))) return [];
+  for (const text of [episode, title, about]) {
+    const found = levelsIn(lang, text);
+    if (found.length) return found;
+  }
+  return [];
+}
+
+/** How far a named level is from yours, as a difference in coverage; null when either isn't known. */
+export function levelOffset(named: string[], yours: string | null): number | null {
+  const you = LEVELS.indexOf((yours ?? "").slice(0, 2));
+  if (!named.length || you < 0) return null;
+  const nearest = Math.max(LEVELS.indexOf(named[0]), Math.min(LEVELS.indexOf(named[named.length - 1]), you));
+  return D.level_offsets[Math.max(-2, Math.min(2, you - nearest)) + 2];
+}
+
+export const levelLabel = (named: string[]): string | null =>
+  !named.length ? null : named.length === 1 ? named[0] : `${named[0]}–${named[named.length - 1]}`;
+
 /** Python's date.toordinal() for a local calendar day: the topics browsed change each day. */
 export function dayOrdinal(now: Date): number {
   return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000) + 719_163;
@@ -118,7 +162,7 @@ export const appleDirectory: Directory = async (term, country, limit) => {
   }
 };
 
-function roundRobin<T>(lists: T[][]): T[] {
+export function roundRobin<T>(lists: T[][]): T[] {
   const out: T[] = [];
   const longest = Math.max(0, ...lists.map((l) => l.length));
   for (let n = 0; n < longest; n++) for (const list of lists) if (n < list.length) out.push(list[n]);

@@ -20,7 +20,7 @@ It replaces decision 7 in [ARCHITECTURE.md](ARCHITECTURE.md) ("the laptop is the
 
 * **A phone that works alone.** On its first screen a phone can be used on its own, with no computer ever. Its
   screens answer from its own copy of your data; pairing a computer later is optional and only shares your study. What
-  isn't on the phone yet says so calmly where you'd meet it, and Help lists it (see **Not on the phone yet** below).
+  isn't on the phone says so calmly where you'd meet it, and Help lists it (**Left out of the phone on purpose**).
 * **Phase A, the language store.** SQLite's own WebAssembly build (`@sqlite.org/sqlite-wasm`) in a module worker, on the
   device's disk through the `opfs-sahpool` VFS (`frontend/src/local/langstore.worker.ts`). The worker and its `.wasm`
   are bundled with the app, so nothing is fetched to open it.
@@ -58,29 +58,35 @@ It replaces decision 7 in [ARCHITECTURE.md](ARCHITECTURE.md) ("the laptop is the
   * **Syncing**: a find is one item on every device. A find's text stays on the phone, so the computer reads a phone's
     articles from their sites (`arrivals.py`) and measures its videos with its own.
 * **Searching from the phone** (`web-search.ts`): YouTube, the news, Wikipedia and your library, with the level of each
-  page's first eight results worked out (three on mobile data). Playlists aren't searched.
+  page's first eight results worked out (three on mobile data).
 * **Word ranks in the app.** Each language's frequency list ships with it (`frontend/public/ranks`, 2.6 MB compressed for
   all 13), so a phone that never met a computer can tell a text's level. A computer's `ranks` pack replaces it.
+* **Word forms in the app.** Each language has a table of which word a form belongs to and what kind of word it is
+  (`frontend/public/forms`, about 4 MB compressed for all 13), so "geht", "ging" and "gegangen" count as one word on the
+  phone too. `lingo phone forms <lang>` (`backend/app/languages/word_forms.py`) makes it from the Wiktionary dictionary and
+  its example sentences, read by the computer's own splitter. Japanese and Chinese are split with their table (the
+  likeliest way through, as MeCab does it), instead of Lindera, which would add far more to the app. Rarer words and
+  readings that depend on the sentence can still differ from the computer's.
 * **Opening things straight from the web.** With no computer in reach (or none at all) the phone reads a suggested
   article from its site as you open it, and asks YouTube for a video's details and subtitles itself
   (`frontend/src/local/youtube.ts`, the player request YouTube's own apps make), so videos are added and followed on the
   phone too. No plugin was needed, for this or for search; NewPipeExtractor stays an option for listing whole channels. The phone tells
   "no internet" (`sync/network.ts`, Android's own answer) apart from "the computer isn't in reach" (`sync/remote.ts`).
-* **Text files on the phone.** A `.txt` file is added like pasted text. Books (`.epub`) and PDFs still need a computer.
 
-### Not on the phone yet
-
-The phone says so where you'd meet each of these, and a paired computer does them meanwhile:
-
-| What | Phase |
-|---|---|
-| Going through whole YouTube channels, and searching for playlists | C |
-| A podcast episode's level | D |
-| Lemma tables for the text's own words. A word you look up or save is already kept under the dictionary's form (`lief` as `laufen`) when the dictionary knows it; the words around it are coloured by their written form until then | B |
-| AI explanations and the tutor | its own key, later |
-| Shadowing (recordings kept and scored on a computer) | later |
-| Adding books, PDFs and manga; saving podcast episodes for offline | C, F |
-| Importing the Immersion Tracker's CSV | B |
+* **The rest of phases B to D, and F.**
+  * **Books, PDFs and manga** (`books.ts`, `epub.ts`, `pdf.ts`, `manga.ts`): the files and their texts lie on the phone's
+    disk (OPFS), not in the in-memory database. An item has the same id wherever it's added. `book-search.ts` searches
+    inside them as `services/text_search.py` does.
+  * **Podcasts** (`podcast-extras.ts`, `podcast-transcripts.ts`): episodes measured from their publisher's transcript, or
+    estimated from the show; new shows suggested; episodes downloaded to files by `MediaFilePlugin.java`.
+    `podcasts.dismissed.<lang>` syncs; `daily.podcast_*` stays on each device.
+  * **YouTube playlists and channels** (`youtube-lists.ts`) and the **Immersion Tracker's CSV** (`tracker.ts`).
+  * **AI, the tutor and shadowing** (`ai.ts`, `tutor.ts`, `shadowing.ts`). A key is encrypted with Android's Keystore
+    (`SecretPlugin.java`), left out of backups, and put into a request's headers there: the web side can't read it back.
+  * **Work requests** (`services/work_requests.py`, `work-requests.ts`): a phone asks for a transcript or for manga text,
+    a computer that can do it claims the request, and the result comes back. A request names an item, never an address or
+    a command. **Whole files** (`sync/blobs.py`, `file-sync.ts`) travel by their SHA-256.
+  * All of this is tested in code and, in part, in a browser. **It hasn't been tried on a real phone yet.**
 
 ## Where things stand
 
@@ -196,11 +202,11 @@ link between devices last: syncing is optional.
 | Phase | What | Size | Status |
 |---|---|---|---|
 | A | A language store on the phone: a second SQLite database on the device's disk (OPFS), run in a worker, for dictionaries and word tables | M | done |
-| B | Language data on the phone: dictionaries downloaded and compacted there, lookups from them, lemma tables and word ranks without a computer, Lindera for ja/zh/ko on both | L | dictionaries, lookups and word ranks done |
-| C | Discovery on the phone: RSS articles, podcast search, videos and subtitles, web search | L | done, except whole channels and playlists |
-| D | Ranking on the phone: port of the ranker, taste and variety, checked against the computer | M | done, except a podcast episode's level |
+| B | Language data on the phone: dictionaries downloaded and compacted there, lookups from them, word forms and word ranks without a computer | L | done |
+| C | Discovery on the phone: RSS articles, podcast search, videos and subtitles, web search | L | done |
+| D | Ranking on the phone: port of the ranker, taste and variety, checked against the computer | M | done |
 | G | The desktop app: a Tauri shell around the bundled Python engine (can run alongside any other phase) | M | |
-| F | Optional heavy work: capabilities, work requests, the content file store | L | |
+| F | Optional heavy work: capabilities, work requests, the content file store | L | built, not tried on a phone yet |
 | E | The same link on every device: listener and discovery on Android, pairing both ways, phone-to-phone sync, rpc retired for reading | M | |
 
 A before B (dictionaries need real storage). B before C and D (both need words and lemmas). The same item found on
@@ -218,13 +224,12 @@ These stay on the computer. A phone shows what they made (once synced) but doesn
 
 | What | Why |
 |---|---|
-| Whisper transcription | Too slow on most phones for a video's length; videos with subtitles don't need it. May come later as an optional download (whisper.cpp) |
-| Manga text recognition (mokuro) | A large Python model; vertical Japanese is unreliable with what phones offer. Manga that already has a `.mokuro` file reads on the phone |
+| Whisper transcription | Too slow on most phones for a video's length; videos with subtitles don't need it. A phone can ask a paired computer for it. May come later as an optional download (whisper.cpp) |
+| Manga text recognition (mokuro) | A large Python model; vertical Japanese is unreliable with what phones offer. Manga that already has a `.mokuro` file reads on the phone; for other volumes it can ask a paired computer |
 | Downloading videos and local media files | yt-dlp and ffmpeg; the phone plays YouTube in its player |
 | Natural neural voices (edge-tts) | The phone uses its own voices |
-| Searching inside whole books (full-text index) | sql.js has no FTS5; the phone searches titles |
 | The `lingo` CLI and the `/lingo` modes for AI terminals | They run on the computer by design |
-| The Immersion Tracker's folder | The phone takes the CSV through the file picker instead (phase B) |
+| The Immersion Tracker's folder | The phone takes the CSV through the file picker instead |
 
 Anything else that turns out not to be possible on a phone is added here when it's found.
 

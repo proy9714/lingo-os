@@ -12,6 +12,8 @@ modules by `lingo phone export` (a test checks they're current):
   mark a show as made for learners (docs/PEERS.md, phase C).
 * `frontend/src/generated/discovery.ts`: where new videos and articles are looked for (config/sources.yaml), and what
   tells a text's or title's language (app/languages/detect.py, services/catalog.py).
+* `frontend/src/generated/ai.ts`: the AI providers, prompts and answer shapes, for a phone with its own key
+  (app/phone_export_ai.py; `speaking-cases.json` checks its shadowing scores against the computer's).
 * `frontend/public/ranks/<lang>.txt`: each language's frequency list (wordfreq, CC BY-SA 4.0: see the README there),
   the same words as the `ranks` pack, so a phone used alone can tell a text's level too.
 
@@ -110,6 +112,7 @@ def engine_cases() -> dict[str, Any]:
     """The computer's answers for a fixed set of inputs, for the phone's port to match."""
     from datetime import date
     from app.engine import exams
+    from app.languages import ko
     from app.engine.knowledge import knowledge_p
     from app.engine.evidence import blend_with_start, comfortable_vocabulary
     from app.engine.profile import band_for_size, round_words, words_range
@@ -120,6 +123,7 @@ def engine_cases() -> dict[str, Any]:
     spec = engine()
     ranks = [None, 1, 37, 800, 5000, 40_000]
     return {
+        "korean_forms": [[w, list(ko.lemma_and_forms(w, "", "", "NOUN")[1])] for w in KOREAN_WORDS],
         "p_known": [[r, r50, k, p_known(r, r50, k)] for r in ranks for r50 in (300.0, 1200.0) for k in (2.5, 1.6)],
         "knowledge_p": [
             [rank, status, p_user, heard, 900.0, 2.5, knowledge_p(rank, status, p_user, heard, 900.0, 2.5)]
@@ -281,6 +285,10 @@ def podcasts() -> dict[str, Any]:
         "search_url": service.SEARCH_URL,
         "learner_words": list(variety.LEARNER_WORDS),
         "english_words": sorted(variety.ENGLISH_WORDS),
+        "level_words": {k: list(v) for k, v in service.LEVEL_WORDS.items()},
+        "level_offsets": list(service.LEVEL_OFFSETS),
+        "jlpt": service.JLPT,
+        "hsk": service.HSK,
     }
 
 
@@ -339,7 +347,19 @@ def podcast_cases() -> dict[str, Any]:
         {"lang": "de", "q": "krimi", "limit": limit, "results": service.search("de", "krimi", limit=limit, http=_Directory(table))}
         for limit in (20, 2)
     ]
-    return {"audience": audience, "searches": searches, "table": [{"term": k[0], "country": k[1], "results": v} for k, v in table.items()]}
+    shows = [
+        ("de", "Deutsch lernen B1", "", "", ""), ("de", "Radio B2", "", "Musik und Nachrichten", ""), ("de", "Slow German", "", "For learners of German, level A2 to B1.", ""),
+        ("de", "Deutsch für Anfänger", "", "", ""), ("de", "Deutsch lernen", "", "Von A1 bis C1", ""), ("de", "Deutsch lernen", "", "Alles über Sprache", "Folge 3 (B2)"),
+        ("ja", "日本語の勉強 N3", "", "", ""), ("zh", "学中文 HSK4", "Learn Chinese", "", ""), ("es", "Español para principiantes", "", "learn Spanish", ""),
+        ("de", "Easy German", "", "Vitamin B12 und mehr", ""), ("de", "Learn German for intermediate and advanced", "", "", ""),
+    ]
+    levels = []
+    for lang, title, author, about, episode in shows:
+        named = service.named_level(lang, title, author, about, episode)
+        offsets = [service.level_offset(named, yours) for yours in (None, "A1", "B1", "C2")]
+        levels.append({"lang": lang, "title": title, "author": author, "description": about, "episode": episode,
+                       "label": service.level_label(named), "offsets": offsets})
+    return {"levels": levels, "audience": audience, "searches": searches, "table": [{"term": k[0], "country": k[1], "results": v} for k, v in table.items()]}
 
 
 def discovery() -> dict[str, Any]:
@@ -485,6 +505,7 @@ def ranking() -> dict[str, Any]:
             "formats": list(variety.FORMATS), "native_section": variety.NATIVE_SECTION.pattern,
             "series_min_letters": variety.SERIES_MIN_LETTERS, "reach_first": variety.REACH_FIRST, "reach_every": variety.REACH_EVERY,
             "challenge_per_easy": variety.CHALLENGE_PER_EASY, "reach_screen": variety.REACH_SCREEN, "reach_lookahead": variety.REACH_LOOKAHEAD,
+            "news_window": variety.NEWS_WINDOW, "news_cap": variety.NEWS_CAP, "news_sites": sorted(variety.news_sites()),
         },
         "subjects": {
             "words": {k: list(v) for k, v in subjects.SUBJECT_WORDS.items()}, "min_lemmas": subjects.MIN_LEMMAS, "lead": subjects.LEAD,
@@ -565,7 +586,14 @@ def ranking_cases() -> dict[str, Any]:
             "value": round(math.exp(-n / 40) * (1 + (n * 37 % 11) / 20), 6),
         }
 
-    items = [item(n) for n in range(140)]
+    # newspapers beside other sites: the Read shelf holds news back while there's something else (variety.space_news)
+    sites = ("tagesschau", "DW Nachrichten", "tagesschau", "GEO", "BBC Mundo", "Franceinfo")
+
+    def article(n: int) -> dict[str, Any]:
+        site = sites[n % len(sites)] if n % 5 else "Spektrum.de (Wissenschaft)"
+        return {**item(4 * n + 3), "id": 500 + n, "title": f"Bericht {'abcdefgh'[n % 8]}{'xyz'[n % 3]}", "creator": None, "site": site}
+
+    items = [item(n) for n in range(140)] + [article(n) for n in range(60)]
     given = [dict(i) for i in items]
     variety.label(items, frozenset({"easygerman"}))
     for i in items:
@@ -593,7 +621,7 @@ def ranking_cases() -> dict[str, Any]:
         {"type": "article", "seconds": 100}, {"type": "article", "seconds": 10, "rated": 5},
     )]
     return {
-        "items": given, "labels": labels, "mix": mix, "stay": [i["id"] for i in stay], "held": [i["id"] for i in held],
+        "items": given, "labels": labels, "mix": {k: dict(sorted(v.items())) if isinstance(v, dict) else v for k, v in mix.items()}, "stay": [i["id"] for i in stay], "held": [i["id"] for i in held],
         "placed": [i["id"] for i in placed], "composed": composed,
         "draws": [{"key": k, "day": d, "a": a, "b": b, "value": taste.daily_draw("de", k, d, a, b)}
                   for k in ("easygerman", "küche", "日本語") for d in ("2026-12-23", "2026-12-24") for a, b in ((1.5, 1.5), (6.2, 2.1))],
@@ -625,12 +653,28 @@ def render_ranking() -> str:
     )
 
 
+def render_korean() -> str:
+    from app.languages import ko
+
+    return HEADER.format(source="app/languages/ko.py") + (
+        f"export const PARTICLES: string[] = {json.dumps(ko.PARTICLES, ensure_ascii=False)};\n\n"
+        f"export const ENDINGS: string[] = {json.dumps(ko.ENDINGS, ensure_ascii=False)};\n"
+    )
+
+
+KOREAN_WORDS = (
+    "공원에", "사람들이", "갔어요", "마셨습니다", "공부했어요", "합니다", "갑니다", "먹었습니다", "좋았고", "왔는데", "가겠습니다", "하세요",
+    "예쁜", "갈", "친구들에게", "학교에서는", "됐어요", "아이", "읽으면서", "산책하러",
+)
+
+
 def render_podcasts() -> str:
     body = json.dumps(podcasts(), ensure_ascii=False, indent=1)
     return HEADER.format(source="app/services/podcasts.py and variety.py") + (
         "export interface PodcastDirectory {\n  countries: Record<string, string[]>;\n  learner_queries: Record<string, string>;\n"
         "  native_queries: Record<string, string[]>;\n  native_per_day: number;\n  search_url: string;\n  learner_words: string[];\n"
-        "  english_words: string[];\n}\n\n"
+        "  english_words: string[];\n  level_words: Record<string, string[]>;\n  level_offsets: number[];\n"
+        "  jlpt: Record<string, string>;\n  hsk: Record<string, string>;\n}\n\n"
         f"export const PODCAST_DIRECTORY: PodcastDirectory = {body};\n"
     )
 
@@ -669,6 +713,8 @@ def render_languages() -> str:
 
 
 def outputs(root: Path) -> dict[Path, str]:
+    from app import phone_export_ai
+
     folder = root / "frontend" / "src" / "generated"
     return {
         folder / "sync-spec.ts": render_sync_spec(),
@@ -677,7 +723,10 @@ def outputs(root: Path) -> dict[Path, str]:
         folder / "podcasts.ts": render_podcasts(),
         folder / "discovery.ts": render_discovery(),
         folder / "ranking.ts": render_ranking(),
+        folder / "korean.ts": render_korean(),
+        folder / "ai.ts": phone_export_ai.render_ai(HEADER),
         **rank_lists(root),
+        root / "frontend" / "tests" / "fixtures" / "speaking-cases.json": json.dumps(phone_export_ai.speaking_cases(), ensure_ascii=False, indent=1) + "\n",
         root / "frontend" / "tests" / "fixtures" / "ranking-cases.json": json.dumps(ranking_cases(), ensure_ascii=False, indent=1) + "\n",
         root / "frontend" / "tests" / "fixtures" / "engine-cases.json": json.dumps(engine_cases(), ensure_ascii=False, indent=1) + "\n",
         root / "frontend" / "tests" / "fixtures" / "dictionary-cases.json": json.dumps(dictionary_cases(), ensure_ascii=False, indent=1) + "\n",

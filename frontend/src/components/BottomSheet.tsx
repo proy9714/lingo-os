@@ -30,6 +30,23 @@ export function BottomSheet({
   const [drag, setDrag] = useState(0);
   const from = useRef<number | null>(null);
   const returnFocus = useRef<Element | null>(null);
+  // closed: it slides away with what it last showed, then goes
+  const [leaving, setLeaving] = useState(false);
+  const wasOpen = useRef(false);
+  const last = useRef({ title, children });
+  if (open) last.current = { title, children };
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      setLeaving(false);
+      return;
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    setLeaving(true);
+    const timer = window.setTimeout(() => setLeaving(false), 200);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -46,7 +63,8 @@ export function BottomSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, modal]);
 
-  if (!open) return null;
+  if (!open && !leaving) return null;
+  const shown = open ? { title, children } : last.current;
   const start = (event: PointerEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest("button, a, input, select")) return;
     from.current = event.clientY;
@@ -63,20 +81,21 @@ export function BottomSheet({
   };
   return createPortal(
     <>
-      {modal && <div aria-hidden="true" className="anim-fade fixed inset-0 z-50 bg-black/60" onClick={onClose} />}
+      {modal && <div aria-hidden="true" className={cx("fixed inset-0 z-50 bg-black/60", open ? "sheet-scrim" : "sheet-scrim-out pointer-events-none")} onClick={onClose} />}
       <aside
         ref={sheetRef}
         role={modal ? "dialog" : undefined}
         aria-modal={modal || undefined}
         aria-label={label}
-        className={cx("sheet anim-sheet fixed inset-x-0 bottom-0 mx-auto flex max-w-xl flex-col rounded-t-[28px]", modal ? "z-50 max-h-[88dvh]" : "z-40 max-h-[62dvh]")}
-        style={drag ? { transform: `translateY(${drag}px)`, transition: "none" } : { transition: "transform 0.2s var(--ease-out)" }}
+        inert={!open}
+        className={cx("sheet fixed inset-x-0 bottom-0 mx-auto flex max-w-xl flex-col rounded-t-[28px]", open ? "anim-sheet" : "sheet-out", modal ? "z-50 max-h-[88dvh]" : "z-40 max-h-[62dvh]")}
+        style={open && drag ? { transform: `translateY(${drag}px)`, transition: "none" } : { transition: "transform 0.2s var(--ease-out)" }}
       >
         <div className="shrink-0 cursor-grab touch-none pt-3" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-          <span aria-hidden="true" className="mx-auto block h-1 w-9 rounded-full bg-white/30" />
-          {title ? <div className="px-5 pt-4 pb-3 text-lg font-semibold">{title}</div> : <div className="h-3" />}
+          <span aria-hidden="true" className="mx-auto block h-1 w-9 rounded-full bg-white/35" />
+          {shown.title ? <div className="px-5 pt-4 pb-3 text-xl font-semibold">{shown.title}</div> : <div className="h-3" />}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--inset-bottom)+1rem)]">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--inset-bottom)+1rem)]">{shown.children}</div>
       </aside>
     </>,
     document.body,

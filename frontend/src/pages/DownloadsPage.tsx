@@ -4,8 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { DownloadButton } from "../components/DownloadButton";
-import { Chip, Panel, PanelTitle } from "../components/ui";
+import { EpisodeStorage } from "../components/EpisodeStorage";
+import { RequestsPanel } from "../components/RequestsPanel";
+import { EmptyMark } from "../components/EmptyMark";
+import { Chip, Panel, PanelTitle, cx } from "../components/ui";
 import { formatBytes, useSavedDownloads, type SavedEntry } from "../sync/downloads";
+import { keepsFiles } from "../sync/episode-files";
 import { storageUsed } from "../sync/packs";
 import { isNativeApp, onPhone, usedAlone } from "../sync/remote";
 
@@ -47,13 +51,18 @@ export function DownloadsPage() {
         </PageHeader>
 
       {usedAlone() && (
-        <Panel>
-          <p className="text-sm text-ink-2">
-            The texts and articles you add on this phone are kept on it, so they open with no connection already. Saving podcast
-            episodes to listen offline is done by a computer for now: a computer you pair (optional, under Settings) can save them.
+        <Panel className={cx(entries.length === 0 && "phone-plain phone:py-10 phone:text-center")}>
+          {entries.length === 0 && <EmptyMark icon="download" />}
+          <p className="text-sm text-ink-2 phone:mx-auto phone:max-w-80 phone:text-base">
+            The texts and articles you add on this phone are kept on it, so they open with no connection already.{" "}
+            {isNativeApp()
+              ? "Press Download on a podcast episode to listen to it offline too."
+              : "Keeping podcast episodes offline needs the Android app."}
           </p>
         </Panel>
       )}
+      {keepsFiles() && <EpisodeStorage />}
+      {onPhone() && <RequestsPanel />}
 
       {loaded && entries.length === 0 && !usedAlone() && (
         <Panel>
@@ -78,7 +87,7 @@ export function DownloadsPage() {
                     <Link to={link.to} params={{ itemId: link.itemId }} className="min-w-0 flex-1 hover:text-accent">
                       <p className="truncate font-semibold">{entry.title}</p>
                       <p className="text-xs text-ink-2">
-                        {[entry.creator, formatBytes(entry.bytes), entry.kind === "media" && (entry.hasRecording ? "recording and transcript" : "transcript")]
+                        {[entry.creator, formatBytes(entry.bytes), entry.kind === "media" && (entry.hasRecording ? (entry.hasTranscript ? "recording and transcript" : "recording") : "transcript")]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>

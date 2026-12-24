@@ -37,10 +37,13 @@ import type {
   ReportRow,
   ScrapeRun,
   GrammarRow,
+  RecordingRoom,
   ShadowAttempt,
   ShadowClip,
   ShadowLineProgress,
   ShadowSource,
+  ShadowText,
+  SpeechTiming,
   TutorMessage,
   TutorMode,
   TutorOptions,
@@ -81,10 +84,14 @@ import type {
   WordProgress,
   PodcastSearchResult,
   PodcastShow,
+  ShowsToTryState,
+  TextSearch,
 } from "./types";
 
 import { flush } from "../sync/outbox";
 import { offlineAnswer, remember } from "../sync/offline";
+import type { FileState } from "../local/file-sync";
+import type { Ability, WorkRequest } from "../local/work-requests";
 import type { Pack } from "../sync/packs";
 import { getPageImage } from "../sync/packs";
 import type { RpcResult } from "../sync/remote";
@@ -210,6 +217,17 @@ function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
 
 const json = (body: unknown): RequestInit["body"] => JSON.stringify(body);
 
+/** What only this phone answers, with what JSON can't carry (a recording, a callback); undefined when it can't. */
+async function onPhone<T>(method: string, path: string, body: Record<string, unknown> | null, ms: number): Promise<T | undefined> {
+  const local = await localCopy();
+  try {
+    return (await inTime(local.localAnswer(method, path, new URLSearchParams(), body), ms))?.data as T | undefined;
+  } catch (error) {
+    if (error instanceof local.LocalApiError) throw new ApiError(error.status, error.message);
+    throw error;
+  }
+}
+
 /** On the phone: the same API, through the encrypted channel to the laptop; offline answers come from packs. */
 async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const url = new URL(path, "http://hub");
@@ -233,6 +251,8 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
     const about = m ? Number(m[1]) : typeof body?.content_item_id === "number" ? body.content_item_id : null;
     if (about !== null) contentGid = await local.gidOf(about);
   }
+  // a key typed here is this phone's own: never sent to the computer, not even while the phone's copy isn't ready or is off
+  if (url.pathname === "/api/ai/keys") throw new ApiError(0, "This phone's copy of your data isn't ready, so the key wasn't saved. Try again once the first sync has finished.");
   try {
     const result = await rpc(method, url.pathname, Object.keys(query).length ? query : null, body, url.pathname.startsWith("/api/packs") ? 180_000 : 30_000, contentGid);
     if (result.status >= 400) {
@@ -275,13 +295,35 @@ async function apiFailure(response: Response): Promise<ApiError> {
   return new ApiError(response.status, typeof body.detail === "string" ? body.detail : response.statusText);
 }
 
+/** A form as the phone's own routes get it; more files under one name are "file", "file-1", "file-2". */
+function formBody(form: FormData): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of form) {
+    let name = key;
+    for (let i = 1; name in body; i++) name = `${key}-${i}`;
+    body[name] = value;
+  }
+  return body;
+}
+
 /**
  * Send a file (a multipart form) to the computer's API. A paired phone sends it through the encrypted channel like
  * every other call; `sync`: then fetch what it added into the phone's own copy, so it opens there at once.
  */
 async function upload<T>(path: string, form: FormData, opts: { sync?: boolean } = {}): Promise<T> {
+  if (usesLocalCopy()) {
+    // the phone adds books, PDFs and manga itself; no time limit here: a long one shows how far it is
+    const local = await localCopy();
+    try {
+      const found = await local.localAnswer("POST", path, new URLSearchParams(), formBody(form));
+      if (found) return found.data as T;
+    } catch (error) {
+      if (error instanceof local.LocalApiError) throw new ApiError(error.status, error.message);
+      throw error;
+    }
+  }
   if (remoteConfig()) return uploadFromPhone<T>(path, form, opts);
-  if (usesLocalCopy()) throw new ApiError(0, "The phone can't add files on its own yet. A computer you pair (optional, under Settings) can add them, and they sync here.");
+  if (usesLocalCopy()) throw new ApiError(0, "The phone can't add this file on its own. A computer you pair (optional, under Settings) can add it, and it syncs here.");
   const response = await fetch(path, { method: "POST", body: form });
   if (!response.ok) throw await apiFailure(response);
   return (await response.json()) as T;
@@ -311,6 +353,26 @@ async function uploadFromPhone<T>(path: string, form: FormData, opts: { sync?: b
   return result.json as T;
 }
 
+async function importHistoryHere(code: string, file: File): Promise<HistoryImportReport> {
+  if (file.size > 20 * 1024 * 1024) throw new ApiError(413, "CSV files up to 20 MB are supported.");
+  const bytes = await file.arrayBuffer();
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder("windows-1252").decode(bytes); // an older Excel's
+  }
+  const local = await localCopy();
+  try {
+    const found = await local.localAnswer("POST", `/api/languages/${encodeURIComponent(code)}/history`, new URLSearchParams(), { name: file.name, text }, true);
+    if (found) return found.data as HistoryImportReport;
+  } catch (error) {
+    if (error instanceof local.LocalApiError) throw new ApiError(error.status, error.message);
+    throw error;
+  }
+  throw new ApiError(0, "The app's own copy of your data isn't ready yet. Try again in a moment.");
+}
+
 export const api = {
   settings: () => request<Settings>("/api/settings"),
   patchSettings: (patch: Partial<Pick<Settings, "active_language" | "goals">>) =>
@@ -337,6 +399,9 @@ export const api = {
         ...(extra.limit !== undefined ? { limit: String(extra.limit) } : {}),
       })}`,
     ),
+  /** A pasted link to a playlist or a channel: the playlist to open for it. */
+  openList: (lang: string, link: string) =>
+    request<{ playlist_id: string }>("/api/playlists/open", { method: "POST", body: JSON.stringify({ lang, link }) }),
   /** Save the whole playlist to Watch later or Favourites (`saved: false` takes it off that list; off both, it's gone). */
   savePlaylist: (lang: string, id: string, saved = true, list: PlaylistListName = "later") =>
     request<SavedPlaylistChange>(`/api/playlists/${encodeURIComponent(id)}/save`, {
@@ -354,8 +419,18 @@ export const api = {
   podcastUnsubscribe: (id: number) => request<{ unsubscribed: boolean }>(`/api/podcasts/${id}`, { method: "DELETE" }),
   podcastEpisodes: (id: number, offset = 0) =>
     request<{ show: PodcastShow; total: number; items: ContentItem[]; next_offset: number | null }>(`/api/podcasts/${id}/episodes?offset=${offset}`),
-  podcastRefresh: (lang: string, force = false) =>
-    request<{ added: number; errors: string[] }>("/api/podcasts/refresh", { method: "POST", body: json({ lang, force }) }),
+  /** `measured` (from the phone): episodes whose level it worked out; `followed`: a show was just followed. */
+  podcastRefresh: (lang: string, force = false, followed = false) =>
+    request<{ added: number; errors: string[]; measured?: number }>("/api/podcasts/refresh", { method: "POST", body: json({ lang, force, followed }) }),
+  podcastSuggestions: (lang: string) => request<ShowsToTryState>(`/api/podcasts/suggestions?lang=${encodeURIComponent(lang)}`),
+  podcastFindSuggestions: (lang: string, force = false) =>
+    request<ShowsToTryState>("/api/podcasts/suggestions", { method: "POST", body: json({ lang, force }) }),
+  podcastDismiss: (lang: string, feedUrl: string, dismissed = true) =>
+    request<ShowsToTryState>("/api/podcasts/dismiss", { method: "POST", body: json({ lang, feed_url: feedUrl, dismissed }) }),
+  podcastTry: (lang: string, feedUrl: string, guid: string) =>
+    request<ContentItem>("/api/podcasts/try", { method: "POST", body: json({ lang, feed_url: feedUrl, guid }) }),
+  /** What the phone needs to keep an episode offline; answered by the phone itself (local/podcast-extras.ts). */
+  podcastEpisodePack: (id: number) => request<{ item: ContentItem; url: string; bytes: number | null; mime: string }>(`/api/podcasts/episode/${id}/pack`),
   wordProgress: (id: number) => request<WordProgress>(`/api/vocab/words/${id}/progress`),
   wordModel: (lang: string) => request<WordModel>(`/api/vocab/model?lang=${encodeURIComponent(lang)}`),
   setWordModel: (prefs: Partial<WordModel["preferences"]>) =>
@@ -371,7 +446,10 @@ export const api = {
     }),
   setLanguageBaseline: (code: string, hours: number) =>
     request<StartingPoint>(`/api/languages/${encodeURIComponent(code)}/baseline`, { method: "PUT", body: json({ hours }) }),
-  importHistory: (code: string, file: File) => {
+  /** A CSV of what you watched before. A paired phone sends it to its computer; alone or out of reach, it reads it itself
+   * (local/tracker.ts): the same rows are the same sessions, so importing on both counts nothing twice. */
+  importHistory: async (code: string, file: File) => {
+    if (usesLocalCopy() && (!remoteConfig() || useSyncState.getState().online === false)) return importHistoryHere(code, file);
     const form = new FormData();
     form.append("file", file);
     return upload<HistoryImportReport>(`/api/languages/${encodeURIComponent(code)}/history`, form, { sync: true });
@@ -441,6 +519,8 @@ export const api = {
       `/api/feed?lang=${encodeURIComponent(lang)}&shelf=${shelf}&offset=${offset}&limit=${limit}${level ? `&level=${level}` : ""}`,
     ),
   contentItem: (id: number) => request<ContentItem>(`/api/content/${id}`),
+  /** The item without noting that you opened it. */
+  contentPeek: (id: number) => request<ContentItem>(`/api/content/${id}?peek=true`),
   addYouTube: (lang: string, url: string) =>
     request<ContentItem>("/api/content/youtube", { method: "POST", body: json({ lang, url }) }),
   scanMedia: () => request<{ added: string[]; with_subtitles: number; problems: string[]; folder: string }>("/api/content/scan", { method: "POST" }),
@@ -502,6 +582,15 @@ export const api = {
   addText: (lang: string, title: string, text: string) =>
     request<AddedDocument>("/api/content/text", { method: "POST", body: json({ lang, title, text }) }),
   pageList: (id: number) => request<{ total: number; pages: { n: number; title: string | null }[] }>(`/api/content/${id}/pages`),
+  /** Inside every text on your shelves, or (searchInItem) one book. */
+  searchTexts: (lang: string, q: string) => request<TextSearch>(`/api/content/search?lang=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`),
+  searchInItem: (id: number, q: string, offset = 0) => request<TextSearch>(`/api/content/${id}/search?q=${encodeURIComponent(q)}&offset=${offset}`),
+  /** On the phone: take a book or volume off it, with its file. */
+  deleteText: async (id: number) => {
+    const result = await request<{ deleted: boolean }>(`/api/content/${id}`, { method: "DELETE" });
+    for (const path of mediaCache.keys()) if (path.startsWith(`/api/manga/${id}/`) || path.startsWith(`/api/content/${id}/`)) mediaCache.delete(path);
+    return result;
+  },
   readerPage: (id: number, page: number) => request<ReaderPage>(`/api/content/${id}/page/${page}`),
   readProgress: (id: number, page: number, total: number) =>
     request<{ ok: boolean }>(`/api/content/${id}/read-progress`, { method: "POST", body: json({ page, total }) }),
@@ -537,10 +626,11 @@ export const api = {
   // Phase 5
   mangaInbox: () => request<{ folder: string; ocr_available: boolean }>("/api/manga/inbox"),
   mangaScan: () => request<MangaScanResult>("/api/manga/scan", { method: "POST" }),
-  mangaUpload: (lang: string, file: File) => {
+  /** One .zip or .cbz; on the phone also a volume's pictures picked together with its .mokuro file. */
+  mangaUpload: (lang: string, files: File[]) => {
     const form = new FormData();
     form.append("lang", lang);
-    form.append("file", file);
+    for (const file of files) form.append("file", file);
     return upload<MangaScanResult>("/api/manga/upload", form, { sync: true });
   },
   mangaPage: (id: number, page: number) => request<MangaPageData>(`/api/manga/${id}/page/${page}`),
@@ -549,6 +639,14 @@ export const api = {
   fixBlock: (blockId: number, lines: string[]) =>
     request<{ id: number; text: string }>(`/api/manga/blocks/${blockId}`, { method: "PUT", body: json({ lines }) }),
   mangaOcr: (id: number) => request<{ job_id: number }>(`/api/manga/${id}/ocr`, { method: "POST" }),
+
+  // work asked of a computer, and whole files between devices (docs/PEERS.md)
+  workRequests: (itemId?: number) =>
+    request<{ requests: WorkRequest[]; abilities: Record<string, Ability> }>(`/api/work-requests${itemId === undefined ? "" : `?item_id=${itemId}`}`),
+  askForWork: (itemId: number, what: string) => request<WorkRequest>("/api/work-requests", { method: "POST", body: json({ item_id: itemId, what }) }),
+  workRequestAction: (id: number, action: "cancel" | "retry") => request<WorkRequest>(`/api/work-requests/${id}/${action}`, { method: "POST" }),
+  itemFile: (itemId: number) => request<FileState>(`/api/files/${itemId}`),
+  keepItemFile: (itemId: number, keep: boolean) => request<FileState>(`/api/files/${itemId}/keep`, { method: keep ? "POST" : "DELETE" }),
 
   // Phases 6–7
   tutorOptions: (lang: string) => request<TutorOptions>(`/api/tutor/options?lang=${encodeURIComponent(lang)}`),
@@ -564,6 +662,12 @@ export const api = {
     inputMode: "text" | "voice",
     onDelta: (piece: string) => void,
   ): Promise<{ user: TutorMessage; assistant: TutorMessage; simplified: boolean }> => {
+    if (usesLocalCopy()) {
+      // this phone's own conversation: the reply is heard as it's written (the callback stays within the app)
+      type Reply = { user: TutorMessage; assistant: TutorMessage; simplified: boolean };
+      const own = await onPhone<Reply>("POST", `/api/tutor/sessions/${id}/messages`, { text, input_mode: inputMode, on_delta: onDelta }, 180_000);
+      if (own) return own;
+    }
     if (remoteConfig()) return api.tutorSay(id, text, inputMode);
     const response = await fetch(`/api/tutor/sessions/${id}/messages/stream`, {
       method: "POST",
@@ -601,6 +705,8 @@ export const api = {
       body: json({ text, input_mode: inputMode }),
     }),
   tutorEnd: (id: number) => request<{ ended: boolean; review_job: number | null }>(`/api/tutor/sessions/${id}/end`, { method: "POST" }),
+  /** The feedback again, for a conversation held on this phone. */
+  tutorReview: (id: number) => request<TutorSession>(`/api/tutor/sessions/${id}/review`, { method: "POST" }),
   tutorGrammar: (lang: string) => request<GrammarRow[]>(`/api/tutor/grammar?lang=${encodeURIComponent(lang)}`),
   shadowClips: (lang: string) => request<ShadowClip[]>(`/api/shadow/clips?lang=${encodeURIComponent(lang)}`),
   shadowSources: (lang: string, q = "") =>
@@ -613,7 +719,26 @@ export const api = {
   shadowFavorite: (id: number, favorite: boolean) =>
     request<ShadowClip>(`/api/shadow/clips/${id}`, { method: "PATCH", body: json({ favorite }) }),
   shadowDelete: (id: number) => request<{ deleted: boolean }>(`/api/shadow/clips/${id}`, { method: "DELETE" }),
-  shadowAttempt: (id: number, audio: Blob, durationMs: number, heard: string) => {
+  shadowTexts: (lang: string, q = "") =>
+    request<ShadowText[]>(`/api/shadow/texts?lang=${encodeURIComponent(lang)}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+  shadowText: (id: number) => request<ShadowText & { language: string; lines: string[]; more: boolean }>(`/api/shadow/texts/${id}`),
+  shadowRoom: () => request<RecordingRoom>("/api/shadow/recordings"),
+  shadowClearRecordings: () => request<RecordingRoom>("/api/shadow/recordings", { method: "DELETE" }),
+  shadowDeleteRecording: (attempt: number) => request<{ deleted: boolean }>(`/api/shadow/attempts/${attempt}/audio`, { method: "DELETE" }),
+  /** A recording kept on this phone. */
+  shadowRecording: async (attempt: number): Promise<Blob> => {
+    const audio = await onPhone<Blob>("GET", `/api/shadow/attempts/${attempt}/audio`, null, REQUEST_MS);
+    if (!audio) throw new ApiError(404, "This recording is on the device that made it.");
+    return audio;
+  },
+  /** What speech recognition heard, on a phone that can't record at the same time: scored without a recording. */
+  shadowHeard: (id: number, heard: string, durationMs: number) =>
+    request<ShadowAttempt>(`/api/shadow/clips/${id}/attempts`, { method: "POST", body: json({ heard, duration_ms: durationMs }) }),
+  shadowAttempt: async (id: number, audio: Blob, durationMs: number, heard: string, timing: SpeechTiming | null = null) => {
+    if (usesLocalCopy()) {
+      const own = await onPhone<ShadowAttempt>("POST", `/api/shadow/clips/${id}/attempts`, { audio, duration_ms: durationMs, heard, timing }, SLOW_REQUEST_MS);
+      if (own) return own;
+    }
     const form = new FormData();
     const type = audio.type.split(";")[0] || "audio/webm";
     form.append("audio", new File([audio], `attempt.${type.split("/")[1] ?? "webm"}`, { type }));
@@ -662,15 +787,39 @@ export const api = {
 };
 
 export const mangaImage = (id: number, page: number) => `/api/manga/${id}/image/${page}`;
+export const bookCover = (id: number) => `/api/content/${id}/cover`;
 export const attemptAudio = (id: number) => `/api/shadow/attempts/${id}/audio`;
 
 /** An image or audio URL that works on the laptop (served directly) and on the phone (fetched through sync). */
 const mediaCache = new Map<string, Promise<string>>();
 export function mediaUrl(path: string): Promise<string> {
-  if (!remoteConfig()) return Promise.resolve(path);
+  if (!remoteConfig() && !usesLocalCopy()) return Promise.resolve(path);
   let pending = mediaCache.get(path);
   if (!pending) {
-    pending = rpc("GET", path, null, null, 60_000)
+    pending = (usesLocalCopy() ? localMedia(path) : Promise.resolve(undefined))
+      .then((here) => here ?? remoteMedia(path));
+    pending.catch(() => mediaCache.delete(path));
+    mediaCache.set(path, pending);
+  }
+  return pending;
+}
+
+/** A picture or sound kept on this phone itself. */
+async function localMedia(path: string): Promise<string | undefined> {
+  const url = new URL(path, "http://hub");
+  const found = await (await localCopy()).localAnswer("GET", url.pathname, url.searchParams, null).catch((error: unknown) => {
+    if (remoteConfig()) return undefined; // the computer may have it
+    throw error;
+  });
+  return found?.data instanceof Blob ? URL.createObjectURL(found.data) : undefined;
+}
+
+/** One the paired computer has: under its global id, as the two number items differently. */
+async function remoteMedia(path: string): Promise<string> {
+  if (!remoteConfig()) throw new ApiError(404, "media unavailable");
+  const item = path.match(/^\/api\/(?:content|manga)\/(\d+)\//);
+  const gid = item && usesLocalCopy() ? await (await localCopy()).gidOf(Number(item[1])) : null;
+  return rpc("GET", path, null, null, 60_000, gid)
       .then((r) => {
         if (r.status >= 400 || !r.b64) throw new ApiError(r.status, "media unavailable");
         return blobUrl(r.b64, r.type ?? "application/octet-stream");
@@ -681,10 +830,6 @@ export function mediaUrl(path: string): Promise<string> {
         if (saved) return URL.createObjectURL(saved);
         throw error;
       });
-    pending.catch(() => mediaCache.delete(path));
-    mediaCache.set(path, pending);
-  }
-  return pending;
 }
 
 // Automatic backups on the computer (docs/SYNC.md, phase 7)

@@ -10,6 +10,7 @@ const TASK_LABELS: Record<string, string> = {
   "lookup.context_gloss": "Meaning in context",
   "lookup.grammar": "Grammar breakdowns",
   "tutor.chat": "Tutor",
+  "tutor.postprocess": "Feedback after talking",
   // the level test older versions had: its past cost still shows
   "level.grade": "Level test (older version)",
   "level.sentence": "Level test (older version)",
@@ -32,11 +33,15 @@ export function AiPanel() {
     if (data) qc.setQueryData(["ai-providers"], data);
     void qc.invalidateQueries({ queryKey: ["ai-status"] });
     void qc.invalidateQueries({ queryKey: ["ai-usage"] });
+    // on a phone, a key decides whose tutor answers: this phone's or the computer's
+    for (const key of ["tutor-options", "tutor-sessions"]) void qc.invalidateQueries({ queryKey: [key] });
   };
   const choose = useMutation({ mutationFn: api.aiChoose, onSuccess: refresh });
   const test = useMutation({ mutationFn: api.aiTest, onSettled: () => refresh() });
   const context = status.data?.context;
   const data = providers.data;
+  const phone = data?.phone;
+  const ownKey = data?.active != null;
 
   return (
     <Panel id="ai" aria-labelledby="t-ai" className="scroll-mt-4">
@@ -48,9 +53,31 @@ export function AiPanel() {
       </PanelTitle>
       <p className="text-sm text-ink-2">
         Words you look up get their meaning in that sentence, any sentence can be broken down, and the tutor talks with you. Pick
-        the AI you have a key for. Only the sentence you ask about is sent, never your word list or history, and answers are
-        cached, so asking again costs nothing.
+        the AI you have a key for. {phone ? (
+          <>
+            The word and sentence you ask about, or your conversation with the tutor, go straight from this phone to that
+            provider. Explanations are kept, so asking again costs nothing.
+          </>
+        ) : (
+          <>
+            For an explanation, only the word and its sentence are sent, never your word list or history. Answers are cached, so
+            asking again costs nothing.
+          </>
+        )}
       </p>
+      {phone && !phone.secure && (
+        <p className="mt-3 rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2.5 text-sm text-ink-2">
+          A browser can't keep a key safely, so keys can only be added in the Android app. An AI server on your own network that
+          needs no key can still be used here.
+        </p>
+      )}
+      {phone?.computer && (
+        <p className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-ink-2">
+          {ownKey
+            ? "This phone uses its own AI, with or without your computer."
+            : "This phone has no key of its own, so your computer's AI answers while it's in reach. Add one here to use the AI anywhere."}
+        </p>
+      )}
       {providers.isError && !data ? (
         <LoadError what="the AI settings" error={providers.error} onRetry={() => void providers.refetch()} />
       ) : !data ? (
@@ -86,7 +113,7 @@ export function AiPanel() {
           {data.providers
             .filter((p) => (data.selected === "auto" ? p.id === (data.active ?? data.providers[0]?.id) : p.id === data.selected))
             .map((p) => (
-              <ProviderDetails key={p.id} provider={p} onSaved={refresh} />
+              <ProviderDetails key={p.id} provider={p} phone={phone} onSaved={refresh} />
             ))}
           {data.local_only && (
             <p className="mt-2 text-xs text-warn">Local-only mode is on in config/llm.yaml: cloud providers are not used.</p>
@@ -95,7 +122,7 @@ export function AiPanel() {
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button disabled={test.isPending} onClick={() => test.mutate()}>
+        <Button disabled={test.isPending || Boolean(phone && !ownKey)} onClick={() => test.mutate()}>
           {test.isPending ? "Testing…" : "Test connection"}
         </Button>
         {test.isSuccess && (
@@ -152,7 +179,7 @@ function ProviderOption({
       aria-checked={checked}
       onClick={onSelect}
       className={cx(
-        "flex items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition",
+        "flex min-h-12 items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition",
         checked ? "border-accent/70 bg-accent/10" : "border-white/10 bg-black/20 hover:border-white/25",
       )}
     >
@@ -172,7 +199,7 @@ function ProviderOption({
 }
 
 /** The chosen provider: paste or remove its key, and pick its models. */
-function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved: (data: AiProviders) => void }) {
+function ProviderDetails({ provider, phone, onSaved }: { provider: AiProvider; phone: AiProviders["phone"]; onSaved: (data: AiProviders) => void }) {
   const [key, setKey] = useState("");
   const save = useMutation({
     mutationFn: (value: string) => api.aiSaveKey(provider.id, value),
@@ -180,10 +207,18 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
       setKey("");
       onSaved(data);
     },
+    gcTime: 0, // what was typed isn't kept once this closes
   });
+  if (phone && !phone.secure) {
+    return provider.custom ? (
+      <div className="well mt-3 rounded-xl p-3 text-sm">
+        <CustomProvider provider={provider} phone onSaved={onSaved} />
+      </div>
+    ) : null;
+  }
   return (
     <div className="well mt-3 rounded-xl p-3 text-sm">
-      {provider.custom && <CustomProvider provider={provider} onSaved={onSaved} />}
+      {provider.custom && <CustomProvider provider={provider} phone={Boolean(phone)} onSaved={onSaved} />}
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
@@ -194,7 +229,7 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
         {/* at least 14rem: on a phone the buttons go below, and the key field keeps room to show what's in it */}
         <label className="flex min-w-[14rem] flex-1 flex-col gap-1">
           <span className="text-xs text-ink-3">
-            {provider.label} API key{provider.custom && provider.local ? " (not needed on this computer)" : ""}{" "}
+            {provider.label} API key{provider.custom && provider.local ? (phone ? " (not needed if your server asks for none)" : " (not needed on this computer)") : ""}{" "}
             {provider.key_url && (
               <a href={provider.key_url} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
                 (create one)
@@ -208,7 +243,8 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
             value={key}
             onChange={(e) => setKey(e.target.value)}
             placeholder={provider.has_key ? `Saved (${provider.key_hint ?? "set"}): paste a new one to replace it` : "Paste your key"}
-            className="min-h-10 rounded-lg border border-white/12 bg-black/30 px-3 text-ink outline-none focus:border-accent/60"
+            autoCapitalize="none"
+            className="min-h-12 rounded-lg border border-white/12 bg-black/30 px-3 text-ink outline-none focus:border-accent/60"
           />
         </label>
         <div className="flex gap-2 self-end">
@@ -224,8 +260,17 @@ function ProviderDetails({ provider, onSaved }: { provider: AiProvider; onSaved:
       </form>
       {save.isError && <p className="mt-1.5 text-red-200">{save.error.message}</p>}
       <p className="mt-1.5 text-xs text-ink-3">
-        Saved in <code>.env</code> on this computer ({provider.key_env}), never shown again and never sent anywhere but{" "}
-        {provider.label}.
+        {phone ? (
+          <>
+            Encrypted and kept on this phone only: not in backups, not synced, never shown again, and sent to nobody but{" "}
+            {provider.custom ? "the address above" : provider.label}. Your provider may charge for what you use.
+          </>
+        ) : (
+          <>
+            Saved in <code>.env</code> on this computer ({provider.key_env}), never shown again and never sent anywhere but{" "}
+            {provider.label}.
+          </>
+        )}
       </p>
       {provider.has_key && !provider.custom && <ModelPicker provider={provider} onSaved={onSaved} />}
     </div>
@@ -267,7 +312,7 @@ function ModelPicker({ provider, onSaved }: { provider: AiProvider; onSaved: (da
               value={current}
               disabled={models.isLoading || choose.isPending}
               onChange={(e) => choose.mutate({ models: { [provider.id]: { [tier.id]: e.target.value || null } } })}
-              className="min-h-10 rounded-lg border border-white/12 bg-black/30 px-2 text-ink outline-none focus:border-accent/60"
+              className="min-h-12 rounded-lg border border-white/12 bg-black/30 px-2 text-ink outline-none focus:border-accent/60"
             >
               <option value="">Default: {provider.defaults[tier.id]}</option>
               {options.map((m) => (
@@ -286,12 +331,12 @@ function ModelPicker({ provider, onSaved }: { provider: AiProvider; onSaved: (da
 }
 
 /** The custom provider: the address of any OpenAI-compatible API and the model to use there. */
-function CustomProvider({ provider, onSaved }: { provider: AiProvider; onSaved: (data: AiProviders) => void }) {
+function CustomProvider({ provider, phone, onSaved }: { provider: AiProvider; phone: boolean; onSaved: (data: AiProviders) => void }) {
   const [url, setUrl] = useState(provider.base_url ?? "");
   const [model, setModel] = useState(provider.model ?? "");
   const save = useMutation({ mutationFn: () => api.aiSaveCustom(url.trim(), model.trim()), onSuccess: onSaved });
   const changed = url.trim() !== (provider.base_url ?? "") || model.trim() !== (provider.model ?? "");
-  const field = "min-h-10 rounded-lg border border-white/12 bg-black/30 px-3 text-ink outline-none focus:border-accent/60";
+  const field = "min-h-12 rounded-lg border border-white/12 bg-black/30 px-3 text-ink outline-none focus:border-accent/60";
   return (
     <form
       className="mb-3 flex flex-col gap-2 border-b border-white/8 pb-3"
@@ -307,13 +352,14 @@ function CustomProvider({ provider, onSaved }: { provider: AiProvider; onSaved: 
           spellCheck={false}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://openrouter.ai/api/v1 or http://localhost:11434/v1"
+          autoCapitalize="none"
+          placeholder={phone ? "https://openrouter.ai/api/v1 or http://192.168.1.20:11434/v1" : "https://openrouter.ai/api/v1 or http://localhost:11434/v1"}
           className={field}
         />
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-xs text-ink-3">Model</span>
-        <input spellCheck={false} value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5:14b" className={field} />
+        <input spellCheck={false} autoCapitalize="none" value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5:14b" className={field} />
       </label>
       <div className="flex items-center gap-2">
         <Button type="submit" variant="primary" disabled={!changed || !url.trim() || !model.trim() || save.isPending}>
@@ -322,6 +368,7 @@ function CustomProvider({ provider, onSaved }: { provider: AiProvider; onSaved: 
         {save.isError && <span className="text-red-200">{save.error.message}</span>}
       </div>
       <p className="text-xs text-ink-3">
+        {phone && "Changing to another address removes the key saved for the old one. "}
         The same model answers everything. Small local models can explain words less reliably than large ones.
       </p>
     </form>

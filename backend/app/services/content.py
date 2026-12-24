@@ -695,3 +695,21 @@ def rescore_language(conn: Connection, lang: str) -> int:
     ]
     score_items(conn, lang, ids)
     return len(ids)
+
+
+def fill_ranks(conn: Connection, lang: str) -> int:
+    """Words stored without a frequency rank that have one after all (German ß was once looked up as written, Korean
+    verbs with their ending): they get it, and the language's items are scored again. Returns how many."""
+    from app.languages.frequency import rank_of
+
+    like = {"de": "%ß%", "ko": "%다"}.get(lang)
+    if like is None:
+        return 0
+    rows = conn.execute(
+        text("SELECT id, lemma FROM lexemes WHERE language_code = :l AND freq_rank IS NULL AND lemma LIKE :like"), {"l": lang, "like": like}
+    ).all()
+    found = [{"id": i, "rank": rank} for i, lemma in rows if (rank := rank_of(lang, lemma))]
+    if found:
+        conn.execute(text("UPDATE lexemes SET freq_rank = :rank WHERE id = :id"), found)
+        rescore_language(conn, lang)
+    return len(found)

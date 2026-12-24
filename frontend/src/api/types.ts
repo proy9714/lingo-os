@@ -680,6 +680,21 @@ export interface PodcastSearchResult {
   audience?: "learner" | "native";
 }
 
+/** A show you don't follow, suggested at your level with an episode to start with (services/podcast_suggestions.py). */
+export interface ShowToTry extends Omit<PodcastSearchResult, "following"> {
+  /** measured from an episode's transcript, or named by the show; null when nothing says */
+  level: { coverage: number | null; band: string | null; basis: "measured" | "label"; named: string | null } | null;
+  episode: { guid: string; title: string; published: string | null; duration_sec: number | null; image: string | null };
+}
+
+export interface ShowsToTryState {
+  shows: ShowToTry[];
+  searched_at: string | null;
+  /** it's time to look for others */
+  due: boolean;
+  waiting_for_wifi: boolean;
+}
+
 /** A suggestion's score taken apart (backend recommend.explain). */
 export interface PickExplain {
   fit: number;
@@ -872,6 +887,8 @@ export interface AiProviders {
   active: string | null; // the provider answering now, if any
   local_only: boolean;
   providers: AiProvider[];
+  /** On a phone: whether it can keep a key, and whether a paired computer's AI steps in without one. */
+  phone?: { secure: boolean; computer: boolean };
 }
 
 export interface AiMeta {
@@ -926,6 +943,18 @@ export interface MangaPageData {
   ocr: "pending" | "done" | "failed" | "skipped";
   blocks: MangaBlock[];
   summary: Annotation["summary"] | null;
+}
+
+/** Places found inside texts; `page` and `seq` say where the reader opens. */
+export interface TextSearch {
+  q: string;
+  total: number;
+  items: {
+    item: { id: number; type: string; title: string; creator: string | null };
+    total: number;
+    hits: { page: number; seq: number; locator: string; before: string; match: string; after: string }[];
+  }[];
+  next_offset: number | null;
 }
 
 export interface MangaScanResult {
@@ -999,6 +1028,9 @@ export interface TutorSession {
   ended_at: string | null;
   messages: TutorMessage[];
   speech_rate?: number;
+  /** A conversation held on the phone itself: where its feedback is, once it has ended. */
+  review?: "running" | "failed" | "missing" | null;
+  review_error?: string | null;
 }
 
 export interface TutorSessionRow {
@@ -1033,6 +1065,31 @@ export interface ShadowAttempt {
   diff: { text: string; ok: boolean }[];
   self_rating: number | null;
   created_at: string;
+  /** From a phone: when there was a voice in the recording, and where the recording is (none: null). */
+  timing?: SpeechTiming | null;
+  audio?: "here" | "elsewhere" | null;
+}
+
+export interface SpeechTiming {
+  speech_ms: number;
+  pauses: number;
+  pause_ms: number;
+}
+
+/** A text on the phone, to repeat sentence by sentence (GET /api/shadow/texts). */
+export interface ShadowText {
+  id: number;
+  type: string;
+  title: string;
+  creator: string | null;
+  shadowed: number;
+}
+
+/** The phone's recordings: how much room they take, and may take. */
+export interface RecordingRoom {
+  count: number;
+  bytes: number;
+  limit: number;
 }
 
 /** A video or podcast episode with a transcript, to shadow line by line (GET /api/shadow/sources). */
@@ -1058,8 +1115,9 @@ export interface ShadowSource {
 
 /** One shadowed line of a video or episode (GET /api/shadow/items/{id}). */
 export interface ShadowLineProgress {
-  cue_id: number;
+  cue_id: number | null;
   start_ms: number;
+  text?: string;
   clip_id: number;
   attempts: number;
   best: number | null;

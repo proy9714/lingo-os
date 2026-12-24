@@ -136,35 +136,39 @@ function ProgressCards() {
   );
 }
 
-/** The last seven days on a phone: a dot a day, filled as far as you got; it opens your progress. */
+/** The last seven days on a phone: today's minutes as a ring, and a bar a day; it opens your progress. */
 function WeekStrip({ today }: { today: TodayStats }) {
   const now = todayIso();
   const left = today.goal_minutes - today.today_minutes;
+  const done = Math.min(1, today.today_minutes / Math.max(1, today.goal_minutes));
   return (
-    <Link to="/progress" className="press flex flex-col gap-3 rounded-[24px] bg-surface p-4">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="text-base font-medium">{left > 0 ? `${left} min to today's goal` : "Today's goal reached"}</span>
-        <span className="text-sm text-ink-3 tabular-nums">
-          {today.today_minutes} / {today.goal_minutes} min
+    <Link to="/progress" className="press hero-tint flex items-center gap-5 rounded-[28px] p-5">
+      <span className="relative grid size-24 shrink-0 place-items-center">
+        <svg viewBox="0 0 96 96" className="absolute inset-0 size-full" aria-hidden="true">
+          <circle cx="48" cy="48" r="42" fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="9" />
+          <circle cx="48" cy="48" r="42" fill="none" stroke="var(--accent)" strokeWidth="9" strokeLinecap="round" strokeDasharray={`${Math.max(0.01, done * 264)} 264`} transform="rotate(-90 48 48)" className="transition-[stroke-dasharray] duration-700" />
+        </svg>
+        <span className="flex flex-col items-center leading-none">
+          <strong className="text-[28px] font-semibold tabular-nums">{today.today_minutes}</strong>
+          <span className="mt-1 text-xs text-ink-2">of {today.goal_minutes} min</span>
         </span>
       </span>
-      <span className="grid grid-cols-7">
-        {today.last7.map((d) => {
-          const share = Math.min(1, d.minutes / Math.max(1, today.goal_minutes));
-          const c = 2 * Math.PI * 13;
-          return (
-            <span key={d.date} className="flex flex-col items-center gap-1.5" aria-label={`${formatWeekday(d.date)}: ${d.minutes} minutes`}>
-              <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-                <circle cx="16" cy="16" r="13" fill={share >= 1 ? "var(--accent)" : "none"} stroke="rgb(255 255 255 / 0.12)" strokeWidth="3" />
-                {share > 0 && (
-                  <circle cx="16" cy="16" r="13" fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${share * c} ${c}`} transform="rotate(-90 16 16)" />
-                )}
-                {share >= 1 && <path d="m11 16.5 3.500 3.500 6.500-7.500" fill="none" stroke="var(--accent-ink)" strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" />}
-              </svg>
-              <span className={cx("text-xs", d.date === now ? "font-semibold text-accent" : "text-ink-3")}>{formatWeekday(d.date)}</span>
-            </span>
-          );
-        })}
+      <span className="flex min-w-0 flex-1 flex-col gap-3">
+        <span className="text-lg leading-tight font-semibold">{left > 0 ? `${left} min to go today` : "Today's goal reached"}</span>
+        {/* the week: a bar a day, full when that day's goal was reached */}
+        <span className="grid grid-cols-7 gap-1.5">
+          {today.last7.map((d) => {
+            const share = Math.min(1, d.minutes / Math.max(1, today.goal_minutes));
+            return (
+              <span key={d.date} role="img" aria-label={`${formatWeekday(d.date)}: ${d.minutes} minutes`} className="flex flex-col items-center gap-1.5">
+                <span className="flex h-9 w-full max-w-5 items-end overflow-hidden rounded-full bg-white/10">
+                  {share > 0 && <span className="w-full rounded-full bg-accent" style={{ height: `${Math.max(30, share * 100)}%` }} />}
+                </span>
+                <span aria-hidden="true" className={cx("text-xs", d.date === now ? "font-bold text-accent" : "text-ink-3")}>{formatWeekday(d.date).slice(0, 1)}</span>
+              </span>
+            );
+          })}
+        </span>
       </span>
     </Link>
   );
@@ -267,7 +271,7 @@ function Suggestions({ lang }: { lang: string }) {
           <div className="flex flex-col gap-2.5 phone:mt-3 phone:gap-4">
             <div className="flex items-baseline justify-between gap-2 px-1">
               <h3 className="text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase phone:text-xl phone:font-bold phone:tracking-tight phone:text-ink phone:normal-case">Also up next</h3>
-              <span className="text-xs text-ink-3">{recommend.data?.available} at your level</span>
+              <span className="text-xs text-ink-3">{recommend.data?.available} {recommend.data?.available === 1 ? "pick" : "picks"}</span>
             </div>
             {picks.slice(1, 5).map((pick) => (
               <PickRow key={pick.id} pick={pick} />
@@ -604,7 +608,7 @@ function WeeklyCard() {
         </p>
       )}
       <Link to="/reports" className="mt-3 inline-flex min-h-10 items-center text-sm font-semibold text-accent hover:underline">
-        {latest ? "Open the report →" : "Run the first review →"}
+        {latest ? "Open the report" : "Run the first review"}
       </Link>
     </Panel>
   );

@@ -1,5 +1,5 @@
 import { usePageTitle } from "../state/page";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FuriganaToggle } from "../lib/furigana";
@@ -18,6 +18,10 @@ import { useEngagement } from "../lib/useEngagement";
 import { useTracker } from "../lib/useTracker";
 import { useLookupStore } from "../state/lookup";
 import { DownloadButton } from "../components/DownloadButton";
+import { DeleteText } from "../components/OwnFiles";
+import { FileFromComputer } from "../components/RequestsPanel";
+import { SearchInBook } from "../components/TextSearch";
+import { useCounting } from "../local/import-progress";
 import { UpNext } from "../components/UpNext";
 
 /** Reading counts while the page is open and you've scrolled, clicked or moved the mouse in the last 3 minutes. */
@@ -45,12 +49,37 @@ export function ReaderPage() {
   const closeLookup = useLookupStore((s) => s.close);
   const top = useRef<HTMLDivElement>(null);
 
+  // a place found by a search (?page=3&at=41): the page opens there, with the paragraph marked for a moment
+  const asked = useSearch({ strict: false }) as { page?: unknown; at?: unknown; find?: unknown };
+  const navigate = useNavigate();
+  const [spot, setSpot] = useState<number | null>(null);
+  const [searching, setSearching] = useState<string | null>(null); // the words it starts with
+  const counted = useCounting().get(id);
+  useEffect(() => {
+    if (asked.page === undefined && asked.find === undefined) return;
+    if (Number(asked.page) >= 1) setPage(Math.trunc(Number(asked.page)));
+    if (asked.at !== undefined) setSpot(Number(asked.at));
+    if (asked.find !== undefined) setSearching(String(asked.find));
+    void navigate({ to: ".", search: ((prev: Record<string, unknown>) => ({ ...prev, page: undefined, at: undefined, find: undefined })) as never, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked.page, asked.at, asked.find]);
+  const spotHere = spot !== null && !reader.isPlaceholderData && Boolean(reader.data?.paragraphs.some((p) => p.seq === spot));
+  useEffect(() => {
+    if (!spotHere) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById(`p-${spot}`)?.scrollIntoView({ block: "center" }));
+    const timer = window.setTimeout(() => setSpot(null), 4000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [spotHere, spot]);
+
   // Resume where you left off.
   useEffect(() => {
-    if (page !== null || !item.data) return;
+    if (page !== null || !item.data || asked.page !== undefined) return;
     const match = /^page:(\d+)$/.exec(item.data.position_ref ?? "");
     setPage(match ? Number(match[1]) : 1);
-  }, [item.data, page]);
+  }, [item.data, page, asked.page]);
 
   const total = reader.data?.pages ?? pageList.data?.total ?? 1;
   const current = reader.data?.page ?? page ?? 1;
@@ -126,6 +155,9 @@ export function ReaderPage() {
           )}
           {item.data && <OpinionButtons id={item.data.id} opinion={item.data.metadata?.opinion} kind="text" />}
           {item.data && <CompletedButton id={item.data.id} kind="text" finished={item.data.status === "finished"} />}
+          <Button variant="ghost" aria-expanded={searching !== null} onClick={() => setSearching((v) => (v === null ? "" : null))}>
+            Search
+          </Button>
           {lang === "ja" && (
             <FuriganaToggle className="min-h-10 rounded-xl px-3 text-xs font-semibold text-ink-2 transition hover:bg-white/8 hover:text-ink" />
           )}
@@ -135,17 +167,34 @@ export function ReaderPage() {
           <Button variant="ghost" aria-label="Larger text" disabled={size === SIZES[SIZES.length - 1]} onClick={() => changeSize(1)}>
             A+
           </Button>
+          {item.data && <DeleteText item={item.data} back="/read" />}
         </div>
       </header>
 
+      <FileFromComputer itemId={id} />
+      <SearchInBook
+        itemId={id}
+        lang={lang}
+        open={searching !== null}
+        start={searching ?? ""}
+        onClose={() => setSearching(null)}
+        onPick={(hit) => {
+          setSearching(null);
+          closeLookup();
+          setPage(hit.page);
+          setSpot(hit.seq);
+        }}
+      />
+
       {/* nothing to show without a frequency list (a phone alone) and with one page: no empty bar */}
-      {((share !== null && share !== undefined) || (item.data?.coverage !== null && item.data?.coverage !== undefined) || total > 1) && (
+      {((share !== null && share !== undefined) || (item.data?.coverage !== null && item.data?.coverage !== undefined) || total > 1 || counted !== undefined) && (
       <div className="glass flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm">
         {share !== null && share !== undefined && <Chip tone="accent">≈ {Math.round(share * 100)}% of this page likely known</Chip>}
         {share !== null && share !== undefined && data?.summary && <Chip>{data.summary.new_words} likely new</Chip>}
         {item.data?.coverage !== null && item.data?.coverage !== undefined && (
           <Chip>whole text ≈ {Math.round(item.data.coverage * 100)}%</Chip>
         )}
+        {counted !== undefined && <Chip>counting its words {Math.round(counted * 100)}%</Chip>}
         <PagePicker
           current={current}
           total={total}
@@ -181,8 +230,8 @@ export function ReaderPage() {
             {data.paragraphs.map((paragraph) =>
               paragraph.image ? (
                 <Picture key={paragraph.seq} src={paragraph.image} />
-              ) : data.title && paragraph.text === data.title ? null : (
-                <Paragraph key={paragraph.seq} lang={lang} paragraph={paragraph} contentItemId={id} />
+              ) : data.title && paragraph.text === data.title && paragraph.seq !== spot ? null : (
+                <Paragraph key={paragraph.seq} lang={lang} paragraph={paragraph} contentItemId={id} marked={paragraph.seq === spot} />
               ),
             )}
           </div>
@@ -236,10 +285,10 @@ function Picture({ src, lead = false }: { src: string; lead?: boolean }) {
   );
 }
 
-function Paragraph({ lang, paragraph, contentItemId }: { lang: string; paragraph: ReaderParagraph; contentItemId: number }) {
+function Paragraph({ lang, paragraph, contentItemId, marked }: { lang: string; paragraph: ReaderParagraph; contentItemId: number; marked: boolean }) {
   const sentences = useMemo(() => splitSentences(paragraph.text, paragraph.tokens), [paragraph]);
   return (
-    <p className="mb-[1em]" lang={lang}>
+    <p id={`p-${paragraph.seq}`} className={cx("mb-[1em] rounded-md transition-colors duration-700", marked && "bg-amber-300/50")} lang={lang}>
       {sentences.map((sentence) => (
         <TokenLine
           key={sentence.start}

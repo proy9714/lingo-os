@@ -31,7 +31,7 @@ export function SpeakPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Speak" intro={<>Talk with a tutor that stays at your level, or shadow what you watch and listen to, line by line. Both count as speaking time.</>}>
-        <div role="tablist" aria-label="Speaking practice" className="glass flex gap-1 rounded-2xl p-1">
+        <div role="tablist" aria-label="Speaking practice" className="glass flex gap-1 rounded-2xl p-1 phone:rounded-full">
           {(["tutor", "shadowing"] as const).map((key) => (
             <button
               key={key}
@@ -40,7 +40,7 @@ export function SpeakPage() {
               aria-selected={tab === key}
               onClick={() => setTab(key)}
               className={cx(
-                "min-h-10 rounded-xl px-4 text-sm font-semibold transition",
+                "min-h-12 rounded-xl px-4 text-sm font-semibold transition phone:min-h-11 phone:flex-1 phone:rounded-full",
                 tab === key ? "bg-accent text-accent-ink" : "text-ink-2 hover:bg-white/8",
               )}
             >

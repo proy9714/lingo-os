@@ -288,9 +288,9 @@ def _insert_session(conn: Connection, row: dict[str, str], language: str, batch_
     inserted = conn.execute(
         text(
             "INSERT OR IGNORE INTO activity_sessions (language_code, activity, modality, tracking, content_item_id, "
-            "title, started_at, ended_at, active_seconds, is_baseline, notes, import_batch_id, external_ref) "
+            "title, started_at, ended_at, active_seconds, is_baseline, notes, import_batch_id, external_ref, client_uuid) "
             "VALUES (:lang, :activity, :modality, 'import', :content, :title, :start, :end, :seconds, :baseline, "
-            ":notes, :batch, :ref)"
+            ":notes, :batch, :ref, :uuid)"
         ),
         {
             "lang": language,
@@ -305,6 +305,8 @@ def _insert_session(conn: Connection, row: dict[str, str], language: str, batch_
             "notes": url if url and not content_id else None,
             "batch": batch_id,
             "ref": row["entry_id"],
+            # named after the entry, so the same file imported on a phone (local/tracker.ts) gives the same sessions
+            "uuid": f"import:{row['entry_id']}",
         },
     ).rowcount
     return inserted == 1

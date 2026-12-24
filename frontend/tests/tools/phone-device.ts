@@ -3,12 +3,15 @@
 // The plan names where the phone's database is kept between runs and lists steps: receive entries, keep a pack from
 // the computer, call the local API, take a snapshot, list what another device lacks. Results are written to plan.results as JSON.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { answer, LocalApiError } from "../../src/local/api.ts";
 import { exportBundle, importBundle } from "../../src/local/bundle.ts";
 import { device, missing, receive, snapshot, versions, type Entry } from "../../src/local/changelog.ts";
 import { makeBackup, readBackup } from "../../src/local/backup.ts";
+import { importBookFile } from "../../src/local/books.ts";
+import { listOwnFiles, shareFiles } from "../../src/local/file-sync.ts";
+import { setDisk } from "../../src/local/library-files.ts";
 import { syncFolder } from "../../src/local/folder-sync.ts";
 import { packVersions, storePack, type PackName } from "../../src/local/packs.ts";
 import type { Folder } from "../../src/sync/folder.ts";
@@ -28,6 +31,9 @@ interface Step {
   readBackup?: string; // only check whether the phone would take a backup
   tables?: boolean; // every row of every table
   folderSync?: [string, string | null]; // sync with a shared folder on disk, and its passphrase
+  addBook?: [string, string]; // add a file on disk to the phone's library, for a language
+  listFiles?: boolean; // list the phone's own files in the log
+  shareFiles?: [string, string | null]; // files through a shared folder, and its passphrase
   packVersions?: string; // the packs the phone keeps for a language
   name?: string;
 }
@@ -61,6 +67,17 @@ function diskFolder(root: string): Folder {
 }
 
 const plan = JSON.parse(readFileSync(process.argv[2], "utf-8")) as Plan;
+// the phone's own disk, beside its database
+const ownDisk = `${plan.db}-disk`;
+setDisk({
+  write: async (path, data) => {
+    mkdirSync(dirname(join(ownDisk, path)), { recursive: true });
+    writeFileSync(join(ownDisk, path), data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data);
+  },
+  read: async (path) => (existsSync(join(ownDisk, path)) ? new Blob([new Uint8Array(readFileSync(join(ownDisk, path)))]) : null),
+  remove: async (path) => rmSync(join(ownDisk, path), { force: true, recursive: true }),
+  free: async () => null,
+});
 let db = phone(plan.device, existsSync(plan.db) ? new Uint8Array(readFileSync(plan.db)) : undefined);
 const results: Record<string, unknown> = {};
 
@@ -111,7 +128,12 @@ for (const [i, step] of plan.steps.entries()) {
     } catch (error) {
       results[name] = { error: error instanceof Error ? error.message : String(error) };
     }
-  } else if (step.packVersions) results[name] = packVersions(db, step.packVersions);
+  } else if (step.addBook) {
+    const file = step.addBook[0];
+    results[name] = await importBookFile(db, step.addBook[1], basename(file), new Uint8Array(readFileSync(file)));
+  } else if (step.listFiles) results[name] = await listOwnFiles(db);
+  else if (step.shareFiles) results[name] = await shareFiles(db, diskFolder(step.shareFiles[0]), device(db), step.shareFiles[1]);
+  else if (step.packVersions) results[name] = packVersions(db, step.packVersions);
   else if (step.pack) {
     const [packName, lang, version, file] = step.pack;
     storePack(db, packName, lang, version, JSON.parse(readFileSync(file, "utf-8")));

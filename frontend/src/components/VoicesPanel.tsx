@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api/client";
@@ -126,7 +127,7 @@ function VoiceRow({ lang, device, onChoose, saving }: { lang: Language; device: 
         disabled={!device && !data?.voice}
         onClick={() => speak(SAMPLES[lang.code] ?? lang.native_name, lang.code, 1, undefined, device ? undefined : (data?.voice ?? undefined))}
       >
-        ▶ Test
+        <Icon name="playSolid" size={18} className="inline" /> Test
       </Button>
     </li>
   );

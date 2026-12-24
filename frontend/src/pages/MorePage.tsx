@@ -4,6 +4,7 @@ import { useActiveLanguage, useLevelOverview, useOverview } from "../api/hooks";
 import { Icon, type IconName } from "../components/Icon";
 import { levelRange } from "../components/LevelGuess";
 import { PageHeader } from "../components/PageHeader";
+import { RowBody } from "../components/RowList";
 import { formatHours } from "../lib/format";
 
 interface Row {
@@ -43,25 +44,21 @@ export function MorePage() {
         </span>
         <Icon name="forward" className="text-ink-3" />
       </Link>
-      <Rows title="Study" rows={study} />
-      <Rows title="App" rows={app} />
+      <Rows title="Study" rows={study} from={0} />
+      <Rows title="App" rows={app} from={study.length} />
     </div>
   );
 }
 
-function Rows({ title, rows }: { title: string; rows: Row[] }) {
+function Rows({ title, rows, from }: { title: string; rows: Row[]; from: number }) {
   return (
     <section aria-label={title}>
-      <h2 className="px-1 pb-2 text-sm font-medium text-accent">{title}</h2>
+      <h2 className="px-4 pb-2 text-sm font-medium text-accent">{title}</h2>
       <ul className="list-group">
-        {rows.map((row) => (
+        {rows.map((row, n) => (
           <li key={row.to}>
-            <Link to={row.to} className="press flex min-h-[68px] items-center gap-4 px-4">
-              <Icon name={row.icon} size={24} className="shrink-0 text-ink-2" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-base">{row.label}</span>
-                <span className="block truncate text-sm text-ink-3">{row.note}</span>
-              </span>
+            <Link to={row.to} className="press flex min-h-[72px] items-center gap-4 px-4">
+              <RowBody icon={row.icon} label={row.label} note={row.note} index={from + n} />
             </Link>
           </li>
         ))}

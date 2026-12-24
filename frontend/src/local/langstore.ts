@@ -3,7 +3,8 @@
 // backend/app/languages/registry.py) with its progress. Light on purpose: the worker loads SQLite only when it's needed.
 import { LANGUAGE_CATALOG } from "../generated/languages.ts";
 import type { InstalledDictionary, LookupResult } from "./dictionary.ts";
-import type { Reply, Request } from "./langstore.worker.ts";
+import type { Reply, Request, TextsAsk } from "./langstore.worker.ts";
+import type { Texts } from "./textstore.ts";
 
 type Ask = Request extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;
 
@@ -52,6 +53,29 @@ function ask<T>(request: Ask, transfer: Transferable[] = [], progress?: (p: numb
     worker!.postMessage({ ...request, id }, transfer);
   });
 }
+
+// ------------------------------------------------------------------------------------------------ texts (textstore.ts)
+
+const askTexts = <T>(what: TextsAsk): Promise<T> =>
+  ask<T>({ op: "texts", ask: what }).catch((error: unknown) => {
+    throw new Error(explain(error, false));
+  });
+
+const onDisk: Texts = {
+  list: () => askTexts({ do: "list" }),
+  put: (gid, version, kept, chunks) => askTexts({ do: "put", gid, version, kept, chunks }),
+  read: (gid) => askTexts({ do: "read", gid }),
+  drop: (gids) => askTexts({ do: "drop", gids }),
+  search: (request) => askTexts({ do: "search", request }),
+};
+
+let chosen: Texts | null | undefined;
+/** The texts on this device's disk; null where the browser can't keep any (they're then in the database). */
+export const texts = (): Texts | null => (chosen !== undefined ? chosen : storeSupported() ? onDisk : null);
+/** Another store (the tests' own); undefined: the device's again. */
+export const setTexts = (other: Texts | null | undefined): void => {
+  chosen = other;
+};
 
 // ------------------------------------------------------------------------------------------------ what's here
 

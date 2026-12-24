@@ -53,6 +53,14 @@ def import_document(
             text("SELECT id FROM content_items WHERE source = :s AND external_id = :e"), {"s": source, "e": external}
         ).scalar()
         if existing:
+            # you had deleted it on a phone: added again, it's back where you were
+            conn.execute(
+                text(
+                    "UPDATE content_items SET status = CASE WHEN progress >= 0.98 THEN 'finished' WHEN progress > 0 THEN 'in_progress' "
+                    "ELSE 'library' END WHERE id = :i AND status = 'archived'"
+                ),
+                {"i": existing},
+            )
             return existing, True
     rel = local_path.relative_to(cfg.data_dir).as_posix() if local_path else None
     item_id = conn.execute(
@@ -65,6 +73,11 @@ def import_document(
             "ext": external, "path": rel, "pages": len(doc.sections),
         },
     ).lastrowid
+    return item_id, fill_document(conn, item_id, doc)
+
+
+def fill_document(conn: Connection, item_id: int, doc: Document) -> bool:
+    """Store the paragraphs of an item that has none yet, and analyse them. Returns analysed now? (else a job does)."""
     rows = []
     seq = 0
     pictures: dict[int, list[str]] = {}
@@ -90,12 +103,12 @@ def import_document(
         set_metadata(conn, item_id, **{k: v for k, v in (("image", doc.image), ("site", doc.site)) if v})
     if doc.characters <= INLINE_ANALYSIS_CHARS:
         analyze_item(conn, item_id)
-        return item_id, True
+        return True
     conn.execute(text("UPDATE content_items SET analysis_status = 'queued' WHERE id = :id"), {"id": item_id})
     from app.jobs.runner import enqueue  # local import: jobs import services
 
     enqueue(conn, "analyze_content", {"item_id": item_id}, dedupe=False)
-    return item_id, False
+    return False
 
 
 def _texts(doc: Document) -> list[str]:

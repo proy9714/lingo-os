@@ -59,6 +59,7 @@ export function kindOf(type: string): "manga" | "podcast" | "reading" | "video" 
 
 const TEACHES = new Words(V.teaches_words);
 const FORMATS = Object.entries(V.format_words).map(([name, words]) => [name, new Words(words)] as const);
+const NEWS_SITES = new Set(V.news_sites);
 const NATIVE_SECTION = new RegExp(V.native_section, "iu");
 
 const labels = new Map<string, [boolean, string | null]>();
@@ -88,6 +89,7 @@ export function classify(item: Labelled, owners: Set<string>): ["learner" | "nat
     if (item.type === "podcast_episode") format = "talk";
     else if (casefold(item.site ?? "").startsWith("wikipedia")) format = "encyclopedia";
     else if (TEACHES.search(casefold(title))) format = "lesson";
+    else if (item.type === "article" && NEWS_SITES.has(nameKey(item.site || item.creator))) format = "news";
   }
   return [audience, format];
 }

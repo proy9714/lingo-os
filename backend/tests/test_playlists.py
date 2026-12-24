@@ -217,3 +217,15 @@ def test_search_finds_playlists_next_to_videos(client, cfg, monkeypatch) -> None
         with search._LOCK:
             search._SEARCHES.clear()
             search._RECENT.clear()
+
+
+def test_a_pasted_link_opens_its_playlist_or_its_channels_videos(client, remote, monkeypatch) -> None:
+    monkeypatch.setattr(youtube, "_flat_info", lambda url, start, end: {"channel_id": "UCabcdefghijklmnopqrstuv"} if "/@kanal/" in url else {})
+    opened = lambda link: client.post("/api/playlists/open", json={"lang": "de", "link": link})  # noqa: E731
+    assert opened(f"https://www.youtube.com/playlist?list={PID}").json() == {"playlist_id": PID}
+    for link in ("https://www.youtube.com/@kanal/videos", "@kanal", "https://m.youtube.com/channel/UCabcdefghijklmnopqrstuv"):
+        assert opened(link).json() == {"playlist_id": "UULFabcdefghijklmnopqrstuv"}, link
+    assert opened("https://www.youtube.com/@niemand").status_code == 422
+    assert opened("https://example.com/video").status_code == 422
+    remote["videos"] = []  # nothing but Shorts: the list with them
+    assert opened("@kanal").json() == {"playlist_id": "UUabcdefghijklmnopqrstuv"}

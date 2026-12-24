@@ -1,4 +1,160 @@
 {
+ "levels": [
+  {
+   "lang": "de",
+   "title": "Deutsch lernen B1",
+   "author": "",
+   "description": "",
+   "episode": "",
+   "label": "B1",
+   "offsets": [
+    null,
+    -0.16,
+    0.0,
+    0.07
+   ]
+  },
+  {
+   "lang": "de",
+   "title": "Radio B2",
+   "author": "",
+   "description": "Musik und Nachrichten",
+   "episode": "",
+   "label": null,
+   "offsets": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "lang": "de",
+   "title": "Slow German",
+   "author": "",
+   "description": "For learners of German, level A2 to B1.",
+   "episode": "",
+   "label": "A2–B1",
+   "offsets": [
+    null,
+    -0.06,
+    0.0,
+    0.07
+   ]
+  },
+  {
+   "lang": "de",
+   "title": "Deutsch für Anfänger",
+   "author": "",
+   "description": "",
+   "episode": "",
+   "label": "A1–A2",
+   "offsets": [
+    null,
+    0.0,
+    0.055,
+    0.07
+   ]
+  },
+  {
+   "lang": "de",
+   "title": "Deutsch lernen",
+   "author": "",
+   "description": "Von A1 bis C1",
+   "episode": "",
+   "label": null,
+   "offsets": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "lang": "de",
+   "title": "Deutsch lernen",
+   "author": "",
+   "description": "Alles über Sprache",
+   "episode": "Folge 3 (B2)",
+   "label": "B2",
+   "offsets": [
+    null,
+    -0.16,
+    -0.06,
+    0.07
+   ]
+  },
+  {
+   "lang": "ja",
+   "title": "日本語の勉強 N3",
+   "author": "",
+   "description": "",
+   "episode": "",
+   "label": "B1",
+   "offsets": [
+    null,
+    -0.16,
+    0.0,
+    0.07
+   ]
+  },
+  {
+   "lang": "zh",
+   "title": "学中文 HSK4",
+   "author": "Learn Chinese",
+   "description": "",
+   "episode": "",
+   "label": "B1",
+   "offsets": [
+    null,
+    -0.16,
+    0.0,
+    0.07
+   ]
+  },
+  {
+   "lang": "es",
+   "title": "Español para principiantes",
+   "author": "",
+   "description": "learn Spanish",
+   "episode": "",
+   "label": "A1–A2",
+   "offsets": [
+    null,
+    0.0,
+    0.055,
+    0.07
+   ]
+  },
+  {
+   "lang": "de",
+   "title": "Easy German",
+   "author": "",
+   "description": "Vitamin B12 und mehr",
+   "episode": "",
+   "label": null,
+   "offsets": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "lang": "de",
+   "title": "Learn German for intermediate and advanced",
+   "author": "",
+   "description": "",
+   "episode": "",
+   "label": "B1–C1",
+   "offsets": [
+    null,
+    -0.16,
+    0.0,
+    0.055
+   ]
+  }
+ ],
  "audience": [
   {
    "title": "Slow German",

@@ -1,0 +1,346 @@
+[
+ {
+  "lang": "de",
+  "expected": "Ich rufe dich morgen an.",
+  "heard": "ich rufe morgen an",
+  "diff": [
+   {
+    "text": "Ich",
+    "ok": true
+   },
+   {
+    "text": "rufe",
+    "ok": true
+   },
+   {
+    "text": "dich",
+    "ok": false
+   },
+   {
+    "text": "morgen",
+    "ok": true
+   },
+   {
+    "text": "an.",
+    "ok": true
+   }
+  ],
+  "score": 0.8
+ },
+ {
+  "lang": "de",
+  "expected": "Die Straße ist groß.",
+  "heard": "die strasse ist gross",
+  "diff": [
+   {
+    "text": "Die",
+    "ok": true
+   },
+   {
+    "text": "Straße",
+    "ok": false
+   },
+   {
+    "text": "ist",
+    "ok": true
+   },
+   {
+    "text": "groß.",
+    "ok": false
+   }
+  ],
+  "score": 1.0
+ },
+ {
+  "lang": "de",
+  "expected": "Das ist gut, oder?",
+  "heard": "oder das ist gut",
+  "diff": [
+   {
+    "text": "Das",
+    "ok": true
+   },
+   {
+    "text": "ist",
+    "ok": true
+   },
+   {
+    "text": "gut,",
+    "ok": true
+   },
+   {
+    "text": "oder?",
+    "ok": false
+   }
+  ],
+  "score": 0.75
+ },
+ {
+  "lang": "es",
+  "expected": "¿Dónde está el baño?",
+  "heard": "donde esta el bano",
+  "diff": [
+   {
+    "text": "¿Dónde",
+    "ok": true
+   },
+   {
+    "text": "está",
+    "ok": true
+   },
+   {
+    "text": "el",
+    "ok": true
+   },
+   {
+    "text": "baño?",
+    "ok": true
+   }
+  ],
+  "score": 1.0
+ },
+ {
+  "lang": "es",
+  "expected": "Me llamo Ana.",
+  "heard": "buenos días",
+  "diff": [
+   {
+    "text": "Me",
+    "ok": false
+   },
+   {
+    "text": "llamo",
+    "ok": false
+   },
+   {
+    "text": "Ana.",
+    "ok": false
+   }
+  ],
+  "score": 0.0
+ },
+ {
+  "lang": "fr",
+  "expected": "L'homme est déjà arrivé !",
+  "heard": "l homme est déjà arrivé",
+  "diff": [
+   {
+    "text": "L'homme",
+    "ok": false
+   },
+   {
+    "text": "est",
+    "ok": true
+   },
+   {
+    "text": "déjà",
+    "ok": true
+   },
+   {
+    "text": "arrivé",
+    "ok": true
+   },
+   {
+    "text": "!",
+    "ok": true
+   }
+  ],
+  "score": 1.0
+ },
+ {
+  "lang": "fr",
+  "expected": "Il fait beau - très beau",
+  "heard": "il fait très beau",
+  "diff": [
+   {
+    "text": "Il",
+    "ok": true
+   },
+   {
+    "text": "fait",
+    "ok": true
+   },
+   {
+    "text": "beau",
+    "ok": false
+   },
+   {
+    "text": "-",
+    "ok": true
+   },
+   {
+    "text": "très",
+    "ok": true
+   },
+   {
+    "text": "beau",
+    "ok": true
+   }
+  ],
+  "score": 0.8
+ },
+ {
+  "lang": "hi",
+  "expected": "मैं कल आऊँगा।",
+  "heard": "मैं कल आऊंगा",
+  "diff": [
+   {
+    "text": "मैं",
+    "ok": true
+   },
+   {
+    "text": "कल",
+    "ok": true
+   },
+   {
+    "text": "आऊँगा।",
+    "ok": true
+   }
+  ],
+  "score": 1.0
+ },
+ {
+  "lang": "bn",
+  "expected": "আমি বাড়ি যাচ্ছি।",
+  "heard": "আমি বাড়ি যাই",
+  "diff": [
+   {
+    "text": "আমি",
+    "ok": true
+   },
+   {
+    "text": "বাড়ি",
+    "ok": true
+   },
+   {
+    "text": "যাচ্ছি।",
+    "ok": false
+   }
+  ],
+  "score": 0.667
+ },
+ {
+  "lang": "ar",
+  "expected": "أَهْلًا وَسَهْلًا",
+  "heard": "اهلا وسهلا",
+  "diff": [
+   {
+    "text": "أَهْلًا",
+    "ok": true
+   },
+   {
+    "text": "وَسَهْلًا",
+    "ok": true
+   }
+  ],
+  "score": 1.0
+ },
+ {
+  "lang": "ru",
+  "expected": "Он приедет ещё раз.",
+  "heard": "он приедет еще раз",
+  "diff": [
+   {
+    "text": "Он",
+    "ok": true
+   },
+   {
+    "text": "приедет",
+    "ok": true
+   },
+   {
+    "text": "ещё",
+    "ok": true
+   },
+   {
+    "text": "раз.",
+    "ok": true
+   }
+  ],
+  "score": 1.0
+ },
+ {
+  "lang": "ko",
+  "expected": "저는 학생이에요.",
+  "heard": "저는 학생이에요",
+  "diff": [
+   {
+    "text": "저는",
+    "ok": true
+   },
+   {
+    "text": "학생이에요.",
+    "ok": true
+   }
+  ],
+  "score": 1.0
+ },
+ {
+  "lang": "zh",
+  "expected": "我明天去北京。",
+  "heard": "我明天北京",
+  "diff": [
+   {
+    "text": "我",
+    "ok": true
+   },
+   {
+    "text": "明",
+    "ok": true
+   },
+   {
+    "text": "天",
+    "ok": true
+   },
+   {
+    "text": "去",
+    "ok": false
+   },
+   {
+    "text": "北",
+    "ok": true
+   },
+   {
+    "text": "京",
+    "ok": true
+   },
+   {
+    "text": "。",
+    "ok": true
+   }
+  ],
+  "score": 0.833
+ },
+ {
+  "lang": "ja",
+  "expected": "公園に行く。",
+  "heard": "公園行く",
+  "diff": [
+   {
+    "text": "公",
+    "ok": true
+   },
+   {
+    "text": "園",
+    "ok": true
+   },
+   {
+    "text": "に",
+    "ok": false
+   },
+   {
+    "text": "行",
+    "ok": true
+   },
+   {
+    "text": "く",
+    "ok": true
+   },
+   {
+    "text": "。",
+    "ok": true
+   }
+  ],
+  "score": 0.857
+ }
+]

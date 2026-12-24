@@ -113,7 +113,23 @@ def sync_folder(cfg: Any, engine: Engine, path: Path, passphrase: str | None = N
         with engine.connect() as conn:
             arrived, _ = changelog.missing(conn, before, limit=50_000)
         after_receive(cfg, engine, arrived)
+    result["files"] = _folder_blobs(cfg, engine, Path(path), passphrase or None)
     return result
+
+
+def _folder_blobs(cfg: Any, engine: Engine, path: Path, passphrase: str | None) -> dict[str, int] | None:
+    """Books and transcripts through the folder (app/sync/blobs.py)."""
+    import logging
+
+    from app.sync import blobs
+
+    try:
+        with engine.connect() as conn:
+            me = folder._SAFE.sub("_", bundle.own_device(conn))
+        return blobs.sync_folder(cfg, engine, path, me, passphrase)
+    except Exception:  # noqa: BLE001 - the changes themselves went through; the files are tried again next time
+        logging.getLogger("lingo.sync").warning("couldn't pass files on through the sync folder", exc_info=True)
+        return None
 
 
 def _folder_packs(cfg: Any, engine: Engine, path: Path, passphrase: str | None) -> bool:

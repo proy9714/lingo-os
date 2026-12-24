@@ -6,14 +6,17 @@
 //   videos, audio, podcasts  the interactive transcript (a read-along); and the recording itself when there is one to
 //                            download (a podcast episode or your own file; YouTube videos can't be saved)
 // It works the same in the phone app and in a browser on the computer. The phone fetches through the encrypted
-// channel to the computer, which carries whole answers, so recordings come in 2 MB slices; a podcast episode
-// is downloaded straight from its publisher when the device can.
+// channel to the computer, which carries whole answers, so recordings come in 2 MB slices. In the Android app a podcast
+// episode needs no computer: it's downloaded from its publisher into a file (sync/episodes.ts).
 import { useEffect } from "react";
 import { create } from "zustand";
 
 import { syncApi } from "../api/client";
+import { keepsFiles, listFiles } from "./episode-files";
+import { cancelEpisode, EpisodeStopped, keepEpisode, removeEpisode, tidyEpisodes, waitingEpisodes } from "./episodes";
+import { onNetworkChange } from "./network";
 import { allMedia, allPacks, deletePack, keepStorage, saveMedia, savePack, savePageImage, type Pack } from "./packs";
-import { blobUrl, isNativeApp, remoteConfig, rpc, withTimeout } from "./remote";
+import { blobUrl, isNativeApp, remoteConfig, rpc, usedAlone, withTimeout } from "./remote";
 
 export interface DownloadTarget {
   id: number;
@@ -29,6 +32,7 @@ export interface SavedEntry {
   kind: Pack["kind"];
   bytes: number; // pack + images + recording
   hasRecording: boolean;
+  hasTranscript: boolean;
   saved_at: string | null;
   image: string | null;
   creator: string | null;
@@ -38,6 +42,8 @@ interface Job {
   progress: number; // 0..1
   label: string;
   error?: string;
+  /** stopped for now; it goes on by itself (on Wi-Fi, or when the connection is back) */
+  waiting?: boolean;
 }
 
 interface DownloadsState {
@@ -63,10 +69,14 @@ function setJob(id: number, job: Job | null) {
 /** Re-read what's saved on this device. */
 export async function refreshDownloads(): Promise<void> {
   try {
-    const [packs, media] = await Promise.all([allPacks(), allMedia()]);
+    const [packs, media, files] = await Promise.all([allPacks(), allMedia(), keepsFiles() ? listFiles().then((l) => l.files).catch(() => null) : null]);
     const recordings = new Map(media.map((m) => [m.id, m.bytes]));
+    const sizes = new Map((files ?? []).filter((f) => !f.partial).map((f) => [f.name, f.bytes]));
+    for (const pack of packs) if (pack.file && sizes.has(pack.file)) recordings.set(pack.item.id, sizes.get(pack.file)!);
     const saved: Record<number, SavedEntry> = {};
     for (const pack of packs) {
+      // its file is gone (Android cleared it) and there are no lines to read along: nothing is saved any more
+      if (files && pack.file && !recordings.has(pack.item.id) && !pack.transcript) continue;
       const recording = recordings.get(pack.item.id) ?? 0;
       saved[pack.item.id] = {
         id: pack.item.id,
@@ -76,6 +86,7 @@ export async function refreshDownloads(): Promise<void> {
         kind: pack.kind,
         bytes: JSON.stringify(pack).length + recording,
         hasRecording: recordings.has(pack.item.id),
+        hasTranscript: Boolean(pack.transcript),
         saved_at: pack.saved_at ?? null,
         image: pack.item.image ?? null,
         creator: pack.item.creator,
@@ -153,9 +164,15 @@ async function downloadRecording(target: DownloadTarget, pack: Pack): Promise<vo
 
 /** Save an item on this device. Resolves when everything is stored; progress shows in useDownloads().jobs. */
 export async function downloadItem(target: DownloadTarget): Promise<void> {
-  if (useDownloads.getState().jobs[target.id] && !useDownloads.getState().jobs[target.id].error) return;
+  const job = useDownloads.getState().jobs[target.id];
+  if (job && !job.error && !job.waiting) return;
   cancelled.delete(target.id);
   setJob(target.id, { progress: 0.02, label: "Preparing" });
+  if (target.type === "podcast_episode" && keepsFiles()) return saveEpisode(target);
+  if (target.type === "podcast_episode" && usedAlone()) {
+    setJob(target.id, { progress: 0, label: "", error: isNativeApp() ? "Update the app to keep episodes offline." : "Keeping episodes offline needs the Android app." });
+    return;
+  }
   try {
     await keepStorage();
     const pack = await syncApi.pack(target.id);
@@ -186,6 +203,32 @@ export async function downloadItem(target: DownloadTarget): Promise<void> {
   }
 }
 
+async function saveEpisode({ id, type, title }: DownloadTarget): Promise<void> {
+  try {
+    await keepStorage();
+    await keepEpisode({ id, type, title }, remoteConfig() !== null, (progress, label) => setJob(id, { progress, label }));
+    setJob(id, null);
+  } catch (error) {
+    if (error instanceof EpisodeStopped && error.waits) setJob(id, { progress: 0, label: error.message, waiting: true });
+    else setJob(id, { progress: 0, label: "", error: error instanceof Error ? error.message : "Couldn't save it." });
+  } finally {
+    await refreshDownloads();
+  }
+}
+
+/** Episodes that waited go on when the connection allows it; one that still can't says what it waits for. */
+export function resumeEpisodes(): void {
+  if (!keepsFiles()) return;
+  for (const waiting of waitingEpisodes()) void downloadItem({ id: waiting.id, type: waiting.type, title: waiting.title });
+}
+
+/** When the app starts: clear up after downloads that never finished, and go on with those that wait. */
+export function startEpisodes(): void {
+  if (!keepsFiles()) return;
+  onNetworkChange(resumeEpisodes);
+  void tidyEpisodes().catch(() => undefined).then(resumeEpisodes);
+}
+
 /** Where saved things are kept, in words: the app's own storage in the browser or the phone app, never a file in a
  * folder, so the Download buttons and the Downloads page say so instead of leaving you looking for one (issue #13). */
 export function storagePlace(): string {
@@ -193,11 +236,15 @@ export function storagePlace(): string {
 }
 
 export function cancelDownload(id: number) {
-  cancelled.add(id);
+  const waiting = useDownloads.getState().jobs[id]?.waiting;
+  if (keepsFiles()) void cancelEpisode(id).catch(() => undefined);
+  if (waiting) setJob(id, null);
+  else cancelled.add(id);
 }
 
 export async function removeDownload(id: number): Promise<void> {
-  await deletePack(id);
+  if (keepsFiles()) await removeEpisode(id);
+  else await deletePack(id);
   setJob(id, null);
   await refreshDownloads();
 }

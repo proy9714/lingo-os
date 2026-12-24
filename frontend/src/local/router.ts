@@ -1,7 +1,9 @@
 // The local API's router and shared helpers (docs/SYNC.md, phases 3 and 4): handlers register their paths here.
 import { LANGUAGE_CATALOG, type CatalogEntry } from "../generated/languages.ts";
+import type { Secrets } from "./ai-providers.ts";
 import type { LocalDb } from "./db.ts";
 import type { LookupResult } from "./dictionary.ts";
+import type { Recordings } from "./shadowing.ts";
 
 export class LocalApiError extends Error {
   readonly status: number;
@@ -36,6 +38,11 @@ export interface Context {
   mobileData?: () => boolean;
   /** this copy is still the one in use (not forgotten or replaced meanwhile): work in the background stops when not */
   live?: () => boolean;
+  /** a computer is paired but can't be reached right now */
+  unreachable?: boolean;
+  /** this device's safe place for your own AI keys, and its voice recordings (sync/secret.ts) */
+  secrets?: Secrets;
+  recordings?: Recordings;
 }
 
 export type Query = URLSearchParams;

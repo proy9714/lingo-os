@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection
 
 from app.api.deps import get_conn, require_language
+from app.ingest import youtube
 from app.ingest.youtube import YouTubeError
 from app.jobs import playlists as _measure_job  # noqa: F401 - registers fetch_subtitles
 from app.services import playlists
@@ -49,6 +50,21 @@ def playlist(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except YouTubeError as exc:
         raise HTTPException(status_code=502, detail=f"YouTube: {exc}") from exc
+
+
+class OpenRequest(BaseModel):
+    lang: str = Field(min_length=2, max_length=8)
+    link: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/open")
+def open_link(body: OpenRequest, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """A pasted link to a playlist or a channel: the playlist to open for it (a channel's videos, newest first)."""
+    require_language(conn, body.lang)
+    try:
+        return {"playlist_id": youtube.parse_playlist_id(body.link) or youtube.channel_playlist(body.link)}
+    except YouTubeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class SaveRequest(BaseModel):

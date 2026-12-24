@@ -179,7 +179,9 @@ export const SYNC_SPEC: SyncSpec = {
     "source_id": "content_source"
    },
    "local": [
-    "progress_hlc"
+    "progress_hlc",
+    "local_path",
+    "cover_path"
    ],
    "assign": "gid",
    "only": null,
@@ -612,6 +614,98 @@ export const SYNC_SPEC: SyncSpec = {
    },
    "local": [],
    "assign": "client_uuid",
+   "only": null,
+   "sums": [],
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
+  },
+  {
+   "table": "device_abilities",
+   "key": [
+    "device"
+   ],
+   "refs": {},
+   "local": [],
+   "assign": null,
+   "only": null,
+   "sums": [],
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
+  },
+  {
+   "table": "work_requests",
+   "key": [
+    "content_item_id",
+    "what"
+   ],
+   "refs": {
+    "content_item_id": "content_item"
+   },
+   "local": [],
+   "assign": null,
+   "only": null,
+   "sums": [],
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
+  },
+  {
+   "table": "work_claims",
+   "key": [
+    "content_item_id",
+    "what",
+    "attempt",
+    "device"
+   ],
+   "refs": {
+    "content_item_id": "content_item"
+   },
+   "local": [
+    "job_id"
+   ],
+   "assign": null,
+   "only": null,
+   "sums": [],
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
+  },
+  {
+   "table": "content_files",
+   "key": [
+    "content_item_id",
+    "role"
+   ],
+   "refs": {
+    "content_item_id": "content_item"
+   },
+   "local": [],
+   "assign": null,
+   "only": null,
+   "sums": [],
+   "maxes": {},
+   "natural": null,
+   "moves": [],
+   "keep_max": []
+  },
+  {
+   "table": "manga_corrections",
+   "key": [
+    "content_item_id",
+    "page_index",
+    "seq"
+   ],
+   "refs": {
+    "content_item_id": "content_item"
+   },
+   "local": [],
+   "assign": null,
    "only": null,
    "sums": [],
    "maxes": {},

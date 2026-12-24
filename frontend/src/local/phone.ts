@@ -20,14 +20,19 @@ import { answer, handles, LocalApiError, NotHere } from "./api.ts";
 import { countMissing, device, missing, receive, start, versions } from "./changelog.ts";
 import { LocalDb, migrate, type Migration } from "./db.ts";
 import type { LookupResult } from "./dictionary.ts";
-import { dictionaryStates, installDictionary, lookupHere } from "./langstore.ts";
-import { applyRanks } from "./content-routes.ts";
+import { dictionaryStates, installDictionary, lookupHere, texts } from "./langstore.ts";
+import { removeLibrary } from "./library-files.ts";
+import { applyArrivals, countWaiting } from "./books.ts";
+import { applyRanks, recount } from "./content-routes.ts";
+import { formsOf, setForms } from "./forms.ts";
 import { PACK_NAMES, packVersions, preparePacks, storePack, type PackName } from "./packs.ts";
 import { hasInternet, onMobileData } from "../sync/network";
+import { listOwnFiles } from "./file-sync.ts";
 import { missingItems, toLocalIds } from "./item-ids.ts";
 import * as backups from "./backup.ts";
 import { putSetting, setting } from "./router.ts";
 import { openFolder, type FolderFile } from "../sync/folder";
+import { recordings, secrets } from "../sync/secret";
 
 // The computer's own migration files, carried in the app.
 const files = import.meta.glob("../../../backend/app/db/migrations/main/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -203,6 +208,29 @@ const dictionaries = {
 
 const putting = new WeakMap<LocalDb, Map<string, Promise<void>>>(); // per copy: a restored one may lack them again
 
+/** The language's table of word forms (public/forms): which word "ging" is. Read once each time the app opens. */
+const reading = new Map<string, Promise<void>>();
+function ensureForms(lang: string): Promise<void> {
+  if (formsOf(lang)) return Promise.resolve();
+  let job = reading.get(lang);
+  if (!job) {
+    job = (async () => {
+      const response = await fetch(`${import.meta.env.BASE_URL}forms/${lang}.txt`);
+      const text = response.ok ? await response.text() : "";
+      if (text.length < 10_000 || text.startsWith("<")) throw new Error("no word forms in the app");
+      setForms(lang, text);
+    })().finally(() => reading.delete(lang));
+    reading.set(lang, job);
+  }
+  return job;
+}
+
+/** Texts counted by an earlier version, counted again in the background. */
+const recountOnce = (db: LocalDb, lang: string, live: () => boolean) =>
+  recount(db, lang, live)
+    .then(() => live() && countWaiting(db, lang, live)) // and books the app was closed on
+    .catch((error: unknown) => console.warn("counting words again didn't work:", error));
+
 /** The language's frequency list, from the app itself (public/ranks) when no computer has sent one: levels need it. */
 function ensureRanks(db: LocalDb, lang: string): Promise<void> {
   const jobs = putting.get(db) ?? new Map<string, Promise<void>>();
@@ -210,7 +238,13 @@ function ensureRanks(db: LocalDb, lang: string): Promise<void> {
   let job = jobs.get(lang);
   if (!job) {
     job = (async () => {
-      if (packVersions(db, lang).ranks) return;
+      const current = opening;
+      const live = () => opening === current && !restoring;
+      const forms = ensureForms(lang).then(() => true, () => false); // (without it, words are counted as they're written)
+      if (packVersions(db, lang).ranks) {
+        if (await forms) void recountOnce(db, lang, live);
+        return;
+      }
       const response = await fetch(`${import.meta.env.BASE_URL}ranks/${lang}.txt`);
       const text = response.ok ? await response.text() : "";
       const words = text.split("\n").map((w) => w.trim()).filter(Boolean);
@@ -219,6 +253,7 @@ function ensureRanks(db: LocalDb, lang: string): Promise<void> {
       if ((await opening) !== db || packVersions(db, lang).ranks) return;
       storePack(db, "ranks", lang, "app", { words });
       applyRanks(db, lang);
+      if (await forms) void recountOnce(db, lang, live);
     })();
     jobs.set(lang, job);
     job.catch(() => jobs.delete(lang));
@@ -242,13 +277,15 @@ export async function localAnswer(
   if (!handles(method, path, where)) return undefined;
   const db = await ready(unreachable);
   if (!db) return undefined;
-  const lang = query.get("lang") ?? body?.lang;
+  // (a text's or video's own address doesn't name its language)
+  const item = /^\/api\/content\/(\d+)(?:\/|$)/.exec(path)?.[1];
+  const lang = query.get("lang") ?? body?.lang ?? (item && db.value<string>("SELECT language_code FROM content_items WHERE id = ?", [Number(item)]));
   if (itself && typeof lang === "string" && LANGUAGE_CODES.has(lang)) await ensureRanks(db, lang).catch(() => undefined);
   try {
     const current = opening;
     return {
       data: await answer(db, method, path, query, body, {
-        dictionary, dictionaries, saved, alone, offline: itself,
+        dictionary, dictionaries, saved, alone, offline: itself, unreachable, secrets, recordings,
         ranks: (code) => ensureRanks(db, code).catch(() => undefined), // without one: found, but with no level
         internet: hasInternet, mobileData: onMobileData, live: () => opening === current && !restoring && wanted(),
       }),
@@ -343,6 +380,7 @@ export function syncNow(): Promise<void> {
         if (!page.more) break;
       }
       setProgress(RECEIVE, "sending");
+      await listOwnFiles(db).catch(() => 0); // books added here: the computer learns there's a file to ask for
       const toSend = countMissing(db, theirs);
       let sent = 0;
       for (;;) {
@@ -363,10 +401,12 @@ export function syncNow(): Promise<void> {
         if (error instanceof Interrupted) throw error;
       });
       await store(db.export());
+      applyArrivals(db, () => !restoring && wanted());
       useSyncState.getState().set({ lastSync: new Date().toISOString() });
       endProgress(true);
       void hubCall("/sync/log/done", { ok: true }, 5_000).catch(() => undefined);
       window.dispatchEvent(new Event(DATA_CHANGED));
+      void transferFiles().catch(() => undefined); // after the sync, so a large book never holds it up
     } catch (error) {
       await store(db.export()).catch(() => undefined); // keep what arrived
       if (!reached) cancelProgress(); // it never started: the computer is out of reach, nothing to show
@@ -382,6 +422,30 @@ export function syncNow(): Promise<void> {
     syncing = null;
   });
   return syncing;
+}
+
+let transferring: Promise<string[]> | null = null;
+
+/** Books, transcripts and other whole files, between this phone and the paired computer (local/file-sync.ts). What's
+ * cut off goes on after the next sync. Returns what went wrong with single files. */
+export function transferFiles(): Promise<string[]> {
+  if (!remoteConfig() || !wanted() || !firstSyncDone()) return Promise.resolve([]);
+  transferring ??= (async () => {
+    const db = await open();
+    const current = opening;
+    const live = () => opening === current && !restoring && wanted();
+    const { moveFiles } = await import("./file-sync.ts");
+    try {
+      const moved = await moveFiles(db, hubCall, { mobileData: onMobileData(), live });
+      if (moved.fetched && live()) window.dispatchEvent(new Event(DATA_CHANGED));
+      return moved.problems;
+    } finally {
+      if (live()) await store(db.export()).catch(() => undefined);
+    }
+  })().finally(() => {
+    transferring = null;
+  });
+  return transferring;
 }
 
 /** A sync is going on now. */
@@ -411,6 +475,12 @@ export async function forget(): Promise<void> {
   setFlag(SYNCED, null);
   setFlag(STANDALONE, null);
   opening = null;
+  // the books' files and texts too
+  await removeLibrary().catch(() => undefined);
+  await (async () => {
+    const store = texts();
+    if (store) await store.drop((await store.list()).map((t) => t.gid));
+  })().catch(() => undefined);
   const db = await idb();
   await new Promise<void>((resolve) => {
     const tx = db.transaction(STORE, "readwrite");
@@ -648,12 +718,19 @@ export function syncWithFolder(): Promise<import("./folder-sync.ts").FolderSyncR
     const at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
     let result: import("./folder-sync.ts").FolderSyncResult | null = null;
     try {
-      result = await fs.syncFolder(db, openFolder(place.folder, place.name), place.folder, setting<string | null>(db, fs.PASSPHRASE, null));
+      const [folder, passphrase] = [openFolder(place.folder, place.name), setting<string | null>(db, fs.PASSPHRASE, null)];
+      await listOwnFiles(db).catch(() => 0);
+      result = await fs.syncFolder(db, folder, place.folder, passphrase);
+      // books and transcripts through the folder too: trouble with them leaves the sync itself as it went
+      const { shareFiles } = await import("./file-sync.ts");
+      const shared = await shareFiles(db, folder, device(db).replace(/[^A-Za-z0-9_]/g, "_"), passphrase, () => !restoring && wanted()).catch(() => null);
+      if (shared?.files) window.dispatchEvent(new Event(DATA_CHANGED));
       putSetting(db, fs.LAST, { at, ok: true, applied: result.applied, sent: result.sent, waiting: result.waiting.length, packs: result.packs });
     } catch (e) {
       putSetting(db, fs.LAST, { at, ok: false, error: e instanceof Error ? e.message : String(e) });
     }
     await store(db.export());
+    if (result?.applied) applyArrivals(db, () => !restoring && wanted());
     if (result && (result.applied || result.packs)) window.dispatchEvent(new Event(DATA_CHANGED));
     return result;
   })().finally(() => {

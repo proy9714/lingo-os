@@ -10,7 +10,7 @@ from sqlalchemy import Connection
 
 from app.api.deps import get_conn, require_language
 from app.ingest.feeds import FeedError
-from app.services import podcasts, recommend
+from app.services import podcast_suggestions, podcasts, recommend
 
 router = APIRouter(prefix="/api/podcasts", tags=["podcasts"])
 
@@ -23,6 +23,59 @@ class Subscribe(BaseModel):
 class Refresh(BaseModel):
     lang: str = Field(min_length=2, max_length=8)
     force: bool = False
+
+
+class Suggest(BaseModel):
+    lang: str = Field(min_length=2, max_length=8)
+    force: bool = False
+
+
+class Dismiss(BaseModel):
+    lang: str = Field(min_length=2, max_length=8)
+    feed_url: str = Field(min_length=8, max_length=1000)
+    dismissed: bool = True
+
+
+class TryEpisode(BaseModel):
+    lang: str = Field(min_length=2, max_length=8)
+    feed_url: str = Field(min_length=8, max_length=1000)
+    guid: str = Field(min_length=1, max_length=500)
+
+
+@router.get("/suggestions")
+def suggestions(lang: str = Query(..., min_length=2, max_length=8), conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Shows to try, as found last. `due` says it's time to look again (POST): reading them never uses the network."""
+    require_language(conn, lang)
+    return podcast_suggestions.current(conn, lang)
+
+
+@router.post("/suggestions")
+def find_suggestions(body: Suggest, request: Request, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Look for shows to try, if it's time to (`force`: now, for other ones)."""
+    from app.services import taste
+
+    require_language(conn, body.lang)
+    formats = taste.profile(conn, body.lang).formats
+    try:
+        return podcast_suggestions.find(request.app.state.engine, body.lang, force=body.force, formats=formats)
+    except podcasts.PodcastError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/dismiss")
+def dismiss(body: Dismiss, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    require_language(conn, body.lang)
+    return podcast_suggestions.dismiss(conn, body.lang, body.feed_url, body.dismissed)
+
+
+@router.post("/try")
+def try_episode(body: TryEpisode, request: Request, conn: Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The episode of a suggested show, as an item to play; the show isn't followed for it."""
+    require_language(conn, body.lang)
+    try:
+        return podcast_suggestions.try_episode(request.app.state.engine, body.lang, body.feed_url, body.guid)
+    except podcasts.PodcastError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/search")

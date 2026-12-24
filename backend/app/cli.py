@@ -515,6 +515,26 @@ def phone_export_cmd() -> None:
         typer.echo(f"wrote {path}")
 
 
+@phone_app.command("forms")
+def phone_forms_cmd(
+    langs: list[str] = typer.Argument(..., help="Language codes, e.g. de es."),
+    dictionaries: Optional[Path] = typer.Option(None, help="Folder with the dictionary zips (default: data/dictionaries)."),
+) -> None:
+    """Maintainers: work out each language's table of word forms for the phone (frontend/public/forms) from its
+    dictionary's zip. Needs the language's model and dictionary; a minute or two per language."""
+    from app.config import ROOT
+    from app.languages import registry, word_forms
+    from app.languages.spacy_pack import MODELS_DIR
+
+    cfg = load_config()
+    MODELS_DIR[:] = [cfg.data_dir / "models"]
+    for lang in langs:
+        spec = registry.get(lang)
+        if spec is None:
+            raise typer.BadParameter(f"unknown language '{lang}'")
+        typer.echo(f"wrote {word_forms.write(ROOT, lang, (dictionaries or cfg.data_dir / 'dictionaries') / spec.dictionary.file)}")
+
+
 data_app = typer.Typer(help="Back up all your data to one file (by hand or on a schedule), or restore it.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
 
