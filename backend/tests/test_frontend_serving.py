@@ -21,7 +21,7 @@ def test_built_frontend_is_served(cfg: AppConfig, tmp_path: Path) -> None:
     (dist / "favicon.svg").write_text("<svg/>", encoding="utf-8")
     shutil.copytree(ROOT / "config", root / "config")
 
-    with TestClient(create_app(dataclasses.replace(cfg, root=root))) as client:
+    with TestClient(create_app(dataclasses.replace(cfg, root=root)), base_url="http://127.0.0.1:8787") as client:
         assert "id=root" in client.get("/").text
         assert "id=root" in client.get("/watch").text  # client-side route
         assert client.get("/assets/app.js").text == "console.log('ok')"

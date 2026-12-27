@@ -320,7 +320,8 @@ device made it: `kind` is `computer` or `phone`), the database `lingo.db`, and:
   save them again.
 
 Files are named `lingo-os-<date>-<time>-<kind>-<device>.lingo`, so they sort by date and several devices can share one
-folder: each one only ever deletes its own older backups.
+folder: each one only ever deletes its own older backups. While it's being written a computer's backup ends in `.part`;
+one that was interrupted is deleted once it has been left alone for an hour.
 
 **Restoring** (Settings → Backups → **Restore**, or **Restore from a backup file…**; on a new phone, from the first
 screen) first saves what's there now as a `before-restore` backup, then puts the backup back: the device is exactly as

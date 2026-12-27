@@ -30,6 +30,7 @@ from app.db.engine import make_engine
 from app.db import settings_store
 from app.db.seed import seed
 from app.etag import ETagMiddleware
+from app.origin import OwnPagesOnly
 from app.sync.hub import SYNC_PORT
 from app.sync.listener import Listener
 from app.engine.profile import sync_baselines
@@ -125,6 +126,8 @@ def create_app(cfg: AppConfig | None = None, *, run_jobs: bool = True) -> FastAP
     app.add_middleware(ETagMiddleware)
     # compress JSON, scripts and styles (often 70-90% smaller); audio and pictures are already compressed
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+    # added last, so it comes first: other websites open in the browser can't use the API (app/origin.py)
+    app.add_middleware(OwnPagesOnly, host=cfg.host)
     if cfg.host not in LOOPBACK:
         logging.getLogger(__name__).warning(
             "Lingo OS is answering %s: anyone on that network can read and change your data. It is meant to run on "

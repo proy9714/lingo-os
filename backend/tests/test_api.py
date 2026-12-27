@@ -103,7 +103,7 @@ def test_an_unexpected_error_answers_json(client) -> None:
     app.add_api_route("/api/__boom", _boom)
     app.router.routes.insert(0, app.router.routes.pop())  # ahead of the web app's catch-all
 
-    with TestClient(app, raise_server_exceptions=False) as quiet:
+    with TestClient(app, raise_server_exceptions=False, base_url="http://127.0.0.1:8787") as quiet:
         response = quiet.get("/api/__boom")
     assert response.status_code == 500
     assert response.headers["content-type"].startswith("application/json") and "RuntimeError" in response.json()["detail"]

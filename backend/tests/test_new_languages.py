@@ -57,7 +57,7 @@ def test_adding_a_language_downloads_it_then_adds_it(tmp_path, cfg, monkeypatch)
         return target
 
     monkeypatch.setattr(language_jobs, "download", fake_download)
-    with TestClient(create_app(cfg, run_jobs=False)) as client:
+    with TestClient(create_app(cfg, run_jobs=False), base_url="http://127.0.0.1:8787") as client:
         added = client.post("/api/languages", json={"code": "fr", "variant": "ca"}).json()
         assert added == {"code": "fr", "added": False, "installing": True}
         assert "fr" not in [l["code"] for l in client.get("/api/languages").json()]  # not until it's ready
@@ -94,7 +94,7 @@ def test_last_language_cant_be_removed_and_unknown_ones_are_refused(client) -> N
 
 def test_a_new_data_folder_starts_without_languages(cfg) -> None:
     fresh = dataclasses.replace(cfg, starting_languages=())
-    with TestClient(create_app(fresh, run_jobs=False)) as client:
+    with TestClient(create_app(fresh, run_jobs=False), base_url="http://127.0.0.1:8787") as client:
         assert client.get("/api/languages").json() == []
         assert client.get("/api/settings").json()["active_language"] is None
 

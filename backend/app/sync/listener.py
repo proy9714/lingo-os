@@ -110,7 +110,7 @@ def create_sync_app(main_app: FastAPI, engine: Engine, cfg: AppConfig, base: str
     # Any origin may call: every body is encrypted with a key only paired phones have. (The Android app uses native
     # HTTP and doesn't need this; it lets the phone mode be tried in an ordinary browser.)
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["POST"], allow_headers=["Content-Type"])
-    client = httpx.AsyncClient(transport=httpx.ASGITransport(app=main_app), base_url="http://hub", timeout=120)
+    client = httpx.AsyncClient(transport=httpx.ASGITransport(app=main_app), base_url="http://localhost", timeout=120)
 
     def forward_headers(device: str) -> dict[str, str]:
         # the phone already proved itself with its pairing key

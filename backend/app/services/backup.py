@@ -26,6 +26,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -50,6 +51,8 @@ LAST = "backup.last"  # how the last automatic backup went
 DEFAULTS: dict[str, Any] = {"every_hours": 24, "folder": None, "keep": 10}
 EVERY_CHOICES = (0, 1, 6, 12, 24, 72, 168)  # hours; 0 = off
 CHECK_SECONDS = 600  # how often the running app looks whether one is due
+PART = ".part"  # a backup still being written; it gets its real name when it's whole
+PART_LEFT_SECONDS = 3600  # one not written to for this long was interrupted (the app was closed, say)
 
 
 class BackupError(ValueError):
@@ -114,22 +117,30 @@ def export(cfg: AppConfig, target: Path | None = None) -> Path:
         _snapshot(cfg, db)
         manifest = {"format": FORMAT, "app": "Lingo OS", "app_version": __version__, "created_at": to_iso(utc_now()),
                     "kind": KIND, "device": _device(cfg), **_summary(db)}
-        partial = target.with_name(target.name + ".part")
-        with zipfile.ZipFile(partial, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-            zf.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
-            zf.write(db, "lingo.db")
-            for name in FILES:
-                if (cfg.data_dir / name).is_file():
-                    zf.write(cfg.data_dir / name, f"files/{name}")
-            for folder in FOLDERS:
-                root = cfg.data_dir / folder
-                if not root.is_dir():
-                    continue
-                for path in sorted(root.rglob("*")):
-                    if path.is_file():
-                        zf.write(path, f"files/{folder}/{path.relative_to(root).as_posix()}")
-        partial.replace(target)
+        partial = target.with_name(target.name + PART)
+        try:
+            _write(cfg, partial, db, manifest)
+            partial.replace(target)
+        except BaseException:
+            partial.unlink(missing_ok=True)  # half a backup is of no use
+            raise
     return target
+
+
+def _write(cfg: AppConfig, target: Path, db: Path, manifest: dict[str, Any]) -> None:
+    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
+        zf.write(db, "lingo.db")
+        for name in FILES:
+            if (cfg.data_dir / name).is_file():
+                zf.write(cfg.data_dir / name, f"files/{name}")
+        for folder in FOLDERS:
+            root = cfg.data_dir / folder
+            if not root.is_dir():
+                continue
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    zf.write(path, f"files/{folder}/{path.relative_to(root).as_posix()}")
 
 
 def inspect(path: Path) -> dict[str, Any]:
@@ -320,13 +331,30 @@ def own_backups(target: Path, cfg: AppConfig) -> list[Path]:
     return sorted(p for p in target.glob(f"lingo-os-*{SUFFIX}") if mine.match(p.name))
 
 
+def clear_interrupted(target: Path, cfg: AppConfig) -> int:
+    """Delete what this computer's interrupted backups left in a folder; one being written now is left alone."""
+    mine = re.compile(rf"^lingo-os-.+-{KIND}-{re.escape(_device(cfg)[-6:])}{re.escape(SUFFIX + PART)}$")
+    cleared = 0
+    for path in target.glob(f"lingo-os-*{SUFFIX}{PART}"):
+        try:
+            if mine.match(path.name) and time.time() - path.stat().st_mtime > PART_LEFT_SECONDS:
+                path.unlink()
+                cleared += 1
+        except OSError:  # still open somewhere, or gone already
+            continue
+    return cleared
+
+
 def run(cfg: AppConfig, engine: Engine, *, force: bool = False) -> dict[str, Any] | None:
     """Back up now if one is due (or `force`), into the chosen folder, and tidy up this computer's older ones there.
     Returns how it went, or None when none was due."""
     with engine.connect() as conn:
-        if not force and not due(conn, cfg):
-            return None
         plan = schedule(conn, cfg)
+        wanted = force or due(conn, cfg)
+    for where in {Path(plan["folder_used"]), cfg.data_dir / "backups"}:
+        clear_interrupted(where, cfg)
+    if not wanted:
+        return None
     last = dict(plan.get("last") or {})
     at = to_iso(utc_now())
     try:

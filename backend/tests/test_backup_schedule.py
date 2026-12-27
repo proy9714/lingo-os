@@ -3,7 +3,9 @@ restore that brings back exactly the state the backup was made in, then still sy
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -109,6 +111,41 @@ def test_a_failed_backup_is_reported_and_tried_again(client, tmp_path) -> None:
     with engine.connect() as conn:
         assert backup.due(conn, cfg)  # still due: the next check tries again
     assert client.post("/api/data/backups/run").status_code == 422
+
+
+def test_what_an_interrupted_backup_left_is_deleted_and_nothing_else(client, tmp_path) -> None:
+    cfg, engine = client.app.state.cfg, client.app.state.engine
+    chosen = tmp_path / "shared"
+    chosen.mkdir()
+    with engine.begin() as conn:
+        backup.set_schedule(conn, cfg, folder_path=str(chosen))
+    assert backup.run(cfg, engine)["ok"]
+    device = backup.file_name(cfg).rsplit("-", 1)[1]
+    own = cfg.data_dir / "backups"
+    own.mkdir(exist_ok=True)
+    left = [chosen / f"lingo-os-2020-01-01-000000-computer-{device}.part", own / f"lingo-os-2020-01-01-000000-before-restore-computer-{device}.part"]
+    others = [chosen / f"lingo-os-2020-01-01-000000-{whose}" for whose in ("computer-ZZZZZZ.lingo.part", "phone-ABCDEF.lingo.part")]
+    others.append(chosen / "something else.part")
+    writing = chosen / f"lingo-os-2020-01-02-000000-computer-{device}.part"
+    for path in (*left, *others, writing):
+        path.write_bytes(b"half")
+    old = time.time() - 2 * backup.PART_LEFT_SECONDS
+    for path in (*left, *others):
+        os.utime(path, (old, old))
+    assert backup.run(cfg, engine) is None  # none is due: tidied up all the same
+    assert not any(p.exists() for p in left)
+    assert writing.exists() and all(p.exists() for p in others)
+
+
+def test_a_backup_that_fails_halfway_leaves_nothing(cfg, client, monkeypatch) -> None:
+    def full(cfg, target, db, manifest):  # noqa: ANN001, ANN202
+        target.write_bytes(b"half")
+        raise OSError("no space left")
+
+    monkeypatch.setattr(backup, "_write", full)
+    with pytest.raises(OSError, match="no space"):
+        backup.export(cfg)
+    assert not list((cfg.data_dir / "backups").iterdir())
 
 
 def test_restoring_brings_back_exactly_the_state_the_backup_was_made_in(client) -> None:

@@ -73,7 +73,7 @@ def ready(monkeypatch):
 def computers(cfg, client, tmp_path):
     """Two computers that sync with each other."""
     other = dataclasses.replace(cfg, data_dir=tmp_path / "other")
-    with TestClient(create_app(other, run_jobs=False)) as second:
+    with TestClient(create_app(other, run_jobs=False), base_url="http://127.0.0.1:8787") as second:
         yield Computer(cfg, client), Computer(other, second)
 
 

@@ -13,6 +13,7 @@ from app.config import AppConfig, load_config
 from app.main import create_app
 
 FIXTURES = Path(__file__).parent / "fixtures"
+BASE_URL = "http://127.0.0.1:8787"  # the app answers only to its own address (app/origin.py)
 
 
 @pytest.fixture
@@ -57,5 +58,5 @@ def _nothing_remembered():
 
 @pytest.fixture
 def client(cfg: AppConfig):
-    with TestClient(create_app(cfg, run_jobs=False)) as test_client:
+    with TestClient(create_app(cfg, run_jobs=False), base_url=BASE_URL) as test_client:
         yield test_client

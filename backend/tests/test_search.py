@@ -212,10 +212,11 @@ def test_the_newest_search_is_measured_first_and_left_searches_stop() -> None:
 def test_the_search_api_answers_at_once_and_pages(client, fake) -> None:
     fake.gates["youtube"] = threading.Event()
     fake.pages["youtube"] = {0: [video(1)]}
-    began = time.monotonic()
     started = client.post("/api/search", json={"lang": "de", "kind": "video", "q": "Berlin"})
-    assert started.status_code == 200 and time.monotonic() - began < 2  # not held up by the slow provider
+    assert started.status_code == 200
     body = started.json()
+    # not held up by the slow provider: it answers while YouTube still waits at its gate (no clock: a busy computer is slow)
+    assert {p["name"]: p["state"] for p in body["providers"]}["youtube"] == "running"
     assert body["running"] >= 1 and {p["name"] for p in body["providers"]} == {"library", "youtube", "playlists"}
     fake.gates["youtube"].set()
     wait_for(lambda: client.get(f"/api/search/{body['id']}").json()["running"] == 0)

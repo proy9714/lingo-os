@@ -35,5 +35,37 @@ jobs:
           uv sync --project backend --locked
           uv run --project backend pytest -q backend/tests
 
+      - name: Frontend tests
+        run: npm --prefix frontend test
+
       - name: Frontend typecheck and build
         run: npm --prefix frontend run build
+
+  # The phone app's own code (frontend/android) compiles. Unsigned: releases are signed on the maintainer's computer.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install frontend packages
+        run: npm ci --prefix frontend
+
+      - name: Build the web app and copy it into Android
+        run: npm --prefix frontend run android:sync
+
+      - name: Build the Android app
+        working-directory: frontend/android
+        run: bash ./gradlew assembleDebug --no-daemon
